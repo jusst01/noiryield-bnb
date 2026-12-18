@@ -8,9 +8,14 @@ const CONTRACTS_ROOT = path.resolve(__dirname, '..');
 const ARTIFACTS_DIR = path.join(CONTRACTS_ROOT, 'artifacts');
 const DEFAULT_DEPLOYMENT_PATH = path.join(CONTRACTS_ROOT, 'deployments', 'bscTestnet.json');
 
-const SOURCIFY_VERIFY_URL = 'https://sourcify.dev/server/verify/solc-json';
-const SOURCIFY_CHECK_URL = 'https://sourcify.dev/server/check-all-by-addresses';
-const SOURCIFY_REPO_BASE = 'https://repo.sourcify.dev/contracts';
+// Sourcify API v2 (API v1 /server/verify/solc-json and /server/check-all-by-addresses shut down July 7, 2026)
+const SOURCIFY_V2_VERIFY_BASE = 'https://sourcify.dev/server/v2/verify';
+const SOURCIFY_V2_CONTRACT_BASE = 'https://sourcify.dev/server/v2/contract';
+const SOURCIFY_REPO_BASE = 'https://repo.sourcify.dev';
+
+const PLACEHOLDER_TX_HASH = '0x0000000000000000000000000000000000000000000000000000000000000000';
+const POLL_INTERVAL_MS = 2000;
+const MAX_POLL_ATTEMPTS = 45;
 
 const TARGET_CONTRACTS = [
   {
@@ -87,10 +92,16 @@ function writeJsonAtomic(filePath, data) {
   fs.renameSync(tmpPath, filePath);
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function loadBuildInfoForContract(sourceName, contractName, buildInfoCache) {
   const dbgPath = path.join(ARTIFACTS_DIR, sourceName, `${contractName}.dbg.json`);
   if (!fs.existsSync(dbgPath)) {
-    throw new Error(`Missing Hardhat debug artifact for ${sourceName}:${contractName} at ${dbgPath}. Run compile first.`);
+    throw new Error(
+      `Missing Hardhat debug artifact for ${sourceName}:${contractName} at ${dbgPath}. Run compile first.`,
+    );
   }
 
   const dbg = readJson(dbgPath);
@@ -107,8 +118,8 @@ function loadBuildInfoForContract(sourceName, contractName, buildInfoCache) {
   if (!buildInfo.solcVersion || !buildInfo.solcLongVersion) {
     throw new Error(`Invalid build-info ${buildInfoPath}: missing solcVersion/solcLongVersion`);
   }
-  if (!buildInfo.input || !buildInfo.input.sources) {
-    throw new Error(`Invalid build-info ${buildInfoPath}: missing standard-json input.sources`);
+  if (!buildInfo.input || typeof buildInfo.input !== 'object' || !buildInfo.input.sources) {
+    throw new Error(`Invalid build-info ${buildInfoPath}: missing standard-json input object`);
   }
   const outputContract = buildInfo.output?.contracts?.[sourceName]?.[contractName];
   if (!outputContract) {
@@ -122,18 +133,78 @@ function loadBuildInfoForContract(sourceName, contractName, buildInfoCache) {
   };
 }
 
-function buildRepoUrl(chainId, address, status) {
-  if (status === 'perfect') {
-    return `${SOURCIFY_REPO_BASE}/full_match/${chainId}/${address}/`;
+function validateV2Payload(payload, label) {
+  if (!payload.stdJsonInput || typeof payload.stdJsonInput !== 'object' || Array.isArray(payload.stdJsonInput)) {
+    throw new Error(`Invalid v2 payload for ${label}: stdJsonInput must be a JSON object (not stringified).`);
   }
-  if (status === 'partial') {
-    return `${SOURCIFY_REPO_BASE}/partial_match/${chainId}/${address}/`;
+  if (typeof payload.compilerVersion !== 'string' || !payload.compilerVersion.startsWith('0.8.24')) {
+    throw new Error(`Invalid v2 payload for ${label}: unexpected compilerVersion ${payload.compilerVersion}`);
+  }
+  if (typeof payload.contractIdentifier !== 'string' || !payload.contractIdentifier.includes(':')) {
+    throw new Error(`Invalid v2 payload for ${label}: contractIdentifier must be "<source>:<name>"`);
+  }
+  if (
+    typeof payload.creationTransactionHash !== 'string' ||
+    !/^0x[0-9a-fA-F]{64}$/.test(payload.creationTransactionHash)
+  ) {
+    throw new Error(`Invalid v2 payload for ${label}: creationTransactionHash must be a 32-byte hex hash`);
+  }
+}
+
+function buildRepoUrl(chainId, address, matchStatus) {
+  if (matchStatus === 'exact_match' || matchStatus === 'match') {
+    return `${SOURCIFY_REPO_BASE}/${chainId}/${address}`;
   }
   return null;
 }
 
-async function submitToSourcify(payload) {
-  const response = await fetch(SOURCIFY_VERIFY_URL, {
+async function fetchContractV2(chainId, address) {
+  const url = `${SOURCIFY_V2_CONTRACT_BASE}/${chainId}/${address}`;
+  const response = await fetch(url);
+  if (response.status === 404) {
+    return { match: null, runtimeMatch: null, creationMatch: null, raw: null };
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    throw new Error(`Sourcify v2 GET ${url} failed (HTTP ${response.status}): ${text}`);
+  }
+  const json = JSON.parse(text);
+  return {
+    match: json.match ?? null,
+    runtimeMatch: json.runtimeMatch ?? null,
+    creationMatch: json.creationMatch ?? null,
+    verifiedAt: json.verifiedAt ?? null,
+    raw: json,
+  };
+}
+
+async function pollVerificationJobV2(verificationId, label) {
+  const url = `${SOURCIFY_V2_VERIFY_BASE}/${encodeURIComponent(verificationId)}`;
+  for (let attempt = 1; attempt <= MAX_POLL_ATTEMPTS; attempt += 1) {
+    const response = await fetch(url);
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`Sourcify v2 poll HTTP ${response.status} for ${label} (job=${verificationId}): ${text}`);
+    }
+    const job = JSON.parse(text);
+    if (job.isJobCompleted) {
+      if (job.error) {
+        throw new Error(
+          `Sourcify v2 job failed for ${label} (job=${verificationId}): ${JSON.stringify(job.error)}`,
+        );
+      }
+      return job;
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+  throw new Error(
+    `Sourcify v2 verification job timed out after ${MAX_POLL_ATTEMPTS * (POLL_INTERVAL_MS / 1000)}s for ${label} (job=${verificationId})`,
+  );
+}
+
+async function submitAndWaitV2(chainId, address, payload, label) {
+  const url = `${SOURCIFY_V2_VERIFY_BASE}/${chainId}/${address}`;
+  const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -147,20 +218,33 @@ async function submitToSourcify(payload) {
     json = { raw: text };
   }
 
-  if (!response.ok) {
-    throw new Error(`Sourcify HTTP ${response.status} for ${payload.contractName} (${payload.address}): ${text}`);
+  // Already verified (409 Conflict) — verify exact match via GET /server/v2/contract/{chainId}/{address}
+  if (response.status === 409) {
+    console.log(`[sourcify]   -> ${label}: HTTP 409 (already verified or pending), querying contract status...`);
+    return { alreadyVerified: true, response: json };
   }
-  return json;
-}
 
-async function checkAllByAddresses(addresses, chainId) {
-  const url = `${SOURCIFY_CHECK_URL}?addresses=${encodeURIComponent(addresses.join(','))}&chainIds=${encodeURIComponent(String(chainId))}`;
-  const response = await fetch(url);
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Sourcify check-all HTTP ${response.status}: ${text}`);
+  if (response.status === 202 && json?.verificationId) {
+    console.log(`[sourcify]   -> ${label}: queued verificationId=${json.verificationId}, polling...`);
+    const job = await pollVerificationJobV2(json.verificationId, label);
+    const match = job.contract?.match ?? 'completed';
+    console.log(`[sourcify]   -> ${label}: job completed (match=${match})`);
+    return { alreadyVerified: false, job };
   }
-  return JSON.parse(text);
+
+  if (!response.ok) {
+    throw new Error(`Sourcify v2 POST HTTP ${response.status} for ${label} (${address}): ${text}`);
+  }
+
+  if (json?.verificationId) {
+    console.log(`[sourcify]   -> ${label}: verificationId=${json.verificationId}, polling...`);
+    const job = await pollVerificationJobV2(json.verificationId, label);
+    const match = job.contract?.match ?? 'completed';
+    console.log(`[sourcify]   -> ${label}: job completed (match=${match})`);
+    return { alreadyVerified: false, job };
+  }
+
+  return { alreadyVerified: false, response: json };
 }
 
 async function main() {
@@ -193,8 +277,12 @@ async function main() {
     if (hasDeployedContracts && !deployedEntry?.address) {
       throw new Error(`Missing deployed address for ${spec.key} in ${deploymentPath}`);
     }
+    if (hasDeployedContracts && !deployedEntry?.deployTxHash) {
+      throw new Error(`Missing deployTxHash for ${spec.key} in ${deploymentPath}`);
+    }
 
     const address = deployedEntry?.address ?? spec.placeholderAddress;
+    const creationTransactionHash = deployedEntry?.deployTxHash ?? PLACEHOLDER_TX_HASH;
     const { buildInfoFile, buildInfo, outputContract } = loadBuildInfoForContract(
       spec.sourceName,
       spec.contractName,
@@ -207,24 +295,20 @@ async function main() {
       );
     }
 
-    // Preserve exact unmodified standard-json-input from Hardhat build-info so CBOR metadata hash matches Sourcify full_match.
-    const standardJsonInput = JSON.stringify(buildInfo.input);
+    // Sourcify API v2 expects stdJsonInput as a raw JSON object (unmodified so CBOR metadata hash matches).
     const payload = {
-      address,
-      chain: String(chainId),
-      files: {
-        'solc-input.json': standardJsonInput,
-      },
+      stdJsonInput: buildInfo.input,
       compilerVersion: buildInfo.solcLongVersion,
-      contractName: spec.contractName,
+      contractIdentifier: `${spec.sourceName}:${spec.contractName}`,
+      creationTransactionHash,
     };
+    validateV2Payload(payload, spec.key);
 
     prepared.push({
       spec,
       address,
       isPlaceholder: !hasDeployedContracts,
       buildInfoFile,
-      solcVersion: buildInfo.solcVersion,
       solcLongVersion: buildInfo.solcLongVersion,
       sourceCount: Object.keys(buildInfo.input.sources).length,
       optimizer: buildInfo.input.settings?.optimizer,
@@ -236,59 +320,62 @@ async function main() {
   }
 
   if (dryRun) {
-    console.log(`[sourcify] DRY-RUN for ${deploymentPath} (chainId=${chainId}, endpoint=${SOURCIFY_VERIFY_URL})`);
+    console.log(
+      `[sourcify] DRY-RUN (API v2) for ${deploymentPath} (chainId=${chainId}, endpoint=${SOURCIFY_V2_VERIFY_BASE}/{chainId}/{address})`,
+    );
     if (!hasDeployedContracts) {
-      console.log('[sourcify] Deployment status is pending_deploy; using placeholder addresses for payload verification.');
+      console.log(
+        '[sourcify] Deployment status is pending_deploy; using placeholder addresses & creationTransactionHash slots.',
+      );
     }
     for (const item of prepared) {
       console.log(
         `  - ${item.spec.key.padEnd(24)} addr=${item.address}${item.isPlaceholder ? ' (placeholder)' : ''} ` +
-          `solc=${item.solcLongVersion} buildInfo=${item.buildInfoFile} ` +
-          `sources=${item.sourceCount} metadata=${item.hasMetadata} ` +
+          `id=${item.payload.contractIdentifier} solc=${item.solcLongVersion} ` +
+          `stdJsonInput=object(${item.sourceCount} sources) txHash=${item.payload.creationTransactionHash.slice(0, 10)}... ` +
+          `buildInfo=${item.buildInfoFile} metadata=${item.hasMetadata} ` +
           `evm=${item.evmVersion} opt=${item.optimizer?.enabled}/${item.optimizer?.runs} ` +
           `payload=${(item.payloadBytes / 1024).toFixed(1)}KB`,
       );
     }
-    console.log(`[sourcify] DRY-RUN PASS: ${prepared.length}/6 standard-json-input payloads constructed cleanly.`);
+    console.log(
+      `[sourcify] DRY-RUN PASS: ${prepared.length}/${TARGET_CONTRACTS.length} Sourcify v2 payloads constructed & validated cleanly.`,
+    );
     return;
   }
 
-  console.log(`[sourcify] Submitting ${prepared.length} contracts on chain ${chainId} to ${SOURCIFY_VERIFY_URL}...`);
+  console.log(
+    `[sourcify] Submitting ${prepared.length} contracts on chain ${chainId} to Sourcify API v2 (${SOURCIFY_V2_VERIFY_BASE}/${chainId}/{address})...`,
+  );
   for (const item of prepared) {
-    console.log(`[sourcify] Verifying ${item.spec.key} at ${item.address} (${item.solcLongVersion}, ${item.buildInfoFile})...`);
-    const res = await submitToSourcify(item.payload);
-    const resultStatus = res?.result?.[0]?.status ?? res?.status ?? 'submitted';
-    console.log(`[sourcify]   -> ${item.spec.key}: ${resultStatus}`);
+    console.log(
+      `[sourcify] Verifying ${item.spec.key} at ${item.address} (${item.payload.contractIdentifier}, ${item.solcLongVersion})...`,
+    );
+    await submitAndWaitV2(chainId, item.address, item.payload, item.spec.key);
   }
 
-  const addresses = prepared.map((item) => item.address);
-  console.log('[sourcify] Querying check-all-by-addresses...');
-  const checkResults = await checkAllByAddresses(addresses, chainId);
-
-  const statusByAddress = new Map();
-  for (const entry of checkResults) {
-    const chainMatch = Array.isArray(entry.chainIds)
-      ? entry.chainIds.find((c) => String(c.chainId) === String(chainId))
-      : null;
-    statusByAddress.set(entry.address.toLowerCase(), chainMatch?.status ?? 'false');
-  }
-
+  console.log('[sourcify] Confirming canonical match status via GET /server/v2/contract/{chainId}/{address}...');
   const sourcifyRecord = {};
   let nonExactCount = 0;
   const checkedAt = new Date().toISOString();
 
   for (const item of prepared) {
-    const status = statusByAddress.get(item.address.toLowerCase()) ?? 'false';
-    const repoUrl = buildRepoUrl(chainId, item.address, status);
+    const statusInfo = await fetchContractV2(chainId, item.address);
+    const match = statusInfo.match ?? 'unverified';
+    const repoUrl = buildRepoUrl(chainId, item.address, statusInfo.match);
     sourcifyRecord[item.spec.key] = {
       address: item.address,
-      status,
+      match,
+      runtimeMatch: statusInfo.runtimeMatch,
+      creationMatch: statusInfo.creationMatch,
       repoUrl,
       solcLongVersion: item.solcLongVersion,
       checkedAt,
     };
-    console.log(`[sourcify]   ${item.spec.key.padEnd(24)} status=${status} url=${repoUrl ?? 'n/a'}`);
-    if (status !== 'perfect') {
+    console.log(
+      `[sourcify]   ${item.spec.key.padEnd(24)} match=${match} runtime=${statusInfo.runtimeMatch ?? 'n/a'} url=${repoUrl ?? 'n/a'}`,
+    );
+    if (match !== 'exact_match') {
       nonExactCount += 1;
     }
   }
@@ -298,9 +385,9 @@ async function main() {
   console.log(`[sourcify] Updated ${deploymentPath}`);
 
   if (nonExactCount > 0) {
-    throw new Error(`${nonExactCount} contract(s) did not achieve Sourcify exact ("perfect") match.`);
+    throw new Error(`${nonExactCount} contract(s) did not achieve Sourcify v2 "exact_match".`);
   }
-  console.log('[sourcify] ALL 6 CONTRACTS EXACT-MATCH ("perfect") ON SOURCIFY.');
+  console.log(`[sourcify] ALL ${TARGET_CONTRACTS.length} CONTRACTS EXACT-MATCH ("exact_match") ON SOURCIFY V2.`);
 }
 
 main().catch((err) => {

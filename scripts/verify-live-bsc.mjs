@@ -7,7 +7,8 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_DEPLOYMENT_PATH = path.join(REPO_ROOT, 'packages', 'contracts', 'deployments', 'bscTestnet.json');
-const SOURCIFY_CHECK_URL = 'https://sourcify.dev/server/check-all-by-addresses';
+// Sourcify API v2 (API v1 /server/check-all-by-addresses shut down July 7, 2026)
+const SOURCIFY_V2_CONTRACT_BASE = 'https://sourcify.dev/server/v2/contract';
 const BN254_R =
   21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 
@@ -265,12 +266,18 @@ async function main() {
           continue;
         }
         const receipt = await provider.getTransactionReceipt(txHash);
-        const ok = Boolean(receipt && receipt.status === 1);
+        const toMatches = Boolean(
+          receipt?.to &&
+            addresses.NoirYieldVault &&
+            receipt.to.toLowerCase() === addresses.NoirYieldVault.toLowerCase(),
+        );
+        const hasLogs = Boolean(receipt && receipt.logs.length > 0);
+        const ok = Boolean(receipt && receipt.status === 1 && toMatches && hasLogs);
         record(
           `TX: ${label}`,
           ok,
           receipt
-            ? `status=${receipt.status} block=${receipt.blockNumber} gas=${receipt.gasUsed} hash=${txHash.slice(0, 14)}...`
+            ? `status=${receipt.status} toVault=${toMatches} logs=${receipt.logs.length} block=${receipt.blockNumber} gas=${receipt.gasUsed} hash=${txHash.slice(0, 14)}...`
             : `receipt not found for ${txHash}`,
         );
       }
@@ -313,6 +320,21 @@ async function main() {
       const mutatedExt = { ...ext, recipient: mutateRecipientOneBit(ext.recipient) };
       const mutatedExtHash = await vault.computeExtDataHash(mutatedExt);
 
+      // Baseline check: unmutated spendProofFixture MUST verify true against live DOMAIN so a zeroed/bogus fixture cannot falsely pass NC1a.
+      const baselineValid = await spendVerifier.verifyProof(a, b, c, [
+        root,
+        nullifierHash,
+        withdrawnShares,
+        newCommitment,
+        fixtureExtHash,
+        domain,
+      ]);
+      record(
+        'PC1: Spend proof baseline',
+        fixtureDomain === domain && onChainExtHash === fixtureExtHash && baselineValid === true,
+        `domainMatch=${fixtureDomain === domain} extHashMatch=${onChainExtHash === fixtureExtHash} verifyProof=${baselineValid}`,
+      );
+
       // Direct Groth16 verifier call with mutated recipient extDataHash MUST return false
       const hijackValid = await spendVerifier.verifyProof(a, b, c, [
         root,
@@ -320,11 +342,11 @@ async function main() {
         withdrawnShares,
         newCommitment,
         mutatedExtHash,
-        fixtureDomain,
+        domain,
       ]);
       record(
         'NC1a: MEV recipient hijack',
-        onChainExtHash === fixtureExtHash && mutatedExtHash !== fixtureExtHash && hijackValid === false,
+        baselineValid === true && mutatedExtHash !== fixtureExtHash && hijackValid === false,
         `mutated=${mutatedExt.recipient.slice(0, 10)}... verifyProof=${hijackValid}`,
       );
 
@@ -397,32 +419,36 @@ async function main() {
       );
     }
 
-    // 6. Sourcify exact-match check (only when not skipped and on Chain 97)
+    // 6. Sourcify API v2 exact-match check (only when not skipped and on Chain 97)
     if (skipSourcify || expectedChainId !== 97) {
       record(
-        'Sourcify exact-match',
+        'Sourcify v2 exact-match',
         true,
         skipSourcify ? 'skipped (--skip-sourcify)' : `skipped (chainId=${expectedChainId} != 97)`,
       );
     } else {
-      const addrList = CONTRACT_KEYS.map((k) => addresses[k]).filter(Boolean);
-      const url = `${SOURCIFY_CHECK_URL}?addresses=${encodeURIComponent(addrList.join(','))}&chainIds=97`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        record('Sourcify exact-match', false, `HTTP ${res.status}`);
-      } else {
-        const json = await res.json();
-        const statusMap = new Map();
-        for (const entry of json) {
-          const match = Array.isArray(entry.chainIds)
-            ? entry.chainIds.find((c) => String(c.chainId) === '97')
-            : null;
-          statusMap.set(entry.address.toLowerCase(), match?.status ?? 'false');
+      for (const key of CONTRACT_KEYS) {
+        const addr = addresses[key];
+        if (!addr) {
+          record(`Sourcify: ${key}`, false, 'missing contract address');
+          continue;
         }
-        for (const key of CONTRACT_KEYS) {
-          const addr = addresses[key];
-          const status = statusMap.get(addr.toLowerCase()) ?? 'false';
-          record(`Sourcify: ${key}`, status === 'perfect', `status=${status} addr=${addr}`);
+        try {
+          const url = `${SOURCIFY_V2_CONTRACT_BASE}/${expectedChainId}/${addr}`;
+          const res = await fetch(url);
+          if (!res.ok) {
+            record(`Sourcify: ${key}`, false, `HTTP ${res.status} addr=${addr}`);
+            continue;
+          }
+          const json = await res.json();
+          const match = json?.match ?? 'unverified';
+          record(
+            `Sourcify: ${key}`,
+            match === 'exact_match',
+            `match=${match} runtime=${json?.runtimeMatch ?? 'n/a'} addr=${addr}`,
+          );
+        } catch (err) {
+          record(`Sourcify: ${key}`, false, `fetch error: ${err?.message || String(err)}`);
         }
       }
     }

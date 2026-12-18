@@ -33,6 +33,7 @@ const AUDIT_WASM = path.join(CIRCUITS_BUILD_DIR, 'NoirYieldAudit_js', 'NoirYield
 const AUDIT_ZKEY = path.join(CIRCUITS_BUILD_DIR, 'NoirYieldAudit_final.zkey');
 
 const TREE_DEPTH = 12;
+const LOG_SCAN_CHUNK_SIZE = 5000;
 const DEPOSIT_AMOUNT = ethers.parseEther('0.001');
 const DONATE_YIELD_AMOUNT = ethers.parseEther('0.0002');
 const ATOMIC_LOCK_AMOUNT = ethers.parseEther('0.0005');
@@ -203,23 +204,36 @@ function parseEventArgs(vault: NoirYieldVault, receipt: TransactionReceipt | nul
   throw new Error(`${eventName} event not found in tx ${receipt.hash}`);
 }
 
-async function syncTreeFromChain(vault: NoirYieldVault): Promise<PoseidonMerkleTree> {
-  const leavesByIndex = new Map<number, bigint>();
-
-  const depositLogs = await vault.queryFilter(vault.filters.PrivateYieldDeposit(), 0, 'latest');
-  for (const log of depositLogs) {
-    leavesByIndex.set(Number(log.args.leafIndex), BigInt(log.args.leaf));
+async function syncTreeFromChain(
+  vault: NoirYieldVault,
+  deployBlock: number | null | undefined,
+): Promise<PoseidonMerkleTree> {
+  const tree = new PoseidonMerkleTree(TREE_DEPTH);
+  const expectedLen = Number(await vault.nextLeafIndex());
+  if (expectedLen === 0) {
+    return tree;
   }
 
-  const exitLogs = await vault.queryFilter(vault.filters.PrivateYieldExit(), 0, 'latest');
-  for (const log of exitLogs) {
-    if (log.args.hasChangeNote) {
-      leavesByIndex.set(Number(log.args.changeLeafIndex), BigInt(log.args.newCommitment));
+  const leavesByIndex = new Map<number, bigint>();
+  const startBlock = Math.max(0, Number(deployBlock ?? 0));
+  const latestBlock = await ethers.provider.getBlockNumber();
+
+  for (let fromBlock = startBlock; fromBlock <= latestBlock; fromBlock += LOG_SCAN_CHUNK_SIZE) {
+    const toBlock = Math.min(fromBlock + LOG_SCAN_CHUNK_SIZE - 1, latestBlock);
+    const [depositLogs, exitLogs] = await Promise.all([
+      vault.queryFilter(vault.filters.PrivateYieldDeposit(), fromBlock, toBlock),
+      vault.queryFilter(vault.filters.PrivateYieldExit(), fromBlock, toBlock),
+    ]);
+    for (const log of depositLogs) {
+      leavesByIndex.set(Number(log.args.leafIndex), BigInt(log.args.leaf));
+    }
+    for (const log of exitLogs) {
+      if (log.args.hasChangeNote) {
+        leavesByIndex.set(Number(log.args.changeLeafIndex), BigInt(log.args.newCommitment));
+      }
     }
   }
 
-  const tree = new PoseidonMerkleTree(TREE_DEPTH);
-  const expectedLen = Number(await vault.nextLeafIndex());
   for (let i = 0; i < expectedLen; i += 1) {
     const leaf = leavesByIndex.get(i);
     if (leaf === undefined) {
@@ -265,8 +279,15 @@ async function main(): Promise<void> {
     throw new Error('No signer configured for demo transaction runner.');
   }
 
+  const deployBlock: number | null =
+    typeof deployment.deployBlock === 'number'
+      ? deployment.deployBlock
+      : typeof deployment.contracts?.NoirYieldVault?.deployBlock === 'number'
+        ? deployment.contracts.NoirYieldVault.deployBlock
+        : null;
+
   console.log(`[demo] Network chainId=${chainId}, Vault=${vaultAddress}, DOMAIN=${domain}`);
-  const tree = await syncTreeFromChain(vault);
+  const tree = await syncTreeFromChain(vault, deployBlock);
   console.log(`[demo] Synced Merkle tree (${tree.leaves.length} existing leaves).`);
 
   // Keep all private secrets strictly in memory; never persist or log them.

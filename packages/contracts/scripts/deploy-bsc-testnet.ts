@@ -3,8 +3,8 @@ import fs from 'fs';
 import path from 'path';
 
 const DEFAULT_VENUS_VBNB_TESTNET = '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c';
-const BSC_TESTNET_RPC =
-  process.env.BSC_TESTNET_RPC_URL || 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
+// Always record the canonical public BSC Testnet RPC URL (never persist private env RPC URLs/API keys).
+const PUBLIC_BSC_TESTNET_RPC = 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
 const BSC_TESTNET_EXPLORER = 'https://testnet.bscscan.com';
 const MOCK_REALISTIC_EXCHANGE_RATE = 220_000_000_000_000_000_000_000_000n; // 2.2e26
 const MOCK_EXTRA_LIQUIDITY = ethers.parseEther('0.5');
@@ -12,6 +12,7 @@ const MOCK_EXTRA_LIQUIDITY = ethers.parseEther('0.5');
 interface ContractDeploymentEntry {
   address: string;
   deployTxHash: string | null;
+  deployBlock?: number | null;
   constructorArgs: string[];
   libraries?: Record<string, string>;
   sourceName: string;
@@ -25,6 +26,7 @@ interface DeploymentRecord {
   rpcUrl: string;
   explorerUrl: string | null;
   deployedAt: string;
+  deployBlock: number | null;
   deployer: string;
   venusVbnb: string;
   mockVenusVbnb?: string;
@@ -174,8 +176,13 @@ async function main(): Promise<void> {
   const vault = await VaultFactory.deploy(spendVerifierAddress, auditVerifierAddress, adapterAddress);
   await vault.waitForDeployment();
   const vaultAddress = await vault.getAddress();
-  const vaultTxHash = vault.deploymentTransaction()?.hash ?? null;
-  console.log(`[deploy] 6/6 NoirYieldVault:         ${vaultAddress} (tx=${vaultTxHash})`);
+  const vaultDeployTx = vault.deploymentTransaction();
+  const vaultDeployReceipt = vaultDeployTx ? await vaultDeployTx.wait() : null;
+  const vaultTxHash = vaultDeployReceipt?.hash ?? vaultDeployTx?.hash ?? null;
+  const vaultDeployBlock = vaultDeployReceipt?.blockNumber ?? null;
+  console.log(
+    `[deploy] 6/6 NoirYieldVault:         ${vaultAddress} (tx=${vaultTxHash}, block=${vaultDeployBlock})`,
+  );
 
   // 7. Bind vault one-time on VenusVBNBAdapter
   const setVaultTx = await adapter.setVault(vaultAddress);
@@ -199,9 +206,10 @@ async function main(): Promise<void> {
     status: 'deployed',
     chainId,
     network: chainId === 97 ? 'bscTestnet' : 'localhost',
-    rpcUrl: chainId === 97 ? BSC_TESTNET_RPC : 'http://127.0.0.1:8545',
+    rpcUrl: chainId === 97 ? PUBLIC_BSC_TESTNET_RPC : 'http://127.0.0.1:8545',
     explorerUrl: chainId === 97 ? BSC_TESTNET_EXPLORER : null,
     deployedAt: new Date().toISOString(),
+    deployBlock: vaultDeployBlock,
     deployer: deployerAddress,
     venusVbnb: venusVbnbAddress,
     ...(mockVenusVbnbAddress ? { mockVenusVbnb: mockVenusVbnbAddress } : {}),
@@ -246,6 +254,7 @@ async function main(): Promise<void> {
       NoirYieldVault: {
         address: vaultAddress,
         deployTxHash: vaultTxHash,
+        deployBlock: vaultDeployBlock,
         constructorArgs: [spendVerifierAddress, auditVerifierAddress, adapterAddress],
         libraries: {
           PoseidonT3: poseidonT3Address,
