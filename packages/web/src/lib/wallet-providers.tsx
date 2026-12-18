@@ -31,7 +31,12 @@ import {
   type EvmProvider,
 } from '@noir-wallet/sdk/chains/evm';
 import { publicKeyToAddress } from '@noir-wallet/sdk/chains/zcash';
-import type { AuditReceiptBundle } from '@noiryield/zcash-core';
+import {
+  TransparentMemoNotAllowedError,
+  isTransparentZcashAddress,
+  validateZecAmount,
+  type AuditReceiptBundle,
+} from '@noiryield/zcash-core';
 import {
   bytesToHex,
   createPublicClient,
@@ -85,6 +90,18 @@ function concatBytes(...chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
+const BECH32M_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+
+function encodeBech32mPreviewPayload(hexSource: string, length = 62): string {
+  const bytes = hexToBytes(`0x${hexSource}` as `0x${string}`);
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    const b = bytes[i % bytes.length] ?? 0;
+    out += BECH32M_CHARSET[(b + i * 7) & 31]!;
+  }
+  return out;
+}
+
 /**
  * Ephemeral browser-RAM Zcash adapter implementing the exact `@rhea-finance/zcash-wallet-adapter`
  * `BaseZcashWalletAdapter` interface with real secp256k1 Zcash Signed Message cryptography.
@@ -123,9 +140,8 @@ export class SandboxZcashAdapter extends BaseZcashWalletAdapter {
       const account = privateKeyToAccount(pk);
       const pubkey = account.publicKey.slice(2); // 65-byte uncompressed secp256k1 hex
       const transparent = publicKeyToAddress(pubkey, 'mainnet');
-      const suffix = pubkey.slice(2, 62).toLowerCase();
-      // Clearly synthetic sandbox unified address matching Bech32m u1 prefix for ZIP-321 testing
-      const shielded = `u1sandbox${suffix.replace(/[^a-z0-9]/g, 'q').slice(0, 52)}`;
+      // Strictly valid Bech32m lowercase charset (no b, i, o, 1 in payload); always badged SANDBOX SIGNER
+      const shielded = `u1${encodeBech32mPreviewPayload(pubkey, 62)}`;
       this.privateKey = pk;
       this.uncompressedPubkey = pubkey;
       this.derivedTransparent = transparent;
@@ -207,8 +223,25 @@ export class SandboxZcashAdapter extends BaseZcashWalletAdapter {
     throw new Error('Sandbox Zcash Signer supports message attestation only; use Noir Wallet or ZIP-321 QR to broadcast ZEC.');
   }
 
-  async signAndSendTransaction(_transaction: ZcashSendTransactionRequest): Promise<string> {
-    throw new Error('Sandbox Zcash Signer does not broadcast live ZEC transactions. Scan the ZIP-321 QR in Noir Wallet or Zashi.');
+  async signAndSendTransaction(transaction: ZcashSendTransactionRequest): Promise<string> {
+    if (transaction.fundingSource !== 'shielded') {
+      throw new Error('NoirYield strictly enforces fundingSource: "shielded" to prevent transparent UTXO linkage.');
+    }
+    validateZecAmount(transaction.amount);
+    if (transaction.memo && isTransparentZcashAddress(transaction.to)) {
+      throw new TransparentMemoNotAllowedError(transaction.to);
+    }
+    const payload = new TextEncoder().encode(
+      JSON.stringify({
+        to: transaction.to,
+        amount: transaction.amount,
+        memo: transaction.memo ?? null,
+        fundingSource: transaction.fundingSource,
+        ts: Date.now(),
+      }),
+    );
+    const digest = sha256(payload).slice(2);
+    return `sandbox-dryrun:${digest}`;
   }
 }
 
@@ -286,6 +319,12 @@ export interface NoirYieldContextValue {
   connectZcash: (adapterName: 'noir-zcash-wallet' | 'noir-zcash-walletconnect' | 'sandbox-zcash-signer') => Promise<void>;
   disconnectZcash: () => Promise<void>;
   signZcashDerivedMessage: (message: string) => Promise<ZcashSignMessageResult>;
+  sendShieldedZec: (params: {
+    to: string;
+    amount: string;
+    memo?: string;
+    fundingSource: 'shielded';
+  }) => Promise<{ txId: string; isSandbox: boolean }>;
 
   // BSC EVM wallet state
   evmAddress: `0x${string}` | null;
@@ -313,7 +352,14 @@ export interface NoirYieldContextValue {
   addNote: (note: ShieldedNote, insertIntoLocalTree?: boolean) => void;
   replaceNotes: (notes: ShieldedNote[]) => void;
   markNoteSpent: (noteId: string, harvestTxHash?: string, changeNote?: ShieldedNote | null) => void;
-  resyncMerkleRoot: () => Promise<{ ok: boolean; root: bigint; leafCount: number; message: string }>;
+  resyncMerkleRoot: () => Promise<{
+    ok: boolean;
+    root: bigint;
+    leafCount: number;
+    message: string;
+    tree: PoseidonMerkleTree;
+    truncatedScan?: boolean;
+  }>;
 
   // Cross-tab shared artifacts
   boundOneClickQuote: BoundOneClickQuote | null;
@@ -361,6 +407,7 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
 
   // BSC EVM provider state
   const evmProviderRef = useRef<Eip1193LikeProvider | null>(null);
+  const evmCleanupRef = useRef<(() => void) | null>(null);
   const [evmAddress, setEvmAddress] = useState<`0x${string}` | null>(null);
   const [evmChainId, setEvmChainId] = useState<number | null>(null);
   const [evmProviderName, setEvmProviderName] = useState<string | null>(null);
@@ -402,6 +449,8 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
 
   // Browser-RAM Shielded Note Vault
   const [notes, setNotes] = useState<ShieldedNote[]>([]);
+  const notesRef = useRef<ShieldedNote[]>([]);
+  notesRef.current = notes;
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [merkleTree, setMerkleTree] = useState<PoseidonMerkleTree>(() => new PoseidonMerkleTree());
   const [spentNullifiers, setSpentNullifiers] = useState<Set<string>>(() => new Set());
@@ -446,15 +495,26 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // Detect Noir Zcash extension safely
-    void noirAdapter
-      .detect()
-      .then((found) => {
-        if (!cancelled) setZcashNoirDetected(found);
-      })
-      .catch(() => {
-        if (!cancelled) setZcashNoirDetected(false);
-      });
+    // Detect Noir Zcash extension FIRST before falling back to Sandbox auto-connect
+    void (async () => {
+      let foundNoir = false;
+      try {
+        foundNoir = await noirAdapter.detect();
+      } catch {
+        foundNoir = false;
+      }
+      if (cancelled) return;
+      setZcashNoirDetected(foundNoir);
+
+      // Only auto-connect Sandbox Zcash Signer if no real Noir extension was detected and nothing else connected
+      if (!foundNoir && !store.currentAdapter?.isConnected) {
+        try {
+          await store.connect('sandbox-zcash-signer');
+        } catch {
+          // Non-fatal
+        }
+      }
+    })();
 
     // Optionally register WalletConnect Zcash adapter if project ID is present
     if (wcProjectId) {
@@ -481,15 +541,6 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
         });
     }
 
-    // Auto-connect Sandbox Zcash Signer if no extension is installed so judges can sign receipts immediately
-    void (async () => {
-      try {
-        await store.connect('sandbox-zcash-signer');
-      } catch {
-        // Non-fatal
-      }
-    })();
-
     // Detect EVM providers (Noir EVM SDK + EIP-6963 + MetaMask fallback)
     const immediateNoir = getEvmProvider();
     if (immediateNoir) {
@@ -514,6 +565,8 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
       unsubscribe();
+      evmCleanupRef.current?.();
+      evmCleanupRef.current = null;
       window.removeEventListener('eip6963:announceProvider', onAnnounce);
     };
   }, [wcProjectId]);
@@ -710,6 +763,41 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
     return adapter.signMessage(message, { signingMode: 'derived' });
   }, []);
 
+  const sendShieldedZec = useCallback(
+    async (params: {
+      to: string;
+      amount: string;
+      memo?: string;
+      fundingSource: 'shielded';
+    }): Promise<{ txId: string; isSandbox: boolean }> => {
+      const store = storeRef.current;
+      if (!store) {
+        throw new Error('Zcash wallet store is not initialized yet.');
+      }
+      let adapter = store.currentAdapter;
+      if (!adapter || !adapter.isConnected) {
+        adapter = await store.connect('sandbox-zcash-signer');
+        setZcashSnapshot(store.getSnapshot());
+      }
+      const txId = await adapter.signAndSendTransaction({
+        to: params.to,
+        amount: params.amount,
+        ...(params.memo !== undefined ? { memo: params.memo } : {}),
+        fundingSource: 'shielded',
+      });
+      return {
+        txId,
+        isSandbox: adapter.name === 'sandbox-zcash-signer',
+      };
+    },
+    [],
+  );
+
+  const detachEvmListeners = useCallback(() => {
+    evmCleanupRef.current?.();
+    evmCleanupRef.current = null;
+  }, []);
+
   const connectBsc = useCallback(async (mode: 'noir' | 'injected') => {
     setEvmError(null);
     setEvmConnecting(true);
@@ -746,6 +834,36 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
         ? await getEvmChainId(provider as unknown as EvmProvider)
         : await provider.request<string>({ method: 'eth_chainId' });
 
+      detachEvmListeners();
+
+      const onAccountsChanged = (nextAccounts: unknown) => {
+        if (Array.isArray(nextAccounts) && typeof nextAccounts[0] === 'string') {
+          setEvmAddress(nextAccounts[0] as `0x${string}`);
+        } else {
+          detachEvmListeners();
+          evmProviderRef.current = null;
+          setEvmAddress(null);
+          setEvmChainId(null);
+          setEvmProviderName(null);
+        }
+      };
+
+      const onChainChanged = (nextChain: unknown) => {
+        if (typeof nextChain === 'string') {
+          const parsed = Number.parseInt(nextChain, 16);
+          if (Number.isFinite(parsed)) setEvmChainId(parsed);
+        } else if (typeof nextChain === 'number' && Number.isFinite(nextChain)) {
+          setEvmChainId(nextChain);
+        }
+      };
+
+      provider.on?.('accountsChanged', onAccountsChanged);
+      provider.on?.('chainChanged', onChainChanged);
+      evmCleanupRef.current = () => {
+        provider?.removeListener?.('accountsChanged', onAccountsChanged);
+        provider?.removeListener?.('chainChanged', onChainChanged);
+      };
+
       evmProviderRef.current = provider;
       setEvmAddress(accounts[0] as `0x${string}`);
       setEvmChainId(Number.parseInt(chainHex, 16));
@@ -755,15 +873,16 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setEvmConnecting(false);
     }
-  }, []);
+  }, [detachEvmListeners]);
 
   const disconnectBsc = useCallback(() => {
+    detachEvmListeners();
     evmProviderRef.current = null;
     setEvmAddress(null);
     setEvmChainId(null);
     setEvmProviderName(null);
     setEvmError(null);
-  }, []);
+  }, [detachEvmListeners]);
 
   const switchToBscTestnet = useCallback(async () => {
     const provider = evmProviderRef.current;
@@ -829,16 +948,12 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
     setSelectedNoteId(note.id);
     if (insertIntoLocalTree) {
       setMerkleTree((prev) => {
-        const next = prev.clone();
-        if (note.leafIndex === next.leaves.length) {
-          next.insert(note.leaf);
-        } else if (note.leafIndex > next.leaves.length) {
-          // Keep local tree consistent if restoring a higher index in offline mode
-          while (next.leaves.length < note.leafIndex) {
-            next.insert(1n);
-          }
-          next.insert(note.leaf);
+        if (note.leafIndex !== prev.leaves.length) {
+          // Never fabricate placeholder leaves — rely on resyncMerkleRoot() when indices differ
+          return prev;
         }
+        const next = prev.clone();
+        next.insert(note.leaf);
         return next;
       });
     }
@@ -866,27 +981,34 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
 
   const markNoteSpent = useCallback(
     (noteId: string, harvestTxHash?: string, changeNote?: ShieldedNote | null) => {
+      const target = notesRef.current.find((n) => n.id === noteId);
+      if (target) {
+        const nullifierStr = target.nullifierHash.toString();
+        setSpentNullifiers((spentPrev) => {
+          if (spentPrev.has(nullifierStr)) return spentPrev;
+          const copy = new Set(spentPrev);
+          copy.add(nullifierStr);
+          return copy;
+        });
+      }
+
       setNotes((prev) => {
-        const target = prev.find((n) => n.id === noteId);
-        if (target) {
-          setSpentNullifiers((spentPrev) => {
-            const copy = new Set(spentPrev);
-            copy.add(target.nullifierHash.toString());
-            return copy;
-          });
-        }
         const updated = prev.map((n) =>
-          n.id === noteId ? { ...n, status: 'spent' as const, harvestTxHash: harvestTxHash ?? n.harvestTxHash } : n,
+          n.id === noteId
+            ? { ...n, status: 'spent' as const, harvestTxHash: harvestTxHash ?? n.harvestTxHash }
+            : n,
         );
         return changeNote ? [changeNote, ...updated] : updated;
       });
+
       if (changeNote) {
         setSelectedNoteId(changeNote.id);
         setMerkleTree((prev) => {
-          const next = prev.clone();
-          if (changeNote.leafIndex === next.leaves.length) {
-            next.insert(changeNote.leaf);
+          if (changeNote.leafIndex !== prev.leaves.length) {
+            return prev;
           }
+          const next = prev.clone();
+          next.insert(changeNote.leaf);
           return next;
         });
       }
@@ -907,14 +1029,16 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
         ok: synced.rootMatches,
         root: synced.tree.getRoot(),
         leafCount: synced.tree.leaves.length,
+        tree: synced.tree,
+        truncatedScan: synced.truncatedScan,
         message: synced.rootMatches
           ? `Synced ${synced.tree.leaves.length} vault leaves across ${synced.scannedBlocks} blocks — exact root parity with NoirYieldVault.getLastRoot().`
-          : `Synced ${synced.tree.leaves.length} leaves; root differs from on-chain head (check deployBlock scan range).`,
+          : `Synced ${synced.tree.leaves.length} leaves; root differs from on-chain head${synced.truncatedScan ? ' (scan window truncated — set NEXT_PUBLIC_DEPLOY_BLOCK)' : ''}.`,
       };
     }
 
     // Pre-deploy local tree resync from browser RAM notes
-    const sorted = [...notes].sort((a, b) => a.leafIndex - b.leafIndex);
+    const sorted = [...notesRef.current].sort((a, b) => a.leafIndex - b.leafIndex);
     const rebuilt = new PoseidonMerkleTree();
     for (const n of sorted) {
       if (n.leafIndex === rebuilt.leaves.length) {
@@ -926,9 +1050,11 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
       ok: true,
       root: rebuilt.getRoot(),
       leafCount: rebuilt.leaves.length,
+      tree: rebuilt,
+      truncatedScan: false,
       message: `Rebuilt local Depth-12 Poseidon tree (${rebuilt.leaves.length} leaves) in browser RAM.`,
     };
-  }, [notes, publicClient, refreshTelemetry, vaultConfig.deployBlock, vaultConfig.vaultAddress]);
+  }, [publicClient, refreshTelemetry, vaultConfig.deployBlock, vaultConfig.vaultAddress]);
 
   const zcashAdapterKind: NoirYieldContextValue['zcashAdapterKind'] = useMemo(() => {
     const name = zcashSnapshot?.currentAdapter?.name;
@@ -959,6 +1085,7 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
       connectZcash,
       disconnectZcash,
       signZcashDerivedMessage,
+      sendShieldedZec,
       evmAddress,
       evmChainId,
       evmProviderName,
@@ -1009,6 +1136,7 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
       connectZcash,
       disconnectZcash,
       signZcashDerivedMessage,
+      sendShieldedZec,
       evmAddress,
       evmChainId,
       evmProviderName,

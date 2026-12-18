@@ -5,6 +5,7 @@ import {
   ArrowDownToLine,
   ArrowUpRight,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -20,7 +21,7 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import { decodeEventLog, parseEther, zeroAddress } from 'viem';
+import { decodeEventLog, keccak256, parseEther, toBytes, zeroAddress } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { useNoirYield } from '@/lib/wallet-providers';
 import {
@@ -98,6 +99,7 @@ export function VaultWorkspace({
     markNoteSpent,
     resyncMerkleRoot,
     boundOneClickQuote,
+    setBoundOneClickQuote,
     setLastSpendProof,
     pushActivity,
   } = useNoirYield();
@@ -112,11 +114,18 @@ export function VaultWorkspace({
   const [harvestPct, setHarvestPct] = useState(30);
   const [exitMode, setExitMode] = useState<0 | 1>(0);
   const [recipientAddress, setRecipientAddress] = useState<string>('');
+  const [ephemeralRecipient, setEphemeralRecipient] = useState<{
+    address: string;
+    privateKey: `0x${string}`;
+  } | null>(null);
+  const [copiedEphemeralKey, setCopiedEphemeralKey] = useState(false);
   const [provingHarvest, setProvingHarvest] = useState(false);
 
   useEffect(() => {
-    const fresh = privateKeyToAccount(generatePrivateKey());
+    const pk = generatePrivateKey();
+    const fresh = privateKeyToAccount(pk);
     setRecipientAddress(fresh.address);
+    setEphemeralRecipient({ address: fresh.address, privateKey: pk });
   }, []);
   const [harvestStatus, setHarvestStatus] = useState<{
     type: 'ok' | 'error';
@@ -147,11 +156,10 @@ export function VaultWorkspace({
         : (selectedNote.shares * BigInt(harvestPct)) / 100n;
     const safeWithdrawn = withdrawnShares > 0n ? withdrawnShares : 1n;
     const changeShares = selectedNote.shares - safeWithdrawn;
-    const sharePriceNum =
-      telemetry.vault.sharePriceRay !== null
-        ? Number(telemetry.vault.sharePriceRay) / 1e27
-        : 1 + simulatedYieldBps / 10_000;
-    const estimatedAssetsWei = BigInt(Math.floor(Number(safeWithdrawn) * sharePriceNum));
+    const sharePriceRay =
+      telemetry.vault.sharePriceRay ??
+      (10n ** 27n * BigInt(10_000 + simulatedYieldBps)) / 10_000n;
+    const estimatedAssetsWei = (safeWithdrawn * sharePriceRay) / 10n ** 27n;
     return {
       withdrawnShares: safeWithdrawn,
       changeShares,
@@ -168,8 +176,78 @@ export function VaultWorkspace({
   };
 
   const generateFreshRecipient = () => {
-    const fresh = privateKeyToAccount(generatePrivateKey());
+    const pk = generatePrivateKey();
+    const fresh = privateKeyToAccount(pk);
     setRecipientAddress(fresh.address);
+    setEphemeralRecipient({ address: fresh.address, privateKey: pk });
+    setCopiedEphemeralKey(false);
+  };
+
+  const handleCopyEphemeralKey = async () => {
+    if (!ephemeralRecipient) return;
+    try {
+      await navigator.clipboard.writeText(ephemeralRecipient.privateKey);
+      setCopiedEphemeralKey(true);
+      window.setTimeout(() => setCopiedEphemeralKey(false), 1800);
+    } catch {
+      // Clipboard blocked in restricted browser
+    }
+  };
+
+  const resolveOrFetchOneClickMemoHash = async (
+    refundEvmAddress: string,
+  ): Promise<`0x${string}`> => {
+    if (boundOneClickQuote) {
+      return boundOneClickQuote.zecMemoHash;
+    }
+    const zecRecipient =
+      zcashSnapshot?.transparentAddress ?? 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F';
+    const res = await fetch('/api/oneclick/quote', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        direction: 'BNB_TO_ZEC',
+        amount: '100000000000000000',
+        recipient: zecRecipient,
+        refundTo: refundEvmAddress,
+        dry: true,
+        slippageToleranceBps: 100,
+      }),
+    });
+    const json = (await res.json()) as {
+      direction?: string;
+      originAsset?: string;
+      destinationAsset?: string;
+      quote?: Record<string, unknown>;
+      message?: string;
+    };
+    if (!res.ok || !json.quote) {
+      throw new Error(
+        json.message ??
+          'No 1Click ZEC exit quote is bound yet and auto-fetching a live BNB → ZEC quote failed. Open the Bridge Desk tab to fetch & bind a quote first.',
+      );
+    }
+    const q = json.quote;
+    const canonical = JSON.stringify({
+      direction: json.direction ?? 'BNB_TO_ZEC',
+      originAsset: json.originAsset,
+      destinationAsset: json.destinationAsset,
+      amountIn: q.amountIn,
+      amountOut: q.amountOut,
+      deadline: q.deadline,
+    });
+    const zecMemoHash = keccak256(toBytes(canonical));
+    const amountInStr = String(q.amountInFormatted ?? q.amountIn ?? '0.1');
+    const amountOutStr = String(q.amountOutFormatted ?? q.amountOut ?? '—');
+    setBoundOneClickQuote({
+      direction: 'BNB_TO_ZEC',
+      amountIn: amountInStr,
+      amountOut: amountOutStr,
+      depositAddress: typeof q.depositAddress === 'string' ? q.depositAddress : null,
+      zecMemoHash,
+      summary: `BNB TO ZEC: ${amountInStr} → ${amountOutStr}`,
+    });
+    return zecMemoHash;
   };
 
   // Shared helper to create & deposit a shielded note (either via deployed vault / judge-relay or local pre-deploy WASM tree)
@@ -243,10 +321,6 @@ export function VaultWorkspace({
       });
       addNote(finalNote, false);
       const synced = await resyncMerkleRoot();
-      const nextTree = merkleTree.clone();
-      if (nextTree.leaves.length <= leafIndex) {
-        nextTree.insert(finalNote.leaf);
-      }
       pushActivity({
         kind: 'deposit',
         title: `Deposited ${formatWeiToBnb(amountWei, 4)} tBNB into NoirYieldVault`,
@@ -254,7 +328,7 @@ export function VaultWorkspace({
         txHash,
         badge: 'LIVE BSC TESTNET',
       });
-      return { note: finalNote, treeAfter: nextTree, txHash, mode: 'live_wallet' };
+      return { note: finalNote, treeAfter: synced.tree, txHash, mode: 'live_wallet' };
     }
 
     // 2. Live BSC Testnet deposit via /api/judge-relay (sends ONLY public preCommitment — 0B secrets!)
@@ -277,6 +351,9 @@ export function VaultWorkspace({
       };
       if (res.ok && json.ok && json.txHash) {
         const receipt = await publicClient.waitForTransactionReceipt({ hash: json.txHash });
+        if (receipt.status !== 'success') {
+          throw new Error(`Judge-relayed depositToPrivateYield reverted (${json.txHash}).`);
+        }
         let mintedShares = amountWei;
         let leafIndex = merkleTree.leaves.length;
         for (const log of receipt.logs) {
@@ -307,11 +384,7 @@ export function VaultWorkspace({
           label: `Judge Relay Deposit #${leafIndex}`,
         });
         addNote(finalNote, false);
-        await resyncMerkleRoot();
-        const nextTree = merkleTree.clone();
-        if (nextTree.leaves.length <= leafIndex) {
-          nextTree.insert(finalNote.leaf);
-        }
+        const synced = await resyncMerkleRoot();
         pushActivity({
           kind: 'deposit',
           title: `Judge-relayed ${formatWeiToBnb(amountWei, 4)} tBNB deposit`,
@@ -319,7 +392,7 @@ export function VaultWorkspace({
           txHash: json.txHash,
           badge: 'LIVE BSC TESTNET',
         });
-        return { note: finalNote, treeAfter: nextTree, txHash: json.txHash, mode: 'live_relay' };
+        return { note: finalNote, treeAfter: synced.tree, txHash: json.txHash, mode: 'live_relay' };
       }
       throw new Error(json.message ?? `Judge relay returned HTTP ${res.status}.`);
     }
@@ -368,20 +441,44 @@ export function VaultWorkspace({
     }
   };
 
+  const decodeChangeLeafIndexFromReceipt = (
+    logs: readonly { address: string; data: `0x${string}`; topics: readonly `0x${string}`[] }[],
+    vaultAddress: `0x${string}`,
+  ): { hasChangeNote: boolean; changeLeafIndex: number | null } => {
+    for (const log of logs) {
+      if (log.address.toLowerCase() !== vaultAddress.toLowerCase()) continue;
+      try {
+        const decoded = decodeEventLog({
+          abi: NOIR_YIELD_VAULT_ABI,
+          eventName: 'PrivateYieldExit',
+          data: log.data,
+          topics: log.topics as [`0x${string}`, ...`0x${string}`[]],
+        });
+        return {
+          hasChangeNote: Boolean(decoded.args.hasChangeNote),
+          changeLeafIndex: Number(decoded.args.changeLeafIndex),
+        };
+      } catch {
+        // Non-matching log
+      }
+    }
+    return { hasChangeNote: false, changeLeafIndex: null };
+  };
+
   const handleManualHarvestOrExit = async () => {
     if (!selectedNote || !harvestPreview) return;
     setProvingHarvest(true);
     setHarvestStatus(null);
     try {
       const cleanRecipient = recipientAddress.trim();
-      if (!/^0x[0-9a-fA-F]{40}$/.test(cleanRecipient)) {
-        throw new Error('Recipient must be a valid 0x EVM address.');
+      if (!/^0x[0-9a-fA-F]{40}$/.test(cleanRecipient) || cleanRecipient.toLowerCase() === zeroAddress) {
+        throw new Error('Recipient must be a valid non-zero 0x EVM address.');
       }
+
       const memoHash: `0x${string}` =
         exitMode === 1
-          ? boundOneClickQuote?.zecMemoHash ??
-            ('0x' + '5a'.repeat(32) as `0x${string}`)
-          : ('0x' + '00'.repeat(32) as `0x${string}`);
+          ? await resolveOrFetchOneClickMemoHash(cleanRecipient)
+          : (('0x' + '00'.repeat(32)) as `0x${string}`);
 
       const ext: WithdrawExtData = {
         recipient: cleanRecipient as `0x${string}`,
@@ -391,7 +488,10 @@ export function VaultWorkspace({
         zecMemoHash: memoHash,
       };
 
-      const proofTree = merkleTree.clone();
+      const proofTree = telemetry.vault.deployed
+        ? (await resyncMerkleRoot()).tree
+        : merkleTree.clone();
+
       if (selectedNote.leafIndex >= proofTree.leaves.length) {
         throw new Error(
           'Local Merkle tree is behind this note index — click "Resync Merkle Root" first.',
@@ -413,7 +513,9 @@ export function VaultWorkspace({
 
       setLastSpendProof(zkResult);
 
-      let txHash: string | undefined;
+      let txHash: `0x${string}` | undefined;
+      let confirmedChangeNote = zkResult.changeNote;
+
       if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
         const res = await fetch('/api/judge-relay', {
           method: 'POST',
@@ -437,22 +539,47 @@ export function VaultWorkspace({
             },
           }),
         });
-        const json = (await res.json()) as { ok?: boolean; txHash?: string; message?: string };
+        const json = (await res.json()) as {
+          ok?: boolean;
+          txHash?: `0x${string}`;
+          message?: string;
+        };
         if (!res.ok || !json.ok || !json.txHash) {
           throw new Error(json.message ?? `Relayer rejected withdrawal (HTTP ${res.status}).`);
         }
         txHash = json.txHash;
-        await refreshTelemetry();
+
+        const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
+        if (receipt.status !== 'success') {
+          throw new Error(`privateWithdrawOrHarvest reverted on BSC Testnet (${txHash}).`);
+        }
+
+        const exitDecoded = decodeChangeLeafIndexFromReceipt(
+          receipt.logs,
+          vaultConfig.vaultAddress,
+        );
+        if (
+          confirmedChangeNote &&
+          exitDecoded.hasChangeNote &&
+          exitDecoded.changeLeafIndex !== null
+        ) {
+          confirmedChangeNote = {
+            ...confirmedChangeNote,
+            leafIndex: exitDecoded.changeLeafIndex,
+            depositTxHash: txHash,
+          };
+        }
+        await resyncMerkleRoot();
       }
 
-      markNoteSpent(selectedNote.id, txHash, zkResult.changeNote);
+      markNoteSpent(selectedNote.id, txHash, confirmedChangeNote);
 
-      const actionLabel = zkResult.changeNote
-        ? `Partial harvest (${harvestPct}%) + atomic change-note #${zkResult.changeNote.leafIndex}`
+      const actionLabel = confirmedChangeNote
+        ? `Partial harvest (${harvestPct}%) + atomic change-note #${confirmedChangeNote.leafIndex}`
         : `Full private exit to ${shortHex(cleanRecipient)}`;
 
       pushActivity({
-        kind: zkResult.changeNote ? 'harvest' : 'exit',
+        kind: confirmedChangeNote ? 'harvest' : 'exit',
         title: actionLabel,
         detail: `NoirYieldSpend Groth16 proved in ${zkResult.provingMs}ms & verified in ${zkResult.verifyMs}ms (extDataHash ${shortHex(zkResult.extDataHash)}).`,
         txHash,
@@ -461,8 +588,8 @@ export function VaultWorkspace({
 
       setHarvestStatus({
         type: 'ok',
-        text: zkResult.changeNote
-          ? `Groth16 proof verified (${zkResult.provingMs}ms prove / ${zkResult.verifyMs}ms verify). Atomic change-note #${zkResult.changeNote.leafIndex} inserted into Browser RAM — export your backup below!`
+        text: confirmedChangeNote
+          ? `Groth16 proof verified (${zkResult.provingMs}ms prove / ${zkResult.verifyMs}ms verify). Atomic change-note #${confirmedChangeNote.leafIndex} inserted into Browser RAM — export your plaintext JSON backup below!`
           : `Groth16 full exit proof verified (${zkResult.provingMs}ms prove / ${zkResult.verifyMs}ms verify) to fresh address ${shortHex(cleanRecipient)}.`,
         txHash,
         provingMs: zkResult.provingMs,
@@ -570,7 +697,10 @@ export function VaultWorkspace({
         throw new Error('Partial harvest Groth16 proof verification failed.');
       }
 
-      let harvestTxHash: string | undefined;
+      let harvestTxHash: `0x${string}` | undefined;
+      let confirmedChangeNote = harvestZk.changeNote;
+      let treeAfterHarvest: PoseidonMerkleTree;
+
       if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
         const hRes = await fetch('/api/judge-relay', {
           method: 'POST',
@@ -594,28 +724,51 @@ export function VaultWorkspace({
             },
           }),
         });
-        const hJson = (await hRes.json()) as { ok?: boolean; txHash?: string; message?: string };
-        if (!hRes.ok || !hJson.ok) {
+        const hJson = (await hRes.json()) as {
+          ok?: boolean;
+          txHash?: `0x${string}`;
+          message?: string;
+        };
+        if (!hRes.ok || !hJson.ok || !hJson.txHash) {
           throw new Error(hJson.message ?? 'Partial harvest relay failed.');
         }
         harvestTxHash = hJson.txHash;
+        const harvestReceipt = await publicClient.waitForTransactionReceipt({
+          hash: harvestTxHash,
+        });
+        if (harvestReceipt.status !== 'success') {
+          throw new Error(`Partial harvest transaction reverted (${harvestTxHash}).`);
+        }
+        const exitDecoded = decodeChangeLeafIndexFromReceipt(
+          harvestReceipt.logs,
+          vaultConfig.vaultAddress,
+        );
+        if (exitDecoded.hasChangeNote && exitDecoded.changeLeafIndex !== null) {
+          confirmedChangeNote = {
+            ...confirmedChangeNote,
+            leafIndex: exitDecoded.changeLeafIndex,
+            depositTxHash: harvestTxHash,
+          };
+        }
+        const postHarvestSync = await resyncMerkleRoot();
+        treeAfterHarvest = postHarvestSync.tree;
+      } else {
+        treeAfterHarvest = treeForHarvest.clone();
+        treeAfterHarvest.insert(confirmedChangeNote.leaf);
       }
 
-      markNoteSpent(depositRes.note.id, harvestTxHash, harvestZk.changeNote);
+      markNoteSpent(depositRes.note.id, harvestTxHash, confirmedChangeNote);
       setLastSpendProof(harvestZk);
-
-      const treeAfterHarvest = treeForHarvest.clone();
-      treeAfterHarvest.insert(harvestZk.changeNote.leaf);
 
       updateStep('harvest', {
         state: 'done',
         timingMs: harvestZk.provingMs,
         txHash: harvestTxHash,
-        detail: `Proved in ${harvestZk.provingMs}ms · Verified in ${harvestZk.verifyMs}ms · Atomic change-note #${harvestZk.changeNote.leafIndex} inserted.`,
+        detail: `Proved in ${harvestZk.provingMs}ms · Verified in ${harvestZk.verifyMs}ms · Atomic change-note #${confirmedChangeNote.leafIndex} inserted.`,
       });
       pushActivity({
         kind: 'harvest',
-        title: `30% Partial Harvest + Change-Note #${harvestZk.changeNote.leafIndex}`,
+        title: `30% Partial Harvest + Change-Note #${confirmedChangeNote.leafIndex}`,
         detail: `Real Groth16 proof (${harvestZk.provingMs}ms) to ${shortHex(harvestRecipient)}.`,
         txHash: harvestTxHash,
         badge: harvestTxHash ? 'LIVE BSC TESTNET' : 'LOCAL WASM VERIFIED',
@@ -638,11 +791,11 @@ export function VaultWorkspace({
           : (('0x' + '00'.repeat(32)) as `0x${string}`),
       };
 
-      const exitMerkleProof = treeAfterHarvest.getProof(harvestZk.changeNote.leafIndex);
+      const exitMerkleProof = treeAfterHarvest.getProof(confirmedChangeNote.leafIndex);
       const exitZk = await generateSpendProofInBrowser({
-        note: harvestZk.changeNote,
+        note: confirmedChangeNote,
         merkleProof: exitMerkleProof,
-        withdrawnShares: harvestZk.changeNote.shares,
+        withdrawnShares: confirmedChangeNote.shares,
         ext: exitExt,
       });
 
@@ -650,7 +803,7 @@ export function VaultWorkspace({
         throw new Error('Full exit Groth16 proof verification failed.');
       }
 
-      let exitTxHash: string | undefined;
+      let exitTxHash: `0x${string}` | undefined;
       if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
         const eRes = await fetch('/api/judge-relay', {
           method: 'POST',
@@ -674,15 +827,23 @@ export function VaultWorkspace({
             },
           }),
         });
-        const eJson = (await eRes.json()) as { ok?: boolean; txHash?: string; message?: string };
-        if (!eRes.ok || !eJson.ok) {
+        const eJson = (await eRes.json()) as {
+          ok?: boolean;
+          txHash?: `0x${string}`;
+          message?: string;
+        };
+        if (!eRes.ok || !eJson.ok || !eJson.txHash) {
           throw new Error(eJson.message ?? 'Full exit relay failed.');
         }
         exitTxHash = eJson.txHash;
-        await refreshTelemetry();
+        const exitReceipt = await publicClient.waitForTransactionReceipt({ hash: exitTxHash });
+        if (exitReceipt.status !== 'success') {
+          throw new Error(`Full private exit reverted on BSC Testnet (${exitTxHash}).`);
+        }
+        await resyncMerkleRoot();
       }
 
-      markNoteSpent(harvestZk.changeNote.id, exitTxHash, null);
+      markNoteSpent(confirmedChangeNote.id, exitTxHash, null);
       setLastSpendProof(exitZk);
 
       updateStep('exit', {
@@ -731,7 +892,7 @@ export function VaultWorkspace({
     URL.revokeObjectURL(url);
     setBackupFeedback({
       type: 'ok',
-      text: `Exported ${notes.length} shielded note${notes.length === 1 ? '' : 's'} to encrypted-ready local JSON backup.`,
+      text: `Exported ${notes.length} shielded note${notes.length === 1 ? '' : 's'} to plaintext local JSON backup containing private spendSecret — store offline securely.`,
     });
   };
 
@@ -1315,15 +1476,48 @@ export function VaultWorkspace({
                 id="ny-recipient-input"
                 type="text"
                 value={recipientAddress}
-                onChange={(e) => setRecipientAddress(e.target.value)}
+                onChange={(e) => {
+                  setRecipientAddress(e.target.value);
+                  if (
+                    ephemeralRecipient &&
+                    e.target.value.trim().toLowerCase() !==
+                      ephemeralRecipient.address.toLowerCase()
+                  ) {
+                    setEphemeralRecipient(null);
+                  }
+                }}
                 className="ny-input w-full px-3.5 py-2.5 font-mono"
                 placeholder="0x…"
               />
+              {ephemeralRecipient &&
+                recipientAddress.trim().toLowerCase() ===
+                  ephemeralRecipient.address.toLowerCase() && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] px-3 py-2 text-[11px] text-[var(--accent-zcash)]">
+                    <span className="font-medium">
+                      Ephemeral Demo Wallet — Save Key Before Real Funds
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyEphemeralKey()}
+                      className="inline-flex items-center gap-1 font-mono font-semibold underline"
+                    >
+                      <Copy className="h-3 w-3" strokeWidth={1.75} />
+                      <span>
+                        {copiedEphemeralKey
+                          ? 'Private Key Copied'
+                          : `Copy Key (${shortHex(ephemeralRecipient.privateKey, 6, 4)})`}
+                      </span>
+                    </button>
+                  </div>
+                )}
             </div>
 
             {exitMode === 1 && !boundOneClickQuote && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
-                <span>Want a live 1Click ZEC exit quote bound to this proof?</span>
+                <span>
+                  No quote pinned yet — proving Mode 1 will auto-fetch a live BNB → ZEC quote via{' '}
+                  <code className="font-mono">/api/oneclick/quote</code>, or bind one manually.
+                </span>
                 <button
                   type="button"
                   onClick={() => onJumpToTab('bridge')}

@@ -399,11 +399,19 @@ export async function fetchVaultMerkleTree(
   onChainRoot: bigint;
   rootMatches: boolean;
   scannedBlocks: number;
+  truncatedScan: boolean;
 }> {
   const latestBlock = await publicClient.getBlockNumber();
+  const envBlockRaw = process.env.NEXT_PUBLIC_DEPLOY_BLOCK?.trim();
+  const envDeployBlock =
+    envBlockRaw && /^\d+$/.test(envBlockRaw) ? Number.parseInt(envBlockRaw, 10) : null;
+  const effectiveDeployBlock =
+    deployBlock && deployBlock > 0 ? deployBlock : envDeployBlock && envDeployBlock > 0 ? envDeployBlock : null;
+
+  const truncatedScan = effectiveDeployBlock === null && latestBlock > 25_000n;
   const startBlock =
-    deployBlock && deployBlock > 0
-      ? BigInt(deployBlock)
+    effectiveDeployBlock !== null
+      ? BigInt(effectiveDeployBlock)
       : latestBlock > 25_000n
         ? latestBlock - 25_000n
         : 0n;
@@ -464,6 +472,7 @@ export async function fetchVaultMerkleTree(
     onChainRoot,
     rootMatches: tree.getRoot() === onChainRoot,
     scannedBlocks: Number(latestBlock - startBlock),
+    truncatedScan,
   };
 }
 
@@ -596,17 +605,36 @@ export function parseNoteBackup(rawJson: string): ShieldedNote[] {
     if (derived.viewingKey !== viewingKey) {
       throw new Error(`Integrity mismatch on notes[${idx}].viewingKey.`);
     }
-    if (rec.preCommitment !== undefined && BigInt(String(rec.preCommitment)) !== derived.preCommitment) {
-      throw new Error(`Integrity mismatch on notes[${idx}].preCommitment.`);
+    if (rec.preCommitment !== undefined) {
+      const parsedPre = parseRequiredField(rec.preCommitment, `notes[${idx}].preCommitment`, false);
+      if (parsedPre !== derived.preCommitment) {
+        throw new Error(`Integrity mismatch on notes[${idx}].preCommitment.`);
+      }
     }
-    if (rec.leaf !== undefined && BigInt(String(rec.leaf)) !== derived.leaf) {
-      throw new Error(`Integrity mismatch on notes[${idx}].leaf.`);
+    if (rec.leaf !== undefined) {
+      const parsedLeaf = parseRequiredField(rec.leaf, `notes[${idx}].leaf`, false);
+      if (parsedLeaf !== derived.leaf) {
+        throw new Error(`Integrity mismatch on notes[${idx}].leaf.`);
+      }
     }
-    if (rec.nullifierHash !== undefined && BigInt(String(rec.nullifierHash)) !== derived.nullifierHash) {
-      throw new Error(`Integrity mismatch on notes[${idx}].nullifierHash.`);
+    if (rec.nullifierHash !== undefined) {
+      const parsedNullifier = parseRequiredField(
+        rec.nullifierHash,
+        `notes[${idx}].nullifierHash`,
+        false,
+      );
+      if (parsedNullifier !== derived.nullifierHash) {
+        throw new Error(`Integrity mismatch on notes[${idx}].nullifierHash.`);
+      }
     }
 
+    if (rec.status !== undefined && rec.status !== 'active' && rec.status !== 'spent') {
+      throw new Error(
+        `Invalid notes[${idx}].status: expected "active" or "spent", got "${String(rec.status)}".`,
+      );
+    }
     const status: NoteStatus = rec.status === 'spent' ? 'spent' : 'active';
+
     const validSources: readonly NoteSource[] = [
       'local',
       'judge_relay',
@@ -614,10 +642,13 @@ export function parseNoteBackup(rawJson: string): ShieldedNote[] {
       'change_note',
       'atomic_lock',
     ];
-    const source: NoteSource =
-      typeof rec.source === 'string' && (validSources as readonly string[]).includes(rec.source)
-        ? (rec.source as NoteSource)
-        : 'local';
+    if (
+      rec.source !== undefined &&
+      (typeof rec.source !== 'string' || !(validSources as readonly string[]).includes(rec.source))
+    ) {
+      throw new Error(`Invalid notes[${idx}].source: unsupported value "${String(rec.source)}".`);
+    }
+    const source: NoteSource = (rec.source as NoteSource | undefined) ?? 'local';
 
     let depositAssetsWei: bigint | undefined;
     if (typeof rec.depositAssetsWei === 'string' && /^\d+$/.test(rec.depositAssetsWei)) {

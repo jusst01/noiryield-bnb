@@ -11,6 +11,7 @@ import {
   Loader2,
   QrCode,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Zap,
@@ -25,9 +26,13 @@ import {
   type NyLockMemo,
   type ZcashHtlcResult,
 } from '@noiryield/zcash-core';
-import { hexToBytes, keccak256, sha256, toBytes } from 'viem';
+import { decodeEventLog, hexToBytes, keccak256, sha256, toBytes } from 'viem';
 import { useNoirYield } from '@/lib/wallet-providers';
-import { BSC_TESTNET_CHAIN_ID, JUDGE_RELAY_LIMITS } from '@/lib/vault-config';
+import {
+  BSC_TESTNET_CHAIN_ID,
+  JUDGE_RELAY_LIMITS,
+  NOIR_YIELD_VAULT_ABI,
+} from '@/lib/vault-config';
 import {
   createShieldedNote,
   randomBytes32Hex,
@@ -89,8 +94,9 @@ interface OneClickQuoteResponse {
   message?: string;
 }
 
+// Strictly valid Bech32m lowercase charset (qpzry9x8gf2tvdw0s3jn54khce6mua7l — no b/i/o/1 in payload); badged SANDBOX / PREVIEW
 const DEFAULT_SHIELDED_RECIPIENT =
-  'u1z5g7q8e3m2c9k4r6v8n1p5t0x2w7y4s6a9d3f8h2j5l7q0c4v6b8n9m2k4r6t8y0p2';
+  'u1z5g7q8e3m2c9k4r6v8n2p5t0x2w7y4s6a9d3f8h2j5l7q0c4v6s8n9m2k4r6t8y0p2';
 const DEFAULT_TRANSPARENT_TEST_ADDR = 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F';
 
 export function BridgeScriptDesk({
@@ -100,12 +106,16 @@ export function BridgeScriptDesk({
 }) {
   const {
     vaultConfig,
+    publicClient,
     telemetry,
     zcashSnapshot,
+    zcashAdapterKind,
+    sendShieldedZec,
     evmAddress,
     activeNotes,
     merkleTree,
     addNote,
+    resyncMerkleRoot,
     boundOneClickQuote,
     setBoundOneClickQuote,
     pushActivity,
@@ -137,6 +147,14 @@ export function BridgeScriptDesk({
   const [transparentGuardResult, setTransparentGuardResult] = useState<{
     blocked: boolean;
     errorName: string;
+    message: string;
+  } | null>(null);
+  const [shieldedSendLoading, setShieldedSendLoading] = useState<'memo' | 'p2sh' | null>(null);
+  const [shieldedSendResult, setShieldedSendResult] = useState<{
+    ok: boolean;
+    target: 'memo' | 'p2sh';
+    isSandbox: boolean;
+    txId?: string;
     message: string;
   } | null>(null);
 
@@ -414,6 +432,75 @@ export function BridgeScriptDesk({
     }
   };
 
+  const handleSendViaShieldedAdapter = async (target: 'memo' | 'p2sh') => {
+    setShieldedSendLoading(target);
+    setShieldedSendResult(null);
+    try {
+      if (target === 'memo') {
+        if (!memoPreview.uri) {
+          throw new Error(memoPreview.error ?? 'Fix ZIP-321 shielded recipient, amount, or memo first.');
+        }
+        const res = await sendShieldedZec({
+          to: zip321Recipient.trim(),
+          amount: zip321AmountZec.trim(),
+          memo: memoPreview.serialized,
+          fundingSource: 'shielded',
+        });
+        setShieldedSendResult({
+          ok: true,
+          target,
+          isSandbox: res.isSandbox,
+          txId: res.txId,
+          message: res.isSandbox
+            ? `Sandbox adapter accepted fundingSource: 'shielded' dry-run (${zip321AmountZec} ZEC + ${memoPreview.utf8Bytes}B ZIP-302 memo). Connect Noir Wallet to broadcast on Zcash.`
+            : `Noir Wallet broadcast shielded ZEC payment (${zip321AmountZec} ZEC, fundingSource: 'shielded')!`,
+        });
+        pushActivity({
+          kind: 'bridge',
+          title: `Adapter signAndSendTransaction (fundingSource: 'shielded')`,
+          detail: res.isSandbox
+            ? `Sandbox dry-run ${shortHex(res.txId, 16, 8)} with ${memoPreview.utf8Bytes}B ZIP-302 memo.`
+            : `Live Zcash txid ${shortHex(res.txId, 12, 8)}.`,
+          badge: res.isSandbox ? 'SANDBOX DRY-RUN' : 'NOIR WALLET LIVE',
+        });
+      } else {
+        if (!htlcCompiled.result) {
+          throw new Error(htlcCompiled.error ?? 'Compile a valid Zcash P2SH script first.');
+        }
+        // Strictly omit memo for transparent P2SH HTLC while funding from shielded balance!
+        const res = await sendShieldedZec({
+          to: htlcCompiled.result.p2shAddress,
+          amount: zip321AmountZec.trim(),
+          fundingSource: 'shielded',
+        });
+        setShieldedSendResult({
+          ok: true,
+          target,
+          isSandbox: res.isSandbox,
+          txId: res.txId,
+          message: res.isSandbox
+            ? `Sandbox adapter validated shielded-funded P2SH HTLC send to ${htlcCompiled.result.p2shAddress} (fundingSource: 'shielded', memo omitted).`
+            : `Noir Wallet funded P2SH HTLC ${htlcCompiled.result.p2shAddress} from shielded pool!`,
+        });
+        pushActivity({
+          kind: 'bridge',
+          title: `Shielded-funded P2SH HTLC (${htlcCompiled.result.p2shAddress})`,
+          detail: `fundingSource: 'shielded', memo omitted per ZIP-321 (${shortHex(res.txId, 16, 8)}).`,
+          badge: res.isSandbox ? 'SANDBOX DRY-RUN' : 'NOIR WALLET LIVE',
+        });
+      }
+    } catch (err) {
+      setShieldedSendResult({
+        ok: false,
+        target,
+        isSandbox: zcashAdapterKind === 'sandbox',
+        message: err instanceof Error ? err.message : 'Shielded adapter send failed.',
+      });
+    } finally {
+      setShieldedSendLoading(null);
+    }
+  };
+
   const handleAtomicLockDemo = async () => {
     setAtomicDemoLoading(true);
     setAtomicDemoResult(null);
@@ -444,18 +531,70 @@ export function BridgeScriptDesk({
           lockId?: string;
           hashlock?: string;
           preimage?: string;
-          createTxHash?: string;
-          settleTxHash?: string;
+          createTxHash?: `0x${string}`;
+          settleTxHash?: `0x${string}`;
           message?: string;
         };
-        if (!res.ok || !json.ok) {
+        if (!res.ok || !json.ok || !json.settleTxHash) {
           throw new Error(json.message ?? `Atomic lock relay returned HTTP ${res.status}.`);
         }
-        addNote({ ...preNote, depositTxHash: json.settleTxHash }, true);
+
+        const settleReceipt = await publicClient.waitForTransactionReceipt({
+          hash: json.settleTxHash,
+        });
+        if (settleReceipt.status !== 'success') {
+          throw new Error(`settleAtomicLockToYield reverted on BSC Testnet (${json.settleTxHash}).`);
+        }
+
+        let settledLeafIndex: number | null = null;
+        let settledShares: bigint | null = null;
+        let settledLeaf: bigint | null = null;
+
+        for (const log of settleReceipt.logs) {
+          if (log.address.toLowerCase() !== vaultConfig.vaultAddress.toLowerCase()) continue;
+          try {
+            const decoded = decodeEventLog({
+              abi: NOIR_YIELD_VAULT_ABI,
+              eventName: 'AtomicYieldLockSettled',
+              data: log.data,
+              topics: log.topics,
+            });
+            settledLeafIndex = Number(decoded.args.leafIndex);
+            settledShares = decoded.args.shares;
+            settledLeaf = decoded.args.leaf;
+            break;
+          } catch {
+            // Non-matching log
+          }
+        }
+
+        if (settledLeafIndex === null || settledShares === null || settledLeaf === null) {
+          throw new Error('AtomicYieldLockSettled event missing from settlement transaction logs.');
+        }
+
+        const settledNote = createShieldedNote({
+          spendSecret: preNote.spendSecret,
+          noteSalt: preNote.noteSalt,
+          shares: settledShares,
+          domain,
+          leafIndex: settledLeafIndex,
+          depositAssetsWei: JUDGE_RELAY_LIMITS.atomicLockWei,
+          depositTxHash: json.settleTxHash,
+          source: 'atomic_lock',
+          label: `OP_SHA256 Atomic Lock #${settledLeafIndex}`,
+        });
+
+        if (settledNote.leaf !== settledLeaf) {
+          throw new Error('Settled leaf commitment mismatch between on-chain log and local derivation.');
+        }
+
+        addNote(settledNote, false);
+        const synced = await resyncMerkleRoot();
+
         setAtomicDemoResult({
           ok: true,
           mode: 'live',
-          message: `Live BSC Testnet OP_SHA256 atomic lock #${json.lockId} created and settled directly into Venus vBNB private yield leaf!`,
+          message: `Live BSC Testnet OP_SHA256 atomic lock #${json.lockId} settled into leaf #${settledLeafIndex} (${settledShares.toString()} shares, Merkle root ${synced.ok ? 'synced' : 'pending'}) — ready to spend via Groth16!`,
           lockId: json.lockId,
           hashlock: json.hashlock,
           preimage: json.preimage,
@@ -464,8 +603,8 @@ export function BridgeScriptDesk({
         });
         pushActivity({
           kind: 'bridge',
-          title: `Atomic Lock #${json.lockId} settled via SHA-256 (0x02)`,
-          detail: `Hashlock ${shortHex(json.hashlock ?? '')} settled into shielded Venus yield leaf.`,
+          title: `Atomic Lock #${json.lockId} settled → Leaf #${settledLeafIndex}`,
+          detail: `Hashlock ${shortHex(json.hashlock ?? '')} settled via EVM SHA-256 (0x02) & Merkle tree synced.`,
           txHash: json.settleTxHash,
           badge: 'LIVE BSC TESTNET',
         });
@@ -724,7 +863,12 @@ export function BridgeScriptDesk({
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-xs text-[var(--text-secondary)] sm:col-span-2">
-              <span>Shielded Zcash Recipient (u1 / zs1)</span>
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span>Shielded Zcash Recipient (u1 / zs1)</span>
+                {zip321Recipient.trim() === DEFAULT_SHIELDED_RECIPIENT && (
+                  <span className="ny-badge ny-badge-amber text-[10px]">SANDBOX / PREVIEW ADDRESS</span>
+                )}
+              </span>
               <input
                 type="text"
                 value={zip321Recipient}
@@ -776,21 +920,73 @@ export function BridgeScriptDesk({
               <span>Multi-output ZIP-321 (Output 0 → P2SH HTLC, Output 1 → 0 ZEC Shielded Memo)</span>
             </label>
 
-            <button
-              type="button"
-              onClick={triggerTransparentMemoGuard}
-              className="ny-btn ny-btn-secondary border-[var(--status-danger-border)] px-3 py-1.5 text-xs text-[var(--status-danger-text)]"
-            >
-              <ShieldAlert className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Test Transparent-Address Memo Rejection</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSendViaShieldedAdapter('memo')}
+                disabled={shieldedSendLoading !== null || !memoPreview.uri}
+                className="ny-btn ny-btn-secondary border-[var(--accent-zcash-border)] px-3 py-1.5 text-xs text-[var(--accent-zcash)]"
+              >
+                {shieldedSendLoading === 'memo' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                ) : (
+                  <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
+                )}
+                <span>Send Shielded ZEC (fundingSource: &apos;shielded&apos;)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={triggerTransparentMemoGuard}
+                className="ny-btn ny-btn-secondary border-[var(--status-danger-border)] px-3 py-1.5 text-xs text-[var(--status-danger-text)]"
+              >
+                <ShieldAlert className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Test Transparent-Address Memo Rejection</span>
+              </button>
+            </div>
           </div>
 
+          {shieldedSendResult && shieldedSendResult.target === 'memo' && (
+            <div
+              className={`mt-3 rounded-xl border p-3 text-xs ${
+                shieldedSendResult.ok
+                  ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                  : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                <span>{shieldedSendResult.message}</span>
+                {shieldedSendResult.isSandbox && (
+                  <span className="ny-badge ny-badge-amber text-[10px]">SANDBOX DRY-RUN</span>
+                )}
+              </div>
+              {shieldedSendResult.txId && (
+                <p className="mt-1 break-all font-mono text-[11px] opacity-90">
+                  txId: {shieldedSendResult.txId}
+                </p>
+              )}
+            </div>
+          )}
+
           {transparentGuardResult && (
-            <div className="mt-3 rounded-xl border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-xs text-[var(--status-verified-text)]">
+            <div
+              className={`mt-3 rounded-xl border p-3 text-xs ${
+                transparentGuardResult.blocked
+                  ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                  : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+              }`}
+            >
               <div className="flex items-center gap-1.5 font-semibold">
-                <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                <span>Guard Verified — {transparentGuardResult.errorName}</span>
+                {transparentGuardResult.blocked ? (
+                  <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                ) : (
+                  <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                )}
+                <span>
+                  {transparentGuardResult.blocked
+                    ? `Guard Verified — ${transparentGuardResult.errorName}`
+                    : `Guard Failed — ${transparentGuardResult.errorName}`}
+                </span>
               </div>
               <p className="mt-1 font-mono text-[11px] opacity-90">
                 {transparentGuardResult.message}
@@ -892,6 +1088,19 @@ export function BridgeScriptDesk({
             >
               <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>New Preimage</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSendViaShieldedAdapter('p2sh')}
+              disabled={shieldedSendLoading !== null || !htlcCompiled.result}
+              className="ny-btn ny-btn-secondary px-3 py-2 text-xs"
+            >
+              {shieldedSendLoading === 'p2sh' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Send className="h-3.5 w-3.5 text-[var(--accent-zcash)]" strokeWidth={1.75} />
+              )}
+              <span>Fund P2SH (fundingSource: &apos;shielded&apos;)</span>
             </button>
             <button
               type="button"
@@ -1047,6 +1256,28 @@ OP_ENDIF`}
               </div>
             </div>
           )
+        )}
+
+        {shieldedSendResult && shieldedSendResult.target === 'p2sh' && (
+          <div
+            className={`mt-4 rounded-xl border p-3.5 text-xs ${
+              shieldedSendResult.ok
+                ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+              <span>{shieldedSendResult.message}</span>
+              {shieldedSendResult.isSandbox && (
+                <span className="ny-badge ny-badge-amber text-[10px]">SANDBOX DRY-RUN</span>
+              )}
+            </div>
+            {shieldedSendResult.txId && (
+              <p className="mt-1 break-all font-mono text-[11px] opacity-90">
+                txId: {shieldedSendResult.txId}
+              </p>
+            )}
+          </div>
         )}
 
         {atomicDemoResult && (

@@ -216,6 +216,33 @@ describe('zk-prover: Depth-12 Merkle tree, extDataHash, note backup/restore & ci
     const tamperedVk = JSON.parse(json);
     tamperedVk.notes[0].viewingKey = '12345';
     expect(() => parseNoteBackup(JSON.stringify(tamperedVk))).toThrow(/integrity|mismatch|viewingKey/i);
+
+    // Malformed preCommitment (empty string must not coerce to 0n)
+    const emptyPre = JSON.parse(json);
+    emptyPre.notes[0].preCommitment = '';
+    expect(() => parseNoteBackup(JSON.stringify(emptyPre))).toThrow(/invalid field.*preCommitment/i);
+
+    // Malformed leaf (non-numeric string must throw clean error, not raw SyntaxError)
+    const badLeaf = JSON.parse(json);
+    badLeaf.notes[0].leaf = 'not-a-number';
+    expect(() => parseNoteBackup(JSON.stringify(badLeaf))).toThrow(/invalid field.*leaf/i);
+
+    // Malformed nullifierHash
+    const badNullifier = JSON.parse(json);
+    badNullifier.notes[0].nullifierHash = '   ';
+    expect(() => parseNoteBackup(JSON.stringify(badNullifier))).toThrow(
+      /invalid field.*nullifierHash/i,
+    );
+
+    // Unknown status enum value
+    const badStatus = JSON.parse(json);
+    badStatus.notes[0].status = 'compromised';
+    expect(() => parseNoteBackup(JSON.stringify(badStatus))).toThrow(/invalid.*status/i);
+
+    // Unknown source enum value
+    const badSource = JSON.parse(json);
+    badSource.notes[0].source = 'untrusted_origin';
+    expect(() => parseNoteBackup(JSON.stringify(badSource))).toThrow(/invalid.*source/i);
   });
 
   it('5. buildSpendCircuitInput & buildAuditCircuitInput produce valid witnesses verified by real Groth16 circuits', async () => {
@@ -310,11 +337,78 @@ describe('zk-prover: Depth-12 Merkle tree, extDataHash, note backup/restore & ci
       [BigInt(proof.pi_b[1][1]), BigInt(proof.pi_b[1][0])],
     ]);
     expect(calldata.c).toEqual([BigInt(proof.pi_c[0]), BigInt(proof.pi_c[1])]);
+  }, 20_000);
+
+  it('6. real NoirYieldSpend Groth16 partial harvest & full exit prove/verify cleanly and reject 1-bit recipient hijack', async () => {
+    const domain = DEFAULT_LOCAL_DOMAIN;
+    const note = createShieldedNote({
+      spendSecret: 543210987654321n,
+      noteSalt: 123450987654321n,
+      shares: 1_000_000_000_000_000n,
+      domain,
+      leafIndex: 0,
+      source: 'local',
+    });
+
+    const tree = new PoseidonMerkleTree();
+    tree.insert(note.leaf);
+    const merkleProof = tree.getProof(0);
+
+    const honestExt: WithdrawExtData = {
+      recipient: '0x4444444444444444444444444444444444444444',
+      relayer: '0x0000000000000000000000000000000000000000',
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ('0x' + '00'.repeat(32)) as `0x${string}`,
+    };
+
+    const partial = buildSpendCircuitInput({
+      note,
+      merkleProof,
+      withdrawnShares: 300_000_000_000_000n,
+      ext: honestExt,
+      newSpendSecret: 9911223344n,
+      newNoteSalt: 8811223344n,
+      nextChangeLeafIndex: 1,
+    });
+
+    const snarkjs = await import('snarkjs');
+    const spendWasm = path.join(PUBLIC_ZK_DIR, 'NoirYieldSpend.wasm');
+    const spendZkey = path.join(PUBLIC_ZK_DIR, 'NoirYieldSpend_final.zkey');
+    const spendVkey = JSON.parse(
+      fs.readFileSync(path.join(PUBLIC_ZK_DIR, 'NoirYieldSpend_vkey.json'), 'utf8'),
+    );
+
+    const { proof, publicSignals } = await snarkjs.groth16.fullProve(
+      partial.circuitInput as unknown as Record<string, string | string[]>,
+      spendWasm,
+      spendZkey,
+    );
+
+    expect(publicSignals).toEqual([
+      merkleProof.root.toString(),
+      note.nullifierHash.toString(),
+      '300000000000000',
+      partial.changeNote!.leaf.toString(),
+      partial.extDataHash.toString(),
+      domain.toString(),
+    ]);
+
+    expect(await snarkjs.groth16.verify(spendVkey, publicSignals, proof)).toBe(true);
+
+    // 1-bit recipient hijack MUST fail Groth16 verification
+    const hijackedExt: WithdrawExtData = {
+      ...honestExt,
+      recipient: '0x4444444444444444444444444444444444444445',
+    };
+    const hijackedSignals = [...publicSignals];
+    hijackedSignals[4] = computeExtDataHash(hijackedExt).toString();
+    expect(await snarkjs.groth16.verify(spendVkey, hijackedSignals, proof)).toBe(false);
 
     // Cleanly terminate ffjavascript worker pool in Node test runner if present
     if (typeof globalThis === 'object' && 'curve_bn128' in globalThis) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (globalThis as any).curve_bn128?.terminate?.();
     }
-  }, 20_000);
+  }, 30_000);
 });

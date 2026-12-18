@@ -48,6 +48,10 @@ interface BscTxInspectResult {
   decodedVaultEvents: Array<{ name: string; summary: string }>;
 }
 
+function detectZcashNetwork(address: string): 'mainnet' | 'testnet' {
+  return /^(tm|t2|utest1|ztestsapling1)/i.test(address.trim()) ? 'testnet' : 'mainnet';
+}
+
 export function ViewingKeyAuditTab() {
   const {
     vaultConfig,
@@ -69,10 +73,14 @@ export function ViewingKeyAuditTab() {
     pushActivity,
   } = useNoirYield();
 
+  const [ephemeralPreviewNote, setEphemeralPreviewNote] = useState<ShieldedNote | null>(null);
+
   const targetNote: ShieldedNote | null = useMemo(() => {
     const picked = notes.find((n) => n.id === selectedNoteId);
-    return picked ?? notes[0] ?? null;
-  }, [notes, selectedNoteId]);
+    return picked ?? notes[0] ?? ephemeralPreviewNote ?? null;
+  }, [ephemeralPreviewNote, notes, selectedNoteId]);
+
+  const isEphemeralPreview = Boolean(!notes.length && ephemeralPreviewNote);
 
   const [provingAudit, setProvingAudit] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -107,8 +115,26 @@ export function ViewingKeyAuditTab() {
   const [bscInspection, setBscInspection] = useState<BscTxInspectResult | null>(null);
   const [bscInspectError, setBscInspectError] = useState<string | null>(null);
 
-  const ensureAuditNote = (): ShieldedNote => {
-    if (targetNote) return targetNote;
+  const ensureAuditNote = (): { note: ShieldedNote; isLocalOnlyPreview: boolean } => {
+    const existingReal = notes.find((n) => n.id === selectedNoteId) ?? notes[0] ?? null;
+    if (existingReal) {
+      return { note: existingReal, isLocalOnlyPreview: false };
+    }
+    if (telemetry.vault.deployed) {
+      // NEVER mutate the live vault Merkle tree with a fabricated un-deposited leaf!
+      const preview =
+        ephemeralPreviewNote ??
+        createShieldedNote({
+          shares: 1_000_000_000_000_000n,
+          domain: telemetry.vault.domain,
+          leafIndex: 0,
+          depositAssetsWei: 1_000_000_000_000_000n,
+          source: 'local',
+          label: 'Local-Only Ephemeral Audit Preview (Un-deposited)',
+        });
+      setEphemeralPreviewNote(preview);
+      return { note: preview, isLocalOnlyPreview: true };
+    }
     const fresh = createShieldedNote({
       shares: 1_000_000_000_000_000n,
       domain: telemetry.vault.domain,
@@ -118,7 +144,7 @@ export function ViewingKeyAuditTab() {
       label: `Audit Demo Note #${merkleTree.leaves.length}`,
     });
     addNote(fresh, true);
-    return fresh;
+    return { note: fresh, isLocalOnlyPreview: false };
   };
 
   const handleGenerateAuditProof = async () => {
@@ -126,10 +152,11 @@ export function ViewingKeyAuditTab() {
     setAuditError(null);
     setOnChainAuditResult(null);
     try {
-      const note = ensureAuditNote();
+      const { note, isLocalOnlyPreview } = ensureAuditNote();
       const result = await generateAuditProofInBrowser(note);
       setLastAuditProof(result);
 
+      let onChainVerified: boolean | null = null;
       if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
         const [verified, isSpent] = await Promise.all([
           publicClient.readContract({
@@ -153,6 +180,7 @@ export function ViewingKeyAuditTab() {
             args: [note.nullifierHash],
           }),
         ]);
+        onChainVerified = verified;
         setOnChainAuditResult({
           checked: true,
           verified,
@@ -162,9 +190,16 @@ export function ViewingKeyAuditTab() {
 
       pushActivity({
         kind: 'audit',
-        title: `NoirYieldAudit Groth16 proof verified (${result.provingMs}ms)`,
-        detail: `Proved viewingKey ${shortHex(note.viewingKey)} ownership of leaf #${note.leafIndex} without disclosing spendSecret.`,
-        badge: telemetry.vault.deployed ? 'LIVE ON-CHAIN VERIFY' : 'LOCAL WASM VERIFIED',
+        title: `NoirYieldAudit Groth16 proof (${result.provingMs}ms)`,
+        detail: isLocalOnlyPreview
+          ? `Local-only ephemeral preview proved (un-deposited leaf; on-chain verifyAuditDisclosure=${String(onChainVerified)}).`
+          : `Proved viewingKey ${shortHex(note.viewingKey)} ownership of leaf #${note.leafIndex} without disclosing spendSecret.`,
+        badge:
+          onChainVerified === true
+            ? 'LIVE ON-CHAIN VERIFIED'
+            : onChainVerified === false
+              ? 'LOCAL ONLY · UNDEPOSITED'
+              : 'LOCAL WASM VERIFIED',
       });
     } catch (err) {
       setAuditError(err instanceof Error ? err.message : 'NoirYieldAudit proving failed.');
@@ -178,7 +213,7 @@ export function ViewingKeyAuditTab() {
     setAuditError(null);
     setTamperResult(null);
     try {
-      const note = ensureAuditNote();
+      const { note } = ensureAuditNote();
       const realizedYieldWei =
         telemetry.vault.sharePriceRay !== null && telemetry.vault.sharePriceRay > 10n ** 27n
           ? (note.shares * (telemetry.vault.sharePriceRay - 10n ** 27n)) / 10n ** 27n
@@ -202,13 +237,14 @@ export function ViewingKeyAuditTab() {
 
       const canonical = canonicalizeAuditMessage(payload);
       const signed = await signZcashDerivedMessage(canonical);
+      const detectedNetwork = detectZcashNetwork(signed.address);
       const bundle = buildSignedAuditReceipt({
         payload,
         signerAddress: signed.address,
         signerPubkey: signed.publicKey,
         signature: signed.signature,
         signingMode: 'derived',
-        network: 'mainnet',
+        network: detectedNetwork,
       });
 
       const verification = verifyAuditReceiptSignature(bundle);
@@ -352,7 +388,7 @@ ${lastAuditReceipt.canonicalMessage}
   const handleInspectBscTx = async () => {
     const clean = bscTxInput.trim();
     if (!/^0x[0-9a-fA-F]{64}$/.test(clean)) {
-      setBscInspectError('Enter a valid 64-byte 0x BSC Testnet transaction hash.');
+      setBscInspectError('Enter a valid 32-byte (64-hex) 0x BSC Testnet transaction hash.');
       return;
     }
     setBscInspectLoading(true);
@@ -364,6 +400,12 @@ ${lastAuditReceipt.canonicalMessage}
       });
       const decodedVaultEvents: Array<{ name: string; summary: string }> = [];
       for (const log of receipt.logs) {
+        if (
+          vaultConfig.vaultAddress &&
+          log.address.toLowerCase() !== vaultConfig.vaultAddress.toLowerCase()
+        ) {
+          continue;
+        }
         try {
           const decoded = decodeEventLog({
             abi: NOIR_YIELD_VAULT_ABI,
@@ -454,6 +496,12 @@ ${lastAuditReceipt.canonicalMessage}
           </div>
         )}
 
+        {isEphemeralPreview && telemetry.vault.deployed && (
+          <div className="mt-3 rounded-xl border border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] p-3 text-xs text-[var(--accent-zcash)]">
+            No deposited vault note found in Browser RAM — using an isolated local-only preview note without mutating the on-chain Merkle tree. Deposit a real note in the Vault tab for on-chain <code className="font-mono">verifyAuditDisclosure() == true</code>.
+          </div>
+        )}
+
         {auditError && (
           <div className="mt-3 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-text)]">
             {auditError}
@@ -526,30 +574,51 @@ ${lastAuditReceipt.canonicalMessage}
               </dl>
             </div>
 
-            {lastAuditProof && (
-              <div className="mt-4 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-[var(--status-verified-text)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
-                    <span>Groth16 Audit Proof Verified</span>
-                  </span>
-                  <span className="ny-num font-mono text-[11px]">
-                    {lastAuditProof.provingMs}ms prove · {lastAuditProof.verifyMs}ms verify
-                  </span>
+            {lastAuditProof && (() => {
+              const fullyVerified =
+                lastAuditProof.localVerified &&
+                (!onChainAuditResult?.checked || onChainAuditResult.verified === true);
+              return (
+                <div
+                  className={`mt-4 rounded-lg border p-3 ${
+                    fullyVerified
+                      ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                      : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                    <span className="inline-flex items-center gap-1.5">
+                      {fullyVerified ? (
+                        <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
+                      ) : (
+                        <ShieldAlert className="h-4 w-4" strokeWidth={2} />
+                      )}
+                      <span>
+                        {fullyVerified
+                          ? 'Groth16 Audit Proof Verified'
+                          : onChainAuditResult?.checked && !onChainAuditResult.verified
+                            ? 'On-Chain Audit Rejected (leafExists == false)'
+                            : 'Local Groth16 Verification Failed'}
+                      </span>
+                    </span>
+                    <span className="ny-num font-mono text-[11px]">
+                      {lastAuditProof.provingMs}ms prove · {lastAuditProof.verifyMs}ms verify
+                    </span>
+                  </div>
+                  {onChainAuditResult?.checked ? (
+                    <p className="mt-1 font-mono text-[11px]">
+                      On-chain NoirYieldVault.verifyAuditDisclosure():{' '}
+                      <strong>{String(onChainAuditResult.verified)}</strong> · nullifierSpent:{' '}
+                      <strong>{String(onChainAuditResult.nullifierSpent)}</strong>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] opacity-90">
+                      Verified in-browser via snarkjs.groth16.verify against /zk/NoirYieldAudit_vkey.json (pre-deploy WASM mode).
+                    </p>
+                  )}
                 </div>
-                {onChainAuditResult?.checked ? (
-                  <p className="mt-1 font-mono text-[11px]">
-                    On-chain NoirYieldVault.verifyAuditDisclosure():{' '}
-                    <strong>{String(onChainAuditResult.verified)}</strong> · nullifierSpent:{' '}
-                    <strong>{String(onChainAuditResult.nullifierSpent)}</strong>
-                  </p>
-                ) : (
-                  <p className="mt-1 text-[11px] opacity-90">
-                    Verified in-browser via snarkjs.groth16.verify against /zk/NoirYieldAudit_vkey.json (pre-deploy WASM mode).
-                  </p>
-                )}
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       </section>
@@ -667,22 +736,39 @@ ${lastAuditReceipt.canonicalMessage}
                 </p>
               </div>
 
-              {tamperResult ? (
-                <div className="mt-3 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-[var(--status-verified-text)]">
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                    <span>1-Byte Tamper Cryptographically Rejected</span>
+              {tamperResult ? (() => {
+                const tamperBlocked = tamperResult.originalValid && !tamperResult.tamperedValid;
+                return (
+                  <div
+                    className={`mt-3 rounded-lg border p-3 ${
+                      tamperBlocked
+                        ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                        : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      {tamperBlocked ? (
+                        <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      ) : (
+                        <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      )}
+                      <span>
+                        {tamperBlocked
+                          ? '1-Byte Tamper Cryptographically Rejected'
+                          : 'Tamper Check Did Not Pass Expected Invariant'}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px]">
+                      Mutation: {tamperResult.mutatedField}
+                    </p>
+                    <p className="mt-1 font-mono text-[11px]">
+                      Original valid={String(tamperResult.originalValid)} · Tampered valid=
+                      <strong>{String(tamperResult.tamperedValid)}</strong>
+                    </p>
+                    <p className="mt-1 text-[11px] opacity-90">{tamperResult.tamperError}</p>
                   </div>
-                  <p className="mt-1 font-mono text-[11px]">
-                    Mutation: {tamperResult.mutatedField}
-                  </p>
-                  <p className="mt-1 font-mono text-[11px]">
-                    Original valid={String(tamperResult.originalValid)} · Tampered valid=
-                    <strong>{String(tamperResult.tamperedValid)}</strong>
-                  </p>
-                  <p className="mt-1 text-[11px] opacity-90">{tamperResult.tamperError}</p>
-                </div>
-              ) : (
+                );
+              })() : (
                 <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-white/[0.02] p-3 text-[var(--text-muted)]">
                   Click &ldquo;1-Byte Tamper Test&rdquo; above to mutate +1 wei and verify rejection.
                 </div>

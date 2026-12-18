@@ -30,7 +30,7 @@ import {
 } from '@/lib/zk-prover';
 
 interface AttackResult {
-  status: 'idle' | 'running' | 'blocked';
+  status: 'idle' | 'running' | 'blocked' | 'needs_action' | 'failed' | 'error';
   mode?: 'LIVE BSC ETH_CALL' | 'LOCAL GROTH16 VERIFY';
   errorCode?: string;
   summary?: string;
@@ -102,6 +102,7 @@ export function AttackLabTab() {
       );
 
       let mode: AttackResult['mode'] = 'LOCAL GROTH16 VERIFY';
+      let onChainOk: boolean | null = null;
       let onChainLine = '';
 
       if (vaultConfig.spendVerifierAddress) {
@@ -113,7 +114,7 @@ export function AttackLabTab() {
           hijackedExtHash,
           BigInt(hijackedSignals[5]!),
         ];
-        const onChainOk = await publicClient.readContract({
+        onChainOk = await publicClient.readContract({
           address: vaultConfig.spendVerifierAddress,
           abi: SPEND_VERIFIER_ABI,
           functionName: 'verifyProof',
@@ -129,27 +130,35 @@ export function AttackLabTab() {
       }
 
       const durationMs = Math.round(performance.now() - t0);
+      const attackProperlyBlocked =
+        honestProof.localVerified === true &&
+        localTamperCheck.valid === false &&
+        (onChainOk === null || onChainOk === false);
+
       setMevAttack({
-        status: 'blocked',
+        status: attackProperlyBlocked ? 'blocked' : 'failed',
         mode,
-        errorCode: 'InvalidProof (ecPairing 0x08 == false)',
-        summary: `Honest proof verified=${String(honestProof.localVerified)}, but flipping 1 bit of recipient immediately broke the Groth16 pairing equation (verified=${String(localTamperCheck.valid)})${onChainLine}.`,
+        errorCode: attackProperlyBlocked
+          ? 'InvalidProof (ecPairing 0x08 == false)'
+          : 'UnexpectedVerificationOutcome',
+        summary: `Honest proof verified=${String(honestProof.localVerified)}, hijacked 1-bit recipient verified=${String(localTamperCheck.valid)}${onChainLine}.`,
         evidence: `honestExtHash=${shortHex(honestProof.extDataHash)} vs hijackedExtHash=${shortHex(hijackedExtHash)}`,
         durationMs,
       });
 
-      pushActivity({
-        kind: 'attack',
-        title: 'Blocked MEV 1-Bit Recipient Hijack',
-        detail: `Groth16 pairing rejected mutated extDataHash (${durationMs}ms).`,
-        badge: mode,
-      });
+      if (attackProperlyBlocked) {
+        pushActivity({
+          kind: 'attack',
+          title: 'Blocked MEV 1-Bit Recipient Hijack',
+          detail: `Groth16 pairing rejected mutated extDataHash (${durationMs}ms).`,
+          badge: mode,
+        });
+      }
     } catch (err) {
       setMevAttack({
-        status: 'blocked',
-        mode: 'LOCAL GROTH16 VERIFY',
-        errorCode: 'AttackRejected',
-        summary: err instanceof Error ? err.message : 'Attack rejected.',
+        status: 'error',
+        errorCode: 'ExecutionError',
+        summary: err instanceof Error ? err.message : 'Unexpected error executing MEV negative control.',
       });
     }
   };
@@ -160,27 +169,28 @@ export function AttackLabTab() {
     const t0 = performance.now();
     try {
       const domain = telemetry.vault.domain;
-      const spentNote = notes.find((n) => n.status === 'spent') ?? notes[0] ?? null;
-      const sampleNote =
-        spentNote ??
-        createShieldedNote({
-          shares: 1_000_000_000_000_000n,
-          domain,
-          leafIndex: 0,
-          source: 'local',
+      const spentNote = notes.find((n) => n.status === 'spent') ?? null;
+      if (!spentNote) {
+        setReplayAttack({
+          status: 'needs_action',
+          errorCode: 'NoSpentNullifierYet',
+          summary:
+            'No spent nullifier exists in this session yet — run the 1-Click Judge Flow or a Partial Harvest / Exit in the Vault tab first to verify live spent-nullifier replay protection.',
         });
+        return;
+      }
 
       // Re-deriving with identical (spendSecret, noteSalt) MUST yield the identical nullifierHash
       const replayAttempt = createShieldedNote({
-        spendSecret: sampleNote.spendSecret,
-        noteSalt: sampleNote.noteSalt,
-        shares: sampleNote.shares,
+        spendSecret: spentNote.spendSecret,
+        noteSalt: spentNote.noteSalt,
+        shares: spentNote.shares,
         domain,
-        leafIndex: sampleNote.leafIndex,
+        leafIndex: spentNote.leafIndex,
         source: 'local',
       });
 
-      const collision = replayAttempt.nullifierHash === sampleNote.nullifierHash;
+      const collision = replayAttempt.nullifierHash === spentNote.nullifierHash;
       let mode: AttackResult['mode'] = 'LOCAL GROTH16 VERIFY';
       let onChainSpent: boolean | null = null;
 
@@ -189,35 +199,39 @@ export function AttackLabTab() {
           address: vaultConfig.vaultAddress,
           abi: NOIR_YIELD_VAULT_ABI,
           functionName: 'nullifierSpent',
-          args: [sampleNote.nullifierHash],
+          args: [spentNote.nullifierHash],
         })) as boolean;
         mode = 'LIVE BSC ETH_CALL';
       }
 
-      const alreadySpentLocally = spentNullifiers.has(sampleNote.nullifierHash.toString());
+      const alreadySpentLocally = spentNullifiers.has(spentNote.nullifierHash.toString());
       const durationMs = Math.round(performance.now() - t0);
+      const replayProperlyBlocked =
+        collision === true &&
+        (onChainSpent !== null ? onChainSpent === true : alreadySpentLocally === true);
 
       setReplayAttack({
-        status: 'blocked',
+        status: replayProperlyBlocked ? 'blocked' : 'failed',
         mode,
-        errorCode: 'NullifierAlreadySpent()',
-        summary: `Deterministic Poseidon(spendSecret, noteSalt) collision=${String(collision)}. Re-submitting this note hits nullifierSpent[hash] == true (local=${String(alreadySpentLocally)}${onChainSpent !== null ? `, onChain=${String(onChainSpent)}` : ''}) and reverts before Venus redemption.`,
-        evidence: `nullifierHash=${shortHex(sampleNote.nullifierHash, 10, 8)} (identical across both spend attempts)`,
+        errorCode: replayProperlyBlocked ? 'NullifierAlreadySpent()' : 'NullifierNotMarkedSpent',
+        summary: `Deterministic Poseidon(spendSecret, noteSalt) collision=${String(collision)}. Nullifier spent status: local=${String(alreadySpentLocally)}${onChainSpent !== null ? `, onChain=${String(onChainSpent)}` : ''}.`,
+        evidence: `nullifierHash=${shortHex(spentNote.nullifierHash, 10, 8)} (identical across both spend attempts)`,
         durationMs,
       });
 
-      pushActivity({
-        kind: 'attack',
-        title: 'Blocked Double-Spend Nullifier Replay',
-        detail: `Nullifier ${shortHex(sampleNote.nullifierHash)} enforces strict single-spend UTXO semantics.`,
-        badge: mode,
-      });
+      if (replayProperlyBlocked) {
+        pushActivity({
+          kind: 'attack',
+          title: 'Blocked Double-Spend Nullifier Replay',
+          detail: `Nullifier ${shortHex(spentNote.nullifierHash)} enforces strict single-spend UTXO semantics.`,
+          badge: mode,
+        });
+      }
     } catch (err) {
       setReplayAttack({
-        status: 'blocked',
-        mode: 'LOCAL GROTH16 VERIFY',
-        errorCode: 'NullifierAlreadySpent()',
-        summary: err instanceof Error ? err.message : 'Replay rejected.',
+        status: 'error',
+        errorCode: 'ExecutionError',
+        summary: err instanceof Error ? err.message : 'Unexpected error executing nullifier replay check.',
       });
     }
   };
@@ -242,8 +256,8 @@ export function AttackLabTab() {
       const fakeRoot = 999999999999999999999n;
 
       let mode: AttackResult['mode'] = 'LOCAL GROTH16 VERIFY';
-      let onChainAuditAllowed = false;
-      let onChainRootKnown = false;
+      let onChainAuditAllowed: boolean | null = null;
+      let onChainRootKnown: boolean | null = null;
 
       if (vaultConfig.vaultAddress) {
         const [auditRes, rootRes] = await Promise.all([
@@ -274,27 +288,36 @@ export function AttackLabTab() {
       }
 
       const durationMs = Math.round(performance.now() - t0);
+      const ghostProperlyBlocked =
+        ghostAuditProof.localVerified === true &&
+        existsInTree === false &&
+        (onChainAuditAllowed === null || onChainAuditAllowed === false) &&
+        (onChainRootKnown === null || onChainRootKnown === false);
+
       setGhostAttack({
-        status: 'blocked',
+        status: ghostProperlyBlocked ? 'blocked' : 'failed',
         mode,
-        errorCode: 'verifyAuditDisclosure == false · UnknownMerkleRoot()',
-        summary: `Attacker generated a syntactically valid Groth16 Audit proof (${ghostAuditProof.provingMs}ms) for an un-deposited 0.01 tBNB ghost leaf, but NoirYieldVault enforces leafExists[depositLeaf] == ${String(existsInTree)} (on-chain verifyAuditDisclosure=${String(onChainAuditAllowed)}, isKnownRoot(fakeRoot)=${String(onChainRootKnown)}).`,
+        errorCode: ghostProperlyBlocked
+          ? 'verifyAuditDisclosure == false · UnknownMerkleRoot()'
+          : 'UnexpectedGhostLeafOutcome',
+        summary: `Attacker generated a syntactically valid Groth16 Audit proof (${ghostAuditProof.provingMs}ms) for an un-deposited ghost leaf, but NoirYieldVault enforces leafExists[depositLeaf] == ${String(existsInTree)}${onChainAuditAllowed !== null ? ` (on-chain verifyAuditDisclosure=${String(onChainAuditAllowed)}, isKnownRoot(fakeRoot)=${String(onChainRootKnown)})` : ''}.`,
         evidence: `ghostLeaf=${shortHex(ghostNote.leaf, 10, 8)} rejected — never deposited into vault`,
         durationMs,
       });
 
-      pushActivity({
-        kind: 'attack',
-        title: 'Blocked Ghost-Leaf Audit Forgery & Fake Root',
-        detail: `Vault leafExists gate rejected fabricated 0.01 tBNB audit claim (${durationMs}ms).`,
-        badge: mode,
-      });
+      if (ghostProperlyBlocked) {
+        pushActivity({
+          kind: 'attack',
+          title: 'Blocked Ghost-Leaf Audit Forgery & Fake Root',
+          detail: `Vault leafExists gate rejected fabricated audit claim (${durationMs}ms).`,
+          badge: mode,
+        });
+      }
     } catch (err) {
       setGhostAttack({
-        status: 'blocked',
-        mode: 'LOCAL GROTH16 VERIFY',
-        errorCode: 'UnknownMerkleRoot()',
-        summary: err instanceof Error ? err.message : 'Ghost-leaf forgery rejected.',
+        status: 'error',
+        errorCode: 'ExecutionError',
+        summary: err instanceof Error ? err.message : 'Unexpected error executing ghost-leaf check.',
       });
     }
   };
@@ -410,6 +433,14 @@ export function AttackLabTab() {
                       BLOCKED
                     </span>
                   )}
+                  {card.result.status === 'needs_action' && (
+                    <span className="ny-badge ny-badge-amber shrink-0">NEEDS SPENT NOTE</span>
+                  )}
+                  {(card.result.status === 'error' || card.result.status === 'failed') && (
+                    <span className="ny-badge ny-badge-danger shrink-0">
+                      {card.result.status === 'failed' ? 'FAILED' : 'ERROR'}
+                    </span>
+                  )}
                   {card.result.status === 'running' && (
                     <span className="ny-badge ny-badge-amber shrink-0">
                       <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} />
@@ -425,9 +456,24 @@ export function AttackLabTab() {
                   {card.description}
                 </p>
 
-                {card.result.status === 'blocked' && (
-                  <div className="mt-3.5 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[11px] font-semibold text-[var(--status-danger-text)]">
+                {(card.result.status === 'blocked' ||
+                  card.result.status === 'needs_action' ||
+                  card.result.status === 'failed' ||
+                  card.result.status === 'error') && (
+                  <div
+                    className={`mt-3.5 rounded-lg border p-3 text-xs ${
+                      card.result.status === 'needs_action'
+                        ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)]'
+                        : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)]'
+                    }`}
+                  >
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-1 font-mono text-[11px] font-semibold ${
+                        card.result.status === 'needs_action'
+                          ? 'text-[var(--accent-zcash)]'
+                          : 'text-[var(--status-danger-text)]'
+                      }`}
+                    >
                       <span className="inline-flex items-center gap-1">
                         <ShieldX className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                         {card.result.errorCode}
@@ -601,10 +647,15 @@ export function AttackLabTab() {
                     </td>
                     <td className="py-3 pr-3">
                       {row.address ? (
-                        <span className="ny-badge ny-badge-verified">
-                          <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
-                          {sourcifyEntry?.status ?? 'DEPLOYED'}
-                        </span>
+                        sourcifyEntry?.status === 'exact_match' ||
+                        sourcifyEntry?.status === 'full_match' ? (
+                          <span className="ny-badge ny-badge-verified">
+                            <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+                            EXACT MATCH
+                          </span>
+                        ) : (
+                          <span className="ny-badge ny-badge-bnb">DEPLOYED · UNVERIFIED</span>
+                        )
                       ) : (
                         <span className="ny-badge ny-badge-neutral">PRE-DEPLOY</span>
                       )}

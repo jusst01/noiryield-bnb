@@ -86,13 +86,21 @@ export function getVaultConfig(): VaultConfig {
   const contracts = deployment.contracts ?? {};
   const rpcOverride = process.env.NEXT_PUBLIC_BSC_TESTNET_RPC?.trim();
 
+  const envDeployBlockRaw = process.env.NEXT_PUBLIC_DEPLOY_BLOCK?.trim();
+  const envDeployBlock =
+    envDeployBlockRaw && /^\d+$/.test(envDeployBlockRaw)
+      ? Number.parseInt(envDeployBlockRaw, 10)
+      : null;
+
   return {
     chainId: Number(deployment.chainId),
     network: deployment.network,
     status: deployment.status,
     rpcUrl: rpcOverride || deployment.rpcUrl || DEFAULT_BSC_TESTNET_RPC,
     explorerUrl: deployment.explorerUrl || DEFAULT_BSC_TESTNET_EXPLORER,
-    deployBlock: typeof deployment.deployBlock === 'number' ? deployment.deployBlock : null,
+    deployBlock:
+      envDeployBlock ??
+      (typeof deployment.deployBlock === 'number' ? deployment.deployBlock : null),
     venusVbnb: (asAddress(deployment.venusVbnb) ??
       BSC_TESTNET_VENUS_VBNB) as `0x${string}`,
     vaultAddress:
