@@ -18,6 +18,7 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
     error Unauthorized();
     error VaultAlreadySet();
     error OnlyVault();
+    error OnlyVBNB();
     error VenusAccrueFailed(uint256 errorCode);
     error WithdrawFailed();
     error NativeTransferFailed();
@@ -37,7 +38,9 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
         initializer = msg.sender;
     }
 
-    receive() external payable {}
+    receive() external payable {
+        if (msg.sender != _vbnb) revert OnlyVBNB();
+    }
 
     /// @notice One-time vault binding restricted to the deployer/initializer.
     function setVault(address vault_) external {
@@ -59,9 +62,10 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
     }
 
     /// @notice Withdraws up to `assets` wei from Venus vBNB back to the vault.
-    /// @dev Handles Venus integer-truncation dust on full vault drains by falling back to
-    ///      `vBNB.redeem(vBalance)` when `redeemUnderlying` returns non-zero, reverts, or
-    ///      leaves only dust vBNB, and capping transfer to actual wei received.
+    /// @dev On near-full drains (`remainingUnderlying <= needed + dustMargin`), calls `vBNB.redeem(vBal)`
+    ///      directly so 8-decimal Venus `vBNB` (~2.2e26 exchange rate) never strands 1 dust vToken (~2.2e8 wei)
+    ///      that would spike `sharePriceRay()`. Enforces a bounded shortfall guard (`actualOut + dustMargin >= assets`)
+    ///      so severe under-delivery reverts `WithdrawFailed()` instead of silently burning user shares.
     function withdraw(uint256 assets) external override onlyVault nonReentrant returns (uint256 actualOut) {
         if (assets == 0) return 0;
 
@@ -73,43 +77,62 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
         }
 
         uint256 needed = assets - preBal;
+        uint256 vBal = IVBNB(_vbnb).balanceOf(address(this));
+        uint256 rate = IVBNB(_vbnb).exchangeRateStored();
+        // Covers 1 minimal 8-decimal vBNB unit (rate / 1e18) plus ERC-4626 virtual-share rounding dust.
+        uint256 dustMargin = (rate / 1e18) + 10_000;
+        uint256 remainingUnderlying = Math.mulDiv(vBal, rate, 1e18, Math.Rounding.Floor);
+
         bool redeemOk = false;
-        try IVBNB(_vbnb).redeemUnderlying(needed) returns (uint256 errCode) {
-            redeemOk = (errCode == 0);
-        } catch {
-            redeemOk = false;
-        }
-
-        uint256 currentBal = address(this).balance;
         bool fallbackOk = false;
-        if (!redeemOk || currentBal < assets) {
-            uint256 vBal = IVBNB(_vbnb).balanceOf(address(this));
-            if (vBal > 0) {
-                uint256 rate = IVBNB(_vbnb).exchangeRateStored();
-                uint256 remainingUnderlying = Math.mulDiv(vBal, rate, 1e18, Math.Rounding.Floor);
-                uint256 shortfall = currentBal < assets ? assets - currentBal : 0;
-                // Bound full-vBNB sweep to near-full drains (1 minimal vToken + virtual-share dust)
-                // so a partial withdrawal failure can never liquidate other depositors' vBNB.
-                uint256 dustMargin = (rate / 1e18) + 10_000;
-                bool isNearFullDrain = redeemOk
-                    ? (remainingUnderlying <= shortfall + dustMargin)
-                    : (remainingUnderlying <= needed + dustMargin);
 
-                if (isNearFullDrain) {
-                    try IVBNB(_vbnb).redeem(vBal) returns (uint256 redeemErr) {
-                        fallbackOk = (redeemErr == 0);
-                    } catch {
-                        fallbackOk = false;
+        if (vBal > 0 && remainingUnderlying <= needed + dustMargin) {
+            // Near-full drain: burn 100% of vBNB balance directly to avoid stranding 1 minimal vToken.
+            try IVBNB(_vbnb).redeem(vBal) returns (uint256 redeemErr) {
+                redeemOk = (redeemErr == 0);
+            } catch {
+                redeemOk = false;
+            }
+            if (!redeemOk) {
+                try IVBNB(_vbnb).redeemUnderlying(needed) returns (uint256 errCode) {
+                    fallbackOk = (errCode == 0);
+                } catch {
+                    fallbackOk = false;
+                }
+            }
+        } else {
+            try IVBNB(_vbnb).redeemUnderlying(needed) returns (uint256 errCode) {
+                redeemOk = (errCode == 0);
+            } catch {
+                redeemOk = false;
+            }
+
+            uint256 midBal = address(this).balance;
+            if (!redeemOk || midBal < assets) {
+                uint256 vBalAfter = IVBNB(_vbnb).balanceOf(address(this));
+                if (vBalAfter > 0) {
+                    uint256 remAfter = Math.mulDiv(vBalAfter, rate, 1e18, Math.Rounding.Floor);
+                    uint256 shortfall = midBal < assets ? assets - midBal : 0;
+                    bool isNearFullDrainAfter = redeemOk
+                        ? (remAfter <= shortfall + dustMargin)
+                        : (remAfter <= needed + dustMargin);
+
+                    if (isNearFullDrainAfter) {
+                        try IVBNB(_vbnb).redeem(vBalAfter) returns (uint256 redeemErr) {
+                            fallbackOk = (redeemErr == 0);
+                        } catch {
+                            fallbackOk = false;
+                        }
                     }
-                    currentBal = address(this).balance;
                 }
             }
         }
 
         if (!redeemOk && !fallbackOk) revert WithdrawFailed();
 
+        uint256 currentBal = address(this).balance;
         actualOut = currentBal < assets ? currentBal : assets;
-        if (actualOut == 0) revert WithdrawFailed();
+        if (actualOut == 0 || actualOut + dustMargin < assets) revert WithdrawFailed();
 
         _sendToVault(actualOut);
         emit AdapterWithdrawn(assets, actualOut);

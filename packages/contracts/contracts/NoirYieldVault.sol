@@ -203,6 +203,7 @@ contract NoirYieldVault is ReentrancyGuard {
         uint256 preCommitment,
         uint64 timelock
     ) external payable nonReentrant returns (uint256 lockId) {
+        if (nextLeafIndex >= MAX_LEAVES) revert MerkleTreeFull();
         if (msg.value < MIN_DEPOSIT) revert DepositTooSmall();
         if (hashlock == bytes32(0)) revert InvalidHashlock();
         if (hashlockUsed[hashlock]) revert HashlockAlreadyUsed();
@@ -290,6 +291,7 @@ contract NoirYieldVault is ReentrancyGuard {
 
         yieldAdapter.accrueInterest();
         uint256 assetsOwed = _computeRedeemAssets(withdrawnShares);
+        if (assetsOwed == 0) revert ZeroAmount();
 
         // Checks-Effects-Interactions: commit nullifier, share burn, and change-note BEFORE external transfers.
         nullifierSpent[nullifierHash] = true;
@@ -331,6 +333,8 @@ contract NoirYieldVault is ReentrancyGuard {
     }
 
     /// @notice Convenience on-chain verifier for NoirYieldAudit selective viewing-key disclosure proofs.
+    /// @dev Enforces that `depositLeaf` actually exists in this vault before verifying the Groth16 proof.
+    ///      Auditors verifying exit/harvest status should also check `nullifierSpent[nullifierHash]`.
     function verifyAuditDisclosure(
         uint256[2] calldata a,
         uint256[2][2] calldata b,
@@ -340,6 +344,7 @@ contract NoirYieldVault is ReentrancyGuard {
         uint256 nullifierHash,
         uint256 shares
     ) external view returns (bool) {
+        if (!leafExists[depositLeaf]) return false;
         uint256[5] memory pubSignals = [viewingKey, depositLeaf, nullifierHash, shares, DOMAIN];
         return auditVerifier.verifyProof(a, b, c, pubSignals);
     }
@@ -433,7 +438,10 @@ contract NoirYieldVault is ReentrancyGuard {
         }
         if (ext.recipient == address(0)) revert InvalidRecipient();
         if (ext.relayerFeeBps > MAX_RELAYER_FEE_BPS) revert FeeTooHigh();
-        if (ext.relayerFeeBps > 0 && (ext.relayer == address(0) || msg.sender != ext.relayer)) {
+        if (
+            (ext.relayer != address(0) && msg.sender != ext.relayer) ||
+            (ext.relayerFeeBps > 0 && ext.relayer == address(0))
+        ) {
             revert UnauthorizedRelayer();
         }
         if (ext.exitMode > 1) revert InvalidExitMode();

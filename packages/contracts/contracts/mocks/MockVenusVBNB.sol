@@ -115,4 +115,10 @@ contract MockVenusVBNB is IVBNB {
     function setSupplyRatePerBlock(uint256 rate) external {
         supplyRate = rate;
     }
+
+    function setExchangeRate(uint256 newExchangeRate) external {
+        require(totalVSupply == 0, "MockVenusVBNB: supply active");
+        require(newExchangeRate > 0, "MockVenusVBNB: zero rate");
+        exchangeRate = newExchangeRate;
+    }
 }

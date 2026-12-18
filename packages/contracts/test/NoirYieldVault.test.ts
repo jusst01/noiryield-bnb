@@ -746,6 +746,44 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         sys.domain,
       ]),
     ).to.equal(false);
+
+    // Valid Groth16 NoirYieldAudit proof for a NON-deposited (ghost) leaf:
+    // raw verifier returns true, but vault.verifyAuditDisclosure MUST return false (leafExists check).
+    const ghostSecret = 987654321987654321n;
+    const ghostSalt = 123456789123456789n;
+    const ghostShares = 5_000_000_000_000_000_000n;
+    const ghostNote = deriveNoteKeys(ghostSecret, ghostSalt, ghostShares, sys.domain);
+    const ghostProof = await proveAudit({
+      viewingKey: ghostNote.viewingKey,
+      depositLeaf: ghostNote.leaf,
+      nullifierHash: ghostNote.nullifierHash,
+      shares: ghostShares,
+      domain: sys.domain,
+      spendSecret: ghostSecret,
+      noteSalt: ghostSalt,
+    });
+
+    expect(
+      await sys.auditVerifier.verifyProof(ghostProof.a, ghostProof.b, ghostProof.c, [
+        ghostNote.viewingKey,
+        ghostNote.leaf,
+        ghostNote.nullifierHash,
+        ghostShares,
+        sys.domain,
+      ]),
+    ).to.equal(true);
+    expect(await sys.vault.leafExists(ghostNote.leaf)).to.equal(false);
+    expect(
+      await sys.vault.verifyAuditDisclosure(
+        ghostProof.a,
+        ghostProof.b,
+        ghostProof.c,
+        ghostNote.viewingKey,
+        ghostNote.leaf,
+        ghostNote.nullifierHash,
+        ghostShares,
+      ),
+    ).to.equal(false);
   });
 
   it('4. Rejects preCommitment == 0 and preCommitment >= BN254_R with InvalidFieldElement', async () => {
@@ -1578,5 +1616,234 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     expect(exitEvent.exitMode).to.equal(1);
     expect(exitEvent.zecMemoHash).to.equal(zecMemoHash);
     expect(exitEvent.assetsOut).to.equal(ethers.parseEther('0.02'));
+  });
+
+  it('15. Bounded shortfall guard: severely under-delivering vBNB reverts WithdrawFailed without burning shares or nullifier', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, recipient] = await ethers.getSigners();
+
+    const depositAmount = ethers.parseEther('0.02');
+    const spendSecret = 150115011501n;
+    const noteSalt = 150215021502n;
+    const preNote = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain);
+
+    const depReceipt = await (
+      await sys.vault.connect(alice).depositToPrivateYield(preNote.preCommitment, { value: depositAmount })
+    ).wait();
+    const dep = getDepositEventArgs(sys.vault, depReceipt);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    sys.tree.insert(dep.leaf);
+
+    // Simulate severe 50% under-delivery (0.01 ETH shortfall >> dustMargin of 10,001 wei)
+    await sys.mockVBNB.setRoundingDustWei(ethers.parseEther('0.01'));
+
+    const ext: WithdrawExtData = {
+      recipient: recipient!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const merkle = sys.tree.getProof(0);
+    const proof = await proveSpend({
+      root: merkle.root,
+      nullifierHash: note.nullifierHash,
+      withdrawnShares: dep.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret,
+      noteSalt,
+      oldShares: dep.shares,
+      pathElements: merkle.pathElements,
+      pathIndices: merkle.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+
+    await expect(
+      sys.vault.privateWithdrawOrHarvest(
+        proof.a,
+        proof.b,
+        proof.c,
+        merkle.root,
+        note.nullifierHash,
+        dep.shares,
+        0n,
+        ext,
+      ),
+    ).to.be.revertedWithCustomError(sys.adapter, 'WithdrawFailed');
+
+    // Shares and nullifier remain completely intact after revert
+    expect(await sys.vault.nullifierSpent(note.nullifierHash)).to.equal(false);
+    expect(await sys.vault.totalShares()).to.equal(dep.shares);
+  });
+
+  it('16. Realistic BSC Testnet vBNB 2.2e26 exchange-rate scale: full exit strands 0 vBNB, prevents sharePriceRay spike, and allows fresh MIN_DEPOSIT', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, bob, aliceExit] = await ethers.getSigners();
+
+    // Realistic 8-decimal Venus vBNB exchangeRateStored (~2.2e26 => 1 minimal vBNB = 2.2e8 wei)
+    const realisticRate = 220_000_000_000_000_000_000_000_000n;
+    await sys.mockVBNB.setExchangeRate(realisticRate);
+
+    const depositAmount = ethers.parseEther('0.01');
+    const spendSecret = 160116011601n;
+    const noteSalt = 160216021602n;
+    const preNote = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain);
+
+    const depReceipt = await (
+      await sys.vault.connect(alice).depositToPrivateYield(preNote.preCommitment, { value: depositAmount })
+    ).wait();
+    const dep = getDepositEventArgs(sys.vault, depReceipt);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    sys.tree.insert(dep.leaf);
+
+    // Accrue +10% Venus yield at realistic 2.2e26 scale
+    await sys.mockVBNB.simulateYield({ value: ethers.parseEther('0.001') });
+
+    const ext: WithdrawExtData = {
+      recipient: aliceExit!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const merkle = sys.tree.getProof(0);
+    const proof = await proveSpend({
+      root: merkle.root,
+      nullifierHash: note.nullifierHash,
+      withdrawnShares: dep.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret,
+      noteSalt,
+      oldShares: dep.shares,
+      pathElements: merkle.pathElements,
+      pathIndices: merkle.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+
+    const exitBalBefore = await ethers.provider.getBalance(aliceExit!.address);
+    await sys.vault.privateWithdrawOrHarvest(
+      proof.a,
+      proof.b,
+      proof.c,
+      merkle.root,
+      note.nullifierHash,
+      dep.shares,
+      0n,
+      ext,
+    );
+    const received = (await ethers.provider.getBalance(aliceExit!.address)) - exitBalBefore;
+
+    // 100% of vBNB burned (0 stranded vTokens!) and positive profit realized
+    expect(received).to.be.gt(depositAmount);
+    expect(await sys.vault.totalShares()).to.equal(0n);
+    expect(await sys.mockVBNB.balanceOf(await sys.adapter.getAddress())).to.equal(0n);
+
+    // sharePriceRay() MUST NOT spike by ~220,000,000x (residual is at most ~1-2 wei)
+    const priceAfterFullExit = await sys.vault.sharePriceRay();
+    expect(priceAfterFullExit).to.be.lt(10n * 10n ** 27n);
+    expect(await sys.vault.totalManagedAssets()).to.be.lte(10n);
+
+    // Subsequent fresh MIN_DEPOSIT (0.0005 ether) succeeds cleanly with healthy shares
+    const minDeposit = ethers.parseEther('0.0005');
+    const bobPre = deriveNoteKeys(160316031603n, 160416041604n, 0n, sys.domain).preCommitment;
+    const bobReceipt = await (
+      await sys.vault.connect(bob).depositToPrivateYield(bobPre, { value: minDeposit })
+    ).wait();
+    const bobDep = getDepositEventArgs(sys.vault, bobReceipt);
+    expect(bobDep.shares).to.be.gt(10n ** 17n);
+    expect(await sys.vault.previewRedeem(bobDep.shares)).to.be.closeTo(minDeposit, 300_000_000n);
+  });
+
+  it('17. Adapter receive() rejects direct EOA ETH transfer (OnlyVBNB) and designated relayer is enforced even at 0 bps', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, designatedRelayer, interloper, recipient] = await ethers.getSigners();
+
+    // Direct EOA ETH transfer to VenusVBNBAdapter must revert OnlyVBNB (prevents bypassing donateYield guard)
+    await expect(
+      alice!.sendTransaction({
+        to: await sys.adapter.getAddress(),
+        value: ethers.parseEther('0.01'),
+      }),
+    ).to.be.revertedWithCustomError(sys.adapter, 'OnlyVBNB');
+
+    // Direct EOA ETH transfer to NoirYieldVault must revert OnlyAdapter
+    await expect(
+      alice!.sendTransaction({
+        to: await sys.vault.getAddress(),
+        value: ethers.parseEther('0.01'),
+      }),
+    ).to.be.revertedWithCustomError(sys.vault, 'OnlyAdapter');
+
+    // Designated relayer with relayerFeeBps = 0 still blocks non-relayer front-running
+    const spendSecret = 170117011701n;
+    const noteSalt = 170217021702n;
+    const preNote = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain);
+    const depReceipt = await (
+      await sys.vault
+        .connect(alice)
+        .depositToPrivateYield(preNote.preCommitment, { value: ethers.parseEther('0.01') })
+    ).wait();
+    const dep = getDepositEventArgs(sys.vault, depReceipt);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    sys.tree.insert(dep.leaf);
+
+    const ext: WithdrawExtData = {
+      recipient: recipient!.address,
+      relayer: designatedRelayer!.address,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const merkle = sys.tree.getProof(0);
+    const proof = await proveSpend({
+      root: merkle.root,
+      nullifierHash: note.nullifierHash,
+      withdrawnShares: dep.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret,
+      noteSalt,
+      oldShares: dep.shares,
+      pathElements: merkle.pathElements,
+      pathIndices: merkle.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+
+    await expect(
+      sys.vault.connect(interloper).privateWithdrawOrHarvest(
+        proof.a,
+        proof.b,
+        proof.c,
+        merkle.root,
+        note.nullifierHash,
+        dep.shares,
+        0n,
+        ext,
+      ),
+    ).to.be.revertedWithCustomError(sys.vault, 'UnauthorizedRelayer');
+
+    await expect(
+      sys.vault.connect(designatedRelayer).privateWithdrawOrHarvest(
+        proof.a,
+        proof.b,
+        proof.c,
+        merkle.root,
+        note.nullifierHash,
+        dep.shares,
+        0n,
+        ext,
+      ),
+    ).to.not.be.reverted;
   });
 });
