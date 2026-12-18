@@ -12,4 +12,8 @@ artifacts/
 typechain-types/
 packages/circuits/.bin/
 packages/circuits/ptau/
+packages/circuits/build/*.r1cs
+packages/circuits/build/*.sym
+packages/circuits/build/*_0000.zkey
+packages/circuits/build/*_0001.zkey
 *.log
