@@ -1,8 +1,11 @@
 const RETRYABLE_NONCE_PATTERNS = [
   'nonce too low',
-  'replacement transaction underpriced',
-  'already known',
   'nonce has already been used',
+];
+
+const AMBIGUOUS_SUBMISSION_PATTERNS = [
+  'already known',
+  'replacement transaction underpriced',
 ];
 
 function collectErrorMessages(err: unknown, seen = new Set<unknown>()): string[] {
@@ -30,6 +33,11 @@ export function isRetryableNonceError(err: unknown): boolean {
   return RETRYABLE_NONCE_PATTERNS.some((pattern) => combined.includes(pattern));
 }
 
+export function isAmbiguousSubmissionError(err: unknown): boolean {
+  const combined = collectErrorMessages(err).join(' | ').toLowerCase();
+  return AMBIGUOUS_SUBMISSION_PATTERNS.some((pattern) => combined.includes(pattern));
+}
+
 export async function retryNonceOperation<T>(
   fn: (attempt: number) => Promise<T>,
   maxRetries = 2,
@@ -39,6 +47,9 @@ export async function retryNonceOperation<T>(
     try {
       return await fn(attempt);
     } catch (err) {
+      if (isAmbiguousSubmissionError(err)) {
+        throw err;
+      }
       if (attempt < maxRetries && isRetryableNonceError(err)) {
         attempt += 1;
         continue;
@@ -82,17 +93,25 @@ export class FixedWindowRateLimiter {
   constructor(
     private readonly maxRequests: number,
     private readonly windowMs: number,
+    private readonly maxBuckets = 2048,
   ) {}
 
   consume(key: string, nowMs = Date.now()): RateLimitResult {
-    if (this.buckets.size > 500) {
-      for (const [entryKey, entry] of this.buckets) {
-        if (entry.resetAt <= nowMs) this.buckets.delete(entryKey);
-      }
-    }
-
     const existing = this.buckets.get(key);
     if (!existing || existing.resetAt <= nowMs) {
+      if (existing) {
+        this.buckets.delete(key);
+      }
+      if (this.buckets.size >= this.maxBuckets) {
+        for (const [entryKey, entry] of this.buckets) {
+          if (entry.resetAt <= nowMs) this.buckets.delete(entryKey);
+        }
+        while (this.buckets.size >= this.maxBuckets) {
+          const oldestKey = this.buckets.keys().next().value;
+          if (oldestKey === undefined) break;
+          this.buckets.delete(oldestKey);
+        }
+      }
       this.buckets.set(key, { count: 1, resetAt: nowMs + this.windowMs });
       return {
         allowed: true,
@@ -115,6 +134,10 @@ export class FixedWindowRateLimiter {
       remaining: Math.max(0, this.maxRequests - existing.count),
       retryAfterSeconds: 0,
     };
+  }
+
+  size(): number {
+    return this.buckets.size;
   }
 
   reset(): void {

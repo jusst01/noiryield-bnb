@@ -13,7 +13,8 @@ import { bscTestnet } from 'viem/chains';
 import {
   DailySpendLedger,
   FixedWindowRateLimiter,
-  RelayQueue,
+  isAmbiguousSubmissionError,
+  judgeRelayQueue,
   retryNonceOperation,
 } from './relay-queue';
 import {
@@ -83,7 +84,8 @@ export interface JudgeRelayDeps {
   now?: () => number;
 }
 
-const defaultQueue = new RelayQueue();
+const MAX_UINT256 = (1n << 256n) - 1n;
+
 const defaultRateLimiter = new FixedWindowRateLimiter(
   JUDGE_RELAY_LIMITS.rateLimitMax,
   JUDGE_RELAY_LIMITS.rateLimitWindowMs,
@@ -102,14 +104,23 @@ export function resetJudgeRelayState(): void {
   defaultDailyBudget.reset();
 }
 
-function getClientIp(req: Request): string {
-  const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  const realIp = req.headers.get('x-real-ip')?.trim();
-  return realIp || 'unknown';
+function getRightmostIp(headerValue: string | null): string | null {
+  if (!headerValue) return null;
+  const parts = headerValue
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1]! : null;
+}
+
+export function getClientIp(req: Request): string {
+  return (
+    getRightmostIp(req.headers.get('x-vercel-forwarded-for')) ??
+    req.headers.get('cf-connecting-ip')?.trim() ??
+    req.headers.get('x-real-ip')?.trim() ??
+    getRightmostIp(req.headers.get('x-forwarded-for')) ??
+    'unknown'
+  );
 }
 
 function findForbiddenSecretKey(value: unknown, seen = new WeakSet<object>()): string | null {
@@ -137,7 +148,7 @@ function findForbiddenSecretKey(value: unknown, seen = new WeakSet<object>()): s
 
 function parseUint256(raw: unknown): bigint | null {
   if (typeof raw === 'bigint') {
-    return raw >= 0n ? raw : null;
+    return raw >= 0n && raw <= MAX_UINT256 ? raw : null;
   }
   if (typeof raw === 'number') {
     if (!Number.isInteger(raw) || raw < 0 || !Number.isSafeInteger(raw)) return null;
@@ -146,7 +157,7 @@ function parseUint256(raw: unknown): bigint | null {
   if (typeof raw === 'string' && UINT_STR_RE.test(raw.trim())) {
     try {
       const parsed = BigInt(raw.trim());
-      return parsed >= 0n ? parsed : null;
+      return parsed >= 0n && parsed <= MAX_UINT256 ? parsed : null;
     } catch {
       return null;
     }
@@ -188,9 +199,22 @@ function readDefaultSponsorKey(): `0x${string}` | null {
   return raw as `0x${string}`;
 }
 
-function markSubmittedError(err: unknown): Error {
+export interface AtomicLockRecovery {
+  createTxHash: `0x${string}`;
+  lockId: string | null;
+  hashlock: `0x${string}`;
+  timelock: string;
+  preimage: `0x${string}`;
+  recoveryHint: string;
+}
+
+function markSubmittedError(err: unknown, recovery?: AtomicLockRecovery): Error {
   const wrapped = err instanceof Error ? err : new Error(String(err));
-  (wrapped as Error & { txSubmitted?: boolean }).txSubmitted = true;
+  const target = wrapped as Error & { txSubmitted?: boolean; recovery?: AtomicLockRecovery };
+  target.txSubmitted = true;
+  if (recovery) {
+    target.recovery = recovery;
+  }
   return wrapped;
 }
 
@@ -224,6 +248,8 @@ function createViemExecutor(
           value: amountWei,
           nonce,
         });
+      }).catch((err) => {
+        throw isAmbiguousSubmissionError(err) ? markSubmittedError(err) : err;
       });
       try {
         const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
@@ -246,6 +272,8 @@ function createViemExecutor(
           value: amountWei,
           nonce,
         });
+      }).catch((err) => {
+        throw isAmbiguousSubmissionError(err) ? markSubmittedError(err) : err;
       });
       try {
         const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
@@ -277,6 +305,8 @@ function createViemExecutor(
           ],
           nonce,
         });
+      }).catch((err) => {
+        throw isAmbiguousSubmissionError(err) ? markSubmittedError(err) : err;
       });
       try {
         const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
@@ -300,6 +330,8 @@ function createViemExecutor(
           value: amountWei,
           nonce,
         });
+      }).catch((err) => {
+        throw isAmbiguousSubmissionError(err) ? markSubmittedError(err) : err;
       });
 
       let lockId: bigint | null = null;
@@ -350,7 +382,18 @@ function createViemExecutor(
           preimage,
         };
       } catch (err) {
-        throw markSubmittedError(err);
+        const recovery: AtomicLockRecovery = {
+          createTxHash,
+          lockId: lockId !== null ? lockId.toString() : null,
+          hashlock,
+          timelock: timelock.toString(),
+          preimage,
+          recoveryHint:
+            lockId !== null
+              ? 'Call settleAtomicLockToYield(lockId, preimage) before timelock expires, or expireAtomicLock(lockId) and claimRefund() after timelock.'
+              : 'Inspect createTxHash logs to recover lockId, then call settleAtomicLockToYield(lockId, preimage) or expireAtomicLock(lockId) after timelock.',
+        };
+        throw markSubmittedError(err, recovery);
       }
     },
   };
@@ -629,7 +672,7 @@ export async function handleJudgeRelay(req: Request): Promise<Response> {
   }
 
   // 6. Enforce daily sponsor budget and serialize all wallet TXs through FIFO mutex.
-  return defaultQueue.enqueue(async () => {
+  return judgeRelayQueue.enqueue(async () => {
     const reserved = amountWei > 0n ? defaultDailyBudget.reserve(amountWei, nowMs) : true;
     if (!reserved) {
       return errorResponse(
@@ -727,12 +770,25 @@ export async function handleJudgeRelay(req: Request): Promise<Response> {
         explorerUrl: `${config.explorerUrl}/tx/${txHash}`,
       });
     } catch (err) {
-      const submitted = Boolean(err && typeof err === 'object' && (err as { txSubmitted?: boolean }).txSubmitted);
+      const errRecord = err && typeof err === 'object'
+        ? (err as { txSubmitted?: boolean; recovery?: AtomicLockRecovery })
+        : {};
+      const submitted = Boolean(errRecord.txSubmitted) || isAmbiguousSubmissionError(err);
       if (amountWei > 0n && !submitted) {
         defaultDailyBudget.refund(amountWei, nowMs);
       }
       const message = err instanceof Error ? err.message : 'Relay transaction failed.';
-      return errorResponse(502, 'RelayTransactionFailed', message);
+      if (errRecord.recovery) {
+        console.error('[judge-relay] atomicLockDemo partial failure:', {
+          message,
+          ...errRecord.recovery,
+        });
+        return errorResponse(502, 'RelayTransactionFailed', message, {
+          txSubmitted: true,
+          recovery: errRecord.recovery,
+        });
+      }
+      return errorResponse(502, 'RelayTransactionFailed', message, submitted ? { txSubmitted: true } : undefined);
     }
   });
 }

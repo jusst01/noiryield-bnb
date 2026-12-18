@@ -4,9 +4,12 @@ import {
   DailySpendLedger,
   FixedWindowRateLimiter,
   RelayQueue,
+  isAmbiguousSubmissionError,
   isRetryableNonceError,
+  retryNonceOperation,
 } from '../src/lib/relay-queue';
 import {
+  getClientIp,
   handleJudgeRelay,
   resetJudgeRelayState,
   setJudgeRelayDeps,
@@ -121,10 +124,24 @@ describe('relay-queue', () => {
     expect(attempts).toBe(2);
   });
 
-  it('recognizes replacement transaction underpriced and already known errors and caps retries at 2', async () => {
-    expect(isRetryableNonceError(new Error('replacement transaction underpriced'))).toBe(true);
-    expect(isRetryableNonceError(new Error('already known'))).toBe(true);
+  it('treats already known and replacement transaction underpriced as non-retryable ambiguous submissions and caps nonce retries at 2', async () => {
+    expect(isRetryableNonceError(new Error('nonce too low'))).toBe(true);
+    expect(isRetryableNonceError(new Error('nonce has already been used'))).toBe(true);
+    expect(isRetryableNonceError(new Error('replacement transaction underpriced'))).toBe(false);
+    expect(isRetryableNonceError(new Error('already known'))).toBe(false);
+    expect(isAmbiguousSubmissionError(new Error('replacement transaction underpriced'))).toBe(true);
+    expect(isAmbiguousSubmissionError(new Error('already known'))).toBe(true);
+    expect(isAmbiguousSubmissionError(new Error('insufficient funds'))).toBe(false);
     expect(isRetryableNonceError(new Error('insufficient funds'))).toBe(false);
+
+    let ambiguousAttempts = 0;
+    await expect(
+      retryNonceOperation(async () => {
+        ambiguousAttempts += 1;
+        throw new Error('already known');
+      }, 2),
+    ).rejects.toThrow(/already known/i);
+    expect(ambiguousAttempts).toBe(1);
 
     const queue = new RelayQueue();
     let attempts = 0;
@@ -151,8 +168,8 @@ describe('relay-queue', () => {
     expect(ledger.reserve(1n, day2)).toBe(true);
   });
 
-  it('enforces fixed-window rate limit per IP', () => {
-    const limiter = new FixedWindowRateLimiter(2, 60_000);
+  it('enforces fixed-window rate limit per IP and caps bucket count via eviction', () => {
+    const limiter = new FixedWindowRateLimiter(2, 60_000, 3);
     const now = 1_000;
     expect(limiter.consume('1.2.3.4', now).allowed).toBe(true);
     expect(limiter.consume('1.2.3.4', now + 10).allowed).toBe(true);
@@ -160,7 +177,13 @@ describe('relay-queue', () => {
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
     expect(limiter.consume('5.6.7.8', now + 20).allowed).toBe(true);
-    expect(limiter.consume('1.2.3.4', now + 60_001).allowed).toBe(true);
+    expect(limiter.consume('9.9.9.9', now + 21).allowed).toBe(true);
+    expect(limiter.size()).toBe(3);
+    // Adding a 4th distinct key evicts the oldest ('1.2.3.4')
+    expect(limiter.consume('8.8.8.8', now + 22).allowed).toBe(true);
+    expect(limiter.size()).toBe(3);
+    expect(limiter.consume('1.2.3.4', now + 23).allowed).toBe(true);
+    expect(limiter.consume('5.6.7.8', now + 60_001).allowed).toBe(true);
   });
 });
 
@@ -446,6 +469,221 @@ describe('/api/judge-relay', () => {
     const okWithdrawBody = await okWithdrawRes.json();
     expect(okWithdrawBody.txHash).toBe('0xwdr1');
     expect(okWithdrawBody.relayer).toBe(SPONSOR_ADDR);
+  });
+
+  it('extracts rightmost x-forwarded-for IP and prefers trusted platform headers so spoofing leftmost fails', async () => {
+    expect(
+      getClientIp(
+        new Request('http://localhost/api/judge-relay', {
+          headers: { 'x-forwarded-for': '10.0.0.1, 203.0.113.99' },
+        }),
+      ),
+    ).toBe('203.0.113.99');
+
+    expect(
+      getClientIp(
+        new Request('http://localhost/api/judge-relay', {
+          headers: {
+            'x-vercel-forwarded-for': '198.51.100.77',
+            'x-forwarded-for': '10.0.0.2, 203.0.113.99',
+          },
+        }),
+      ),
+    ).toBe('198.51.100.77');
+
+    // Spoofing leftmost x-forwarded-for across 20 requests must still hit 429 on the 21st.
+    for (let i = 0; i < JUDGE_RELAY_LIMITS.rateLimitMax; i += 1) {
+      const res = await handleJudgeRelay(
+        jsonPost(
+          'http://localhost/api/judge-relay',
+          { action: 'yieldEpoch', chainId: 97 },
+          { 'x-forwarded-for': `10.10.10.${i}, 203.0.113.99` },
+        ),
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const blocked = await handleJudgeRelay(
+      jsonPost(
+        'http://localhost/api/judge-relay',
+        { action: 'yieldEpoch', chainId: 97 },
+        { 'x-forwarded-for': '10.10.10.250, 203.0.113.99' },
+      ),
+    );
+    expect(blocked.status).toBe(429);
+  });
+
+  it('does not refund daily budget when executor throws txSubmitted=true or already known error', async () => {
+    const submittedErr = Object.assign(new Error('RPC timeout after broadcast'), {
+      txSubmitted: true,
+    });
+    const depositMock = vi.fn().mockResolvedValue({ txHash: '0xdep' });
+    setJudgeRelayDeps({ executor: makeMockExecutor({ deposit: depositMock }) });
+
+    // Spend 23 * 0.002 = 0.046 tBNB (0.004 tBNB remaining)
+    for (let i = 0; i < 23; i += 1) {
+      const res = await handleJudgeRelay(
+        jsonPost(
+          'http://localhost/api/judge-relay',
+          {
+            action: 'deposit',
+            chainId: 97,
+            preCommitment: VALID_PRECOMMITMENT,
+            amountWei: JUDGE_RELAY_LIMITS.maxTxWei.toString(),
+          },
+          { 'x-real-ip': `198.51.100.${i + 1}` },
+        ),
+      );
+      expect(res.status).toBe(200);
+    }
+
+    // 24th: txSubmitted=true consumes 0.002 -> 0.002 left (must NOT refund)
+    depositMock.mockRejectedValueOnce(submittedErr);
+    const resSubmitted = await handleJudgeRelay(
+      jsonPost(
+        'http://localhost/api/judge-relay',
+        {
+          action: 'deposit',
+          chainId: 97,
+          preCommitment: VALID_PRECOMMITMENT,
+          amountWei: JUDGE_RELAY_LIMITS.maxTxWei.toString(),
+        },
+        { 'x-real-ip': '198.51.100.100' },
+      ),
+    );
+    expect(resSubmitted.status).toBe(502);
+    expect((await resSubmitted.json()).txSubmitted).toBe(true);
+
+    // 25th: 'already known' consumes final 0.002 -> 0 left (must NOT retry or refund)
+    depositMock.mockRejectedValueOnce(new Error('already known'));
+    const resAmbiguous = await handleJudgeRelay(
+      jsonPost(
+        'http://localhost/api/judge-relay',
+        {
+          action: 'deposit',
+          chainId: 97,
+          preCommitment: VALID_PRECOMMITMENT,
+          amountWei: JUDGE_RELAY_LIMITS.maxTxWei.toString(),
+        },
+        { 'x-real-ip': '198.51.100.101' },
+      ),
+    );
+    expect(resAmbiguous.status).toBe(502);
+    expect((await resAmbiguous.json()).txSubmitted).toBe(true);
+    expect(depositMock).toHaveBeenCalledTimes(25);
+
+    // 26th: daily budget must now be exhausted (proving neither failure refunded budget)
+    const resExhausted = await handleJudgeRelay(
+      jsonPost(
+        'http://localhost/api/judge-relay',
+        {
+          action: 'deposit',
+          chainId: 97,
+          preCommitment: VALID_PRECOMMITMENT,
+          amountWei: JUDGE_RELAY_LIMITS.maxTxWei.toString(),
+        },
+        { 'x-real-ip': '198.51.100.102' },
+      ),
+    );
+    expect(resExhausted.status).toBe(429);
+    expect((await resExhausted.json()).error).toBe('DailyBudgetExceeded');
+  });
+
+  it('rejects relayWithdraw on relayerMismatch, fee > 0 with zero relayer, exitMode=1 with zero memo, and uint256 overflow', async () => {
+    const baseWithdraw = {
+      action: 'relayWithdraw',
+      chainId: 97,
+      a: ['1', '2'],
+      b: [
+        ['3', '4'],
+        ['5', '6'],
+      ],
+      c: ['7', '8'],
+      root: '9',
+      nullifierHash: '10',
+      withdrawnShares: '11',
+      newCommitment: '0',
+      ext: {
+        recipient: RECIPIENT_ADDR,
+        relayer: SPONSOR_ADDR,
+        relayerFeeBps: 100,
+        exitMode: 0,
+        zecMemoHash: `0x${'0'.repeat(64)}`,
+      },
+    };
+
+    const mismatchRes = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        ...baseWithdraw,
+        ext: { ...baseWithdraw.ext, relayer: '0x9999999999999999999999999999999999999999' },
+      }),
+    );
+    expect(mismatchRes.status).toBe(400);
+    expect((await mismatchRes.json()).error).toBe('RelayerMismatch');
+
+    const zeroRelayerRes = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        ...baseWithdraw,
+        ext: { ...baseWithdraw.ext, relayer: '0x0000000000000000000000000000000000000000' },
+      }),
+    );
+    expect(zeroRelayerRes.status).toBe(400);
+    expect((await zeroRelayerRes.json()).error).toBe('UnauthorizedRelayer');
+
+    const zeroMemoRes = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        ...baseWithdraw,
+        ext: { ...baseWithdraw.ext, exitMode: 1 },
+      }),
+    );
+    expect(zeroMemoRes.status).toBe(400);
+    expect((await zeroMemoRes.json()).error).toBe('InvalidZecMemoHash');
+
+    const overflowRes = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        ...baseWithdraw,
+        withdrawnShares: (1n << 256n).toString(),
+      }),
+    );
+    expect(overflowRes.status).toBe(400);
+    expect((await overflowRes.json()).error).toBe('InvalidProofPayload');
+  });
+
+  it('preserves createTxHash and recovery metadata on atomicLockDemo post-create failure', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const atomicLockDemo = vi.fn().mockImplementation(async (args) => {
+      throw Object.assign(new Error('settleAtomicLockToYield reverted'), {
+        txSubmitted: true,
+        recovery: {
+          createTxHash: '0xcreate99',
+          lockId: '99',
+          hashlock: args.hashlock,
+          timelock: args.timelock.toString(),
+          preimage: args.preimage,
+          recoveryHint: 'Call settleAtomicLockToYield(lockId, preimage) or expireAtomicLock(lockId).',
+        },
+      });
+    });
+    setJudgeRelayDeps({ executor: makeMockExecutor({ atomicLockDemo }) });
+
+    const res = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'atomicLockDemo',
+        chainId: 97,
+        preCommitment: VALID_PRECOMMITMENT,
+      }),
+    );
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.txSubmitted).toBe(true);
+    expect(body.recovery.createTxHash).toBe('0xcreate99');
+    expect(body.recovery.lockId).toBe('99');
+    expect(body.recovery.hashlock).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(body.recovery.preimage).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(body.recovery.timelock).toBeTruthy();
+    expect(body.recovery.recoveryHint).toContain('settleAtomicLockToYield');
+    expect(consoleSpy).toHaveBeenCalledTimes(1);
+    consoleSpy.mockRestore();
   });
 });
 
