@@ -7,7 +7,10 @@
     "compile": "hardhat compile",
     "test": "hardhat test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clean": "hardhat clean"
+    "clean": "hardhat clean",
+    "deploy:testnet": "hardhat run scripts/deploy-bsc-testnet.ts --network bscTestnet",
+    "verify:sourcify": "node scripts/verify-sourcify.mjs",
+    "demo:testnet": "hardhat run scripts/run-live-demo-txs.ts --network bscTestnet"
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.3.0",

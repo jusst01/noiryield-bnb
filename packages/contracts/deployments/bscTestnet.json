@@ -1,0 +1,17 @@
+{
+  "status": "pending_deploy",
+  "chainId": 97,
+  "network": "bscTestnet",
+  "rpcUrl": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+  "explorerUrl": "https://testnet.bscscan.com",
+  "deployedAt": null,
+  "deployer": null,
+  "venusVbnb": "0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c",
+  "setVaultTxHash": null,
+  "domain": null,
+  "contracts": null,
+  "sourcify": {},
+  "demoTxs": null,
+  "auditProofFixture": null,
+  "spendProofFixture": null
+}
