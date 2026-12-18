@@ -1,1 +1,275 @@
 @import "tailwindcss";
+
+:root {
+  --bg-canvas: #0B0D12;
+  --bg-surface: #121620;
+  --bg-elevated: #181D2B;
+  --bg-inset: #0D1017;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.20);
+
+  --text-primary: #F3F5F8;
+  --text-secondary: #A8B1C2;
+  --text-muted: #8B95AA;
+
+  --accent-zcash: #F4B728;
+  --accent-zcash-hover: #F7C64F;
+  --accent-zcash-bg: rgba(244, 183, 40, 0.10);
+  --accent-zcash-border: rgba(244, 183, 40, 0.30);
+
+  --accent-bnb: #F0B90B;
+  --accent-bnb-bg: rgba(240, 185, 11, 0.10);
+  --accent-bnb-border: rgba(240, 185, 11, 0.28);
+
+  --status-verified: #10B981;
+  --status-verified-text: #34D399;
+  --status-verified-bg: rgba(16, 185, 129, 0.10);
+  --status-verified-border: rgba(16, 185, 129, 0.30);
+
+  --status-danger: #F43F5E;
+  --status-danger-text: #FB7185;
+  --status-danger-bg: rgba(244, 63, 94, 0.10);
+  --status-danger-border: rgba(244, 63, 94, 0.30);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  min-height: 100dvh;
+  overflow-x: clip;
+  caret-color: var(--accent-zcash);
+}
+
+::selection {
+  background-color: rgba(244, 183, 40, 0.28);
+  color: #FFFFFF;
+}
+
+/* Subtle dark scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-zcash);
+  outline-offset: 2px;
+}
+
+/* Tabular numeric precision for live DeFi telemetry & cryptographic counters */
+.ny-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Primary elevated surface panel with concentric outer radius */
+.ny-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.65);
+}
+
+/* Recessed cryptographic data well (inner radius = outer - padding) */
+.ny-well {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+/* Tactile button interactions (Emil design-eng: exact properties, scale(0.98) press) */
+.ny-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-weight: 500;
+  border-radius: 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.ny-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ny-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.ny-btn-primary {
+  background-color: var(--accent-zcash);
+  color: #0B0D12;
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ny-btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-zcash-hover);
+  }
+}
+
+.ny-btn-secondary {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ny-btn-secondary:hover:not(:disabled) {
+    background-color: #202739;
+    border-color: var(--border-strong);
+  }
+}
+
+.ny-btn-ghost {
+  background-color: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ny-btn-ghost:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+  }
+}
+
+/* Form inputs: 16px on mobile to prevent iOS Safari zoom, >= 3:1 border contrast */
+.ny-input {
+  background-color: var(--bg-inset);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  font-size: 1rem;
+  line-height: 1.4;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+@media (min-width: 640px) {
+  .ny-input {
+    font-size: 0.875rem;
+  }
+}
+
+.ny-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ny-input:focus {
+  border-color: var(--accent-zcash);
+  outline: none;
+}
+
+/* Range slider styled to match Zcash Shielded Amber */
+.ny-range {
+  accent-color: var(--accent-zcash);
+  cursor: pointer;
+}
+
+/* Status pills with semantic contrast */
+.ny-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.ny-badge-amber {
+  background-color: var(--accent-zcash-bg);
+  color: var(--accent-zcash);
+  border-color: var(--accent-zcash-border);
+}
+
+.ny-badge-bnb {
+  background-color: var(--accent-bnb-bg);
+  color: var(--accent-bnb);
+  border-color: var(--accent-bnb-border);
+}
+
+.ny-badge-verified {
+  background-color: var(--status-verified-bg);
+  color: var(--status-verified-text);
+  border-color: var(--status-verified-border);
+}
+
+.ny-badge-danger {
+  background-color: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  border-color: var(--status-danger-border);
+}
+
+.ny-badge-neutral {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  border-color: var(--border-subtle);
+}
+
+/* Subtle workspace tab transition */
+.ny-fade-enter {
+  animation: nyFadeIn 180ms var(--ease-out);
+}
+
+@keyframes nyFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-fade-enter {
+    animation: nyReducedFade 140ms ease;
+  }
+  .ny-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@keyframes nyReducedFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

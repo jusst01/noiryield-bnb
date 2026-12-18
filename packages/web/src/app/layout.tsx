@@ -1,9 +1,26 @@
 import type { Metadata } from 'next';
+import { Inter, JetBrains_Mono } from 'next/font/google';
+import { NoirYieldProvider } from '@/lib/wallet-providers';
 import './globals.css';
 
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'NoirYield BNB',
-  description: 'Shielded Zcash-to-BNB yield vault backed by Venus vBNB and Groth16 proofs.',
+  title: 'NoirYield BNB — Shielded Zcash Yield Vault',
+  description:
+    'Institutional privacy-preserving Zcash-to-BNB yield vault backed by live Venus Protocol vBNB, in-browser BN254 Groth16 partial harvest proofs, and selective viewing-key compliance audits.',
 };
 
 export default function RootLayout({
@@ -12,8 +29,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+      <body>
+        <NoirYieldProvider>{children}</NoirYieldProvider>
+      </body>
     </html>
   );
 }

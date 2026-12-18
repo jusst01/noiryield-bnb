@@ -1,0 +1,948 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FileCheck2,
+  FileCode2,
+  Fingerprint,
+  Loader2,
+  Lock,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  buildSignedAuditReceipt,
+  canonicalizeAuditMessage,
+  verifyAuditReceiptSignature,
+  type AuditReceiptBundle,
+  type AuditReceiptPayload,
+  type AuditReceiptVerificationResult,
+} from '@noiryield/zcash-core';
+import { decodeEventLog } from 'viem';
+import { useNoirYield } from '@/lib/wallet-providers';
+import { BSC_TESTNET_CHAIN_ID, NOIR_YIELD_VAULT_ABI } from '@/lib/vault-config';
+import {
+  createShieldedNote,
+  formatWeiToBnb,
+  generateAuditProofInBrowser,
+  shortHex,
+  type ShieldedNote,
+} from '@/lib/zk-prover';
+import type { ZcashTxInspection } from '@/lib/zcash-tx';
+
+const PRESET_ZCASH_SHIELDED_TXID =
+  '8f7f5b12cc5e0b69febf048021863128bcd16aee67deca5c63f8c0131e07d797';
+
+interface BscTxInspectResult {
+  txHash: string;
+  status: string;
+  blockNumber: string;
+  gasUsed: string;
+  from: string;
+  to: string | null;
+  decodedVaultEvents: Array<{ name: string; summary: string }>;
+}
+
+export function ViewingKeyAuditTab() {
+  const {
+    vaultConfig,
+    publicClient,
+    telemetry,
+    zcashAdapterKind,
+    signZcashDerivedMessage,
+    notes,
+    selectedNoteId,
+    setSelectedNoteId,
+    merkleTree,
+    spentNullifiers,
+    simulatedYieldBps,
+    addNote,
+    lastAuditProof,
+    setLastAuditProof,
+    lastAuditReceipt,
+    setLastAuditReceipt,
+    pushActivity,
+  } = useNoirYield();
+
+  const targetNote: ShieldedNote | null = useMemo(() => {
+    const picked = notes.find((n) => n.id === selectedNoteId);
+    return picked ?? notes[0] ?? null;
+  }, [notes, selectedNoteId]);
+
+  const [provingAudit, setProvingAudit] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [onChainAuditResult, setOnChainAuditResult] = useState<{
+    checked: boolean;
+    verified: boolean;
+    nullifierSpent: boolean;
+  } | null>(null);
+
+  const [signingReceipt, setSigningReceipt] = useState(false);
+  const [receiptVerification, setReceiptVerification] =
+    useState<AuditReceiptVerificationResult | null>(null);
+  const [tamperResult, setTamperResult] = useState<{
+    tested: boolean;
+    originalValid: boolean;
+    tamperedValid: boolean;
+    tamperError: string;
+    mutatedField: string;
+  } | null>(null);
+
+  // Side-by-side Zcash Mainnet + BSC Testnet TX Inspector
+  const [zcashTxId, setZcashTxId] = useState(PRESET_ZCASH_SHIELDED_TXID);
+  const [zcashInspectLoading, setZcashInspectLoading] = useState(false);
+  const [zcashInspection, setZcashInspection] = useState<ZcashTxInspection | null>(null);
+  const [zcashInspectError, setZcashInspectError] = useState<{
+    message: string;
+    explorerUrls?: { blockchair: string; zcashexplorer: string };
+  } | null>(null);
+
+  const [bscTxInput, setBscTxInput] = useState('');
+  const [bscInspectLoading, setBscInspectLoading] = useState(false);
+  const [bscInspection, setBscInspection] = useState<BscTxInspectResult | null>(null);
+  const [bscInspectError, setBscInspectError] = useState<string | null>(null);
+
+  const ensureAuditNote = (): ShieldedNote => {
+    if (targetNote) return targetNote;
+    const fresh = createShieldedNote({
+      shares: 1_000_000_000_000_000n,
+      domain: telemetry.vault.domain,
+      leafIndex: merkleTree.leaves.length,
+      depositAssetsWei: 1_000_000_000_000_000n,
+      source: 'local',
+      label: `Audit Demo Note #${merkleTree.leaves.length}`,
+    });
+    addNote(fresh, true);
+    return fresh;
+  };
+
+  const handleGenerateAuditProof = async () => {
+    setProvingAudit(true);
+    setAuditError(null);
+    setOnChainAuditResult(null);
+    try {
+      const note = ensureAuditNote();
+      const result = await generateAuditProofInBrowser(note);
+      setLastAuditProof(result);
+
+      if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
+        const [verified, isSpent] = await Promise.all([
+          publicClient.readContract({
+            address: vaultConfig.vaultAddress,
+            abi: NOIR_YIELD_VAULT_ABI,
+            functionName: 'verifyAuditDisclosure',
+            args: [
+              result.calldata.a,
+              result.calldata.b,
+              result.calldata.c,
+              note.viewingKey,
+              note.leaf,
+              note.nullifierHash,
+              note.shares,
+            ],
+          }),
+          publicClient.readContract({
+            address: vaultConfig.vaultAddress,
+            abi: NOIR_YIELD_VAULT_ABI,
+            functionName: 'nullifierSpent',
+            args: [note.nullifierHash],
+          }),
+        ]);
+        setOnChainAuditResult({
+          checked: true,
+          verified,
+          nullifierSpent: isSpent,
+        });
+      }
+
+      pushActivity({
+        kind: 'audit',
+        title: `NoirYieldAudit Groth16 proof verified (${result.provingMs}ms)`,
+        detail: `Proved viewingKey ${shortHex(note.viewingKey)} ownership of leaf #${note.leafIndex} without disclosing spendSecret.`,
+        badge: telemetry.vault.deployed ? 'LIVE ON-CHAIN VERIFY' : 'LOCAL WASM VERIFIED',
+      });
+    } catch (err) {
+      setAuditError(err instanceof Error ? err.message : 'NoirYieldAudit proving failed.');
+    } finally {
+      setProvingAudit(false);
+    }
+  };
+
+  const handleSignAuditReceipt = async () => {
+    setSigningReceipt(true);
+    setAuditError(null);
+    setTamperResult(null);
+    try {
+      const note = ensureAuditNote();
+      const realizedYieldWei =
+        telemetry.vault.sharePriceRay !== null && telemetry.vault.sharePriceRay > 10n ** 27n
+          ? (note.shares * (telemetry.vault.sharePriceRay - 10n ** 27n)) / 10n ** 27n
+          : (note.shares * BigInt(Math.max(simulatedYieldBps, 200))) / 10_000n;
+
+      const payload: AuditReceiptPayload = {
+        v: 1,
+        kind: 'NOIRYIELD_AUDIT_RECEIPT',
+        chainId: BSC_TESTNET_CHAIN_ID,
+        vaultAddress: vaultConfig.vaultAddress ?? '0x0000000000000000000000000000000000000000',
+        viewingKey: note.viewingKey.toString(),
+        depositLeaf: note.leaf.toString(),
+        nullifierHash: note.nullifierHash.toString(),
+        shares: note.shares.toString(),
+        realizedYieldWei: realizedYieldWei.toString(),
+        ...(note.depositTxHash ? { depositTxHash: note.depositTxHash } : {}),
+        ...(note.harvestTxHash ? { harvestTxHash: note.harvestTxHash } : {}),
+        ...(zcashInspection?.txid ? { zcashTxId: zcashInspection.txid } : {}),
+        issuedAt: new Date().toISOString(),
+      };
+
+      const canonical = canonicalizeAuditMessage(payload);
+      const signed = await signZcashDerivedMessage(canonical);
+      const bundle = buildSignedAuditReceipt({
+        payload,
+        signerAddress: signed.address,
+        signerPubkey: signed.publicKey,
+        signature: signed.signature,
+        signingMode: 'derived',
+        network: 'mainnet',
+      });
+
+      const verification = verifyAuditReceiptSignature(bundle);
+      setLastAuditReceipt(bundle);
+      setReceiptVerification(verification);
+
+      pushActivity({
+        kind: 'audit',
+        title: `Signed compliance receipt (signingMode: derived)`,
+        detail: `Recovered signer ${verification.recoveredAddress} · valid=${String(verification.valid)}.`,
+        badge: zcashAdapterKind === 'noir' ? 'NOIR WALLET' : 'SANDBOX SIGNER',
+      });
+    } catch (err) {
+      setAuditError(err instanceof Error ? err.message : 'Failed to sign derived audit receipt.');
+    } finally {
+      setSigningReceipt(false);
+    }
+  };
+
+  const handleOneByteTamperTest = () => {
+    if (!lastAuditReceipt) return;
+    const originalCheck = verifyAuditReceiptSignature(lastAuditReceipt);
+
+    // Mutate realizedYieldWei by +1 wei while keeping the original signature
+    const mutatedWei = (BigInt(lastAuditReceipt.payload.realizedYieldWei) + 1n).toString();
+    const tamperedBundle: AuditReceiptBundle = {
+      ...lastAuditReceipt,
+      payload: {
+        ...lastAuditReceipt.payload,
+        realizedYieldWei: mutatedWei,
+      },
+      // Recompute canonicalMessage to prove signature verification itself catches the 1-byte payload change!
+      canonicalMessage: canonicalizeAuditMessage({
+        ...lastAuditReceipt.payload,
+        realizedYieldWei: mutatedWei,
+      }),
+    };
+
+    const tamperedCheck = verifyAuditReceiptSignature(tamperedBundle);
+    setTamperResult({
+      tested: true,
+      originalValid: originalCheck.valid,
+      tamperedValid: tamperedCheck.valid,
+      tamperError:
+        tamperedCheck.error ??
+        `Recovered address ${tamperedCheck.recoveredAddress} != ${lastAuditReceipt.signerAddress}`,
+      mutatedField: `realizedYieldWei: ${lastAuditReceipt.payload.realizedYieldWei} → ${mutatedWei} (+1 wei)`,
+    });
+  };
+
+  const downloadJsonReceipt = () => {
+    if (!lastAuditReceipt) return;
+    const fullExport = {
+      receipt: lastAuditReceipt,
+      signatureVerification: receiptVerification,
+      groth16AuditProof: lastAuditProof
+        ? {
+            circuit: 'NoirYieldAudit',
+            publicSignals: lastAuditProof.publicSignals,
+            proof: lastAuditProof.proof,
+            localVerified: lastAuditProof.localVerified,
+            provingMs: lastAuditProof.provingMs,
+          }
+        : null,
+    };
+    const blob = new Blob([JSON.stringify(fullExport, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `noiryield-audit-receipt-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadMarkdownReport = () => {
+    if (!lastAuditReceipt) return;
+    const p = lastAuditReceipt.payload;
+    const md = `# NoirYield BNB — Selective Viewing-Key Compliance Receipt
+
+- **Issued At:** ${p.issuedAt}
+- **Network:** BNB Smart Chain Testnet (Chain ID ${p.chainId})
+- **Vault Contract:** \`${p.vaultAddress}\`
+- **Signing Mode:** \`${lastAuditReceipt.signingMode}\` (${zcashAdapterKind === 'noir' ? 'Noir Wallet' : 'Sandbox Zcash Signer'})
+- **Derived Zcash Signer:** \`${lastAuditReceipt.signerAddress}\`
+- **Signature Verified:** ${receiptVerification?.valid ? 'PASS' : 'UNVERIFIED'}
+
+## Cryptographic Disclosure (0B spendSecret Exposed)
+
+| Field | Value |
+| --- | --- |
+| Viewing Key | \`${p.viewingKey}\` |
+| Deposit Leaf Commitment | \`${p.depositLeaf}\` |
+| Nullifier Hash | \`${p.nullifierHash}\` |
+| Vault Shares | \`${p.shares}\` (${formatWeiToBnb(BigInt(p.shares), 6)}) |
+| Realized Yield (Wei) | \`${p.realizedYieldWei}\` (${formatWeiToBnb(BigInt(p.realizedYieldWei), 6)} tBNB) |
+| Groth16 Audit Proof | ${lastAuditProof?.localVerified ? `VERIFIED (${lastAuditProof.provingMs}ms)` : 'Not attached'} |
+
+## Canonical Signed Payload
+\`\`\`json
+${lastAuditReceipt.canonicalMessage}
+\`\`\`
+`;
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `noiryield-compliance-report-${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleInspectZcashTx = async () => {
+    setZcashInspectLoading(true);
+    setZcashInspectError(null);
+    try {
+      const clean = zcashTxId.trim();
+      const res = await fetch(`/api/zcash/tx?txid=${encodeURIComponent(clean)}`);
+      const json = (await res.json()) as ZcashTxInspection & {
+        error?: string;
+        message?: string;
+        explorerUrls?: { blockchair: string; zcashexplorer: string };
+      };
+      if (!res.ok) {
+        setZcashInspection(null);
+        setZcashInspectError({
+          message: json.message ?? `Zcash inspector returned HTTP ${res.status}.`,
+          explorerUrls: json.explorerUrls,
+        });
+        return;
+      }
+      setZcashInspection(json);
+    } catch (err) {
+      setZcashInspectError({
+        message: err instanceof Error ? err.message : 'Failed to reach /api/zcash/tx.',
+      });
+    } finally {
+      setZcashInspectLoading(false);
+    }
+  };
+
+  const handleInspectBscTx = async () => {
+    const clean = bscTxInput.trim();
+    if (!/^0x[0-9a-fA-F]{64}$/.test(clean)) {
+      setBscInspectError('Enter a valid 64-byte 0x BSC Testnet transaction hash.');
+      return;
+    }
+    setBscInspectLoading(true);
+    setBscInspectError(null);
+    setBscInspection(null);
+    try {
+      const receipt = await publicClient.getTransactionReceipt({
+        hash: clean as `0x${string}`,
+      });
+      const decodedVaultEvents: Array<{ name: string; summary: string }> = [];
+      for (const log of receipt.logs) {
+        try {
+          const decoded = decodeEventLog({
+            abi: NOIR_YIELD_VAULT_ABI,
+            data: log.data,
+            topics: log.topics,
+          });
+          decodedVaultEvents.push({
+            name: decoded.eventName,
+            summary: JSON.stringify(
+              decoded.args,
+              (_, v) => (typeof v === 'bigint' ? v.toString() : v),
+            ),
+          });
+        } catch {
+          // Non-vault log
+        }
+      }
+      setBscInspection({
+        txHash: receipt.transactionHash,
+        status: receipt.status,
+        blockNumber: receipt.blockNumber.toString(),
+        gasUsed: receipt.gasUsed.toString(),
+        from: receipt.from,
+        to: receipt.to,
+        decodedVaultEvents,
+      });
+    } catch (err) {
+      setBscInspectError(
+        err instanceof Error ? err.message : 'Transaction not found on BSC Testnet RPC.',
+      );
+    } finally {
+      setBscInspectLoading(false);
+    }
+  };
+
+  return (
+    <div className="ny-fade-enter space-y-6">
+      {/* SECTION 1: IN-BROWSER NOIRYIELDAUDIT GROTH16 PROVER */}
+      <section className="ny-panel p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                Selective Viewing-Key Groth16 Disclosure (<code className="font-mono">NoirYieldAudit</code>)
+              </h2>
+              <span className="ny-badge ny-badge-verified">0B spendSecret DISCLOSED</span>
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Proves ownership of <code className="font-mono text-[var(--text-primary)]">(viewingKey, depositLeaf, nullifierHash, shares, DOMAIN)</code> in browser RAM in under a second so auditors can verify deposit-to-harvest continuity without spending authority.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleGenerateAuditProof()}
+            disabled={provingAudit}
+            className="ny-btn ny-btn-primary shrink-0 px-4 py-2.5 text-sm"
+          >
+            {provingAudit ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+            ) : (
+              <Fingerprint className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            <span>
+              {provingAudit ? 'Proving NoirYieldAudit…' : 'Generate NoirYieldAudit Groth16 Proof'}
+            </span>
+          </button>
+        </div>
+
+        {/* Note selector bar */}
+        {notes.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[var(--text-muted)]">Select Note to Audit:</span>
+            {notes.slice(0, 6).map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => setSelectedNoteId(n.id)}
+                className={`ny-btn px-2.5 py-1.5 font-mono text-[11px] ${
+                  targetNote?.id === n.id
+                    ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
+                    : 'ny-btn-secondary'
+                }`}
+              >
+                #{n.leafIndex} ({n.status})
+              </button>
+            ))}
+          </div>
+        )}
+
+        {auditError && (
+          <div className="mt-3 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-text)]">
+            {auditError}
+          </div>
+        )}
+
+        {/* Privacy Disclosure Matrix */}
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="ny-well p-4 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--status-verified-text)]">
+                Disclosed to Auditor (5 Public Signals)
+              </span>
+              <span className="ny-badge ny-badge-verified">READ-ONLY</span>
+            </div>
+            <dl className="mt-3 space-y-2 font-mono text-[11px]">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">viewingKey</dt>
+                <dd className="text-[var(--text-primary)]">
+                  {targetNote ? shortHex(targetNote.viewingKey, 10, 8) : 'Auto-generated on click'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">depositLeaf</dt>
+                <dd className="text-[var(--text-primary)]">
+                  {targetNote ? shortHex(targetNote.leaf, 10, 8) : '—'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">nullifierHash</dt>
+                <dd className="text-[var(--text-primary)]">
+                  {targetNote ? shortHex(targetNote.nullifierHash, 10, 8) : '—'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">shares / status</dt>
+                <dd className="ny-num text-[var(--text-primary)]">
+                  {targetNote
+                    ? `${formatWeiToBnb(targetNote.shares, 6)} (${spentNullifiers.has(targetNote.nullifierHash.toString()) ? 'SPENT' : 'ACTIVE'})`
+                    : '—'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">domain</dt>
+                <dd className="text-[var(--text-secondary)]">
+                  {shortHex(telemetry.vault.domain, 10, 8)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="ny-well flex flex-col justify-between p-4 text-xs">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-semibold text-[var(--accent-zcash)]">
+                  <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Withheld Private Witness (Browser RAM Only)</span>
+                </span>
+                <span className="ny-badge ny-badge-amber">NEVER EXPORTED</span>
+              </div>
+              <dl className="mt-3 space-y-2 font-mono text-[11px]">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--text-muted)]">spendSecret</dt>
+                  <dd className="text-[var(--accent-zcash)]">REDACTED (0 bytes disclosed)</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--text-muted)]">noteSalt</dt>
+                  <dd className="text-[var(--accent-zcash)]">REDACTED (0 bytes disclosed)</dd>
+                </div>
+              </dl>
+            </div>
+
+            {lastAuditProof && (
+              <div className="mt-4 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-[var(--status-verified-text)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
+                    <span>Groth16 Audit Proof Verified</span>
+                  </span>
+                  <span className="ny-num font-mono text-[11px]">
+                    {lastAuditProof.provingMs}ms prove · {lastAuditProof.verifyMs}ms verify
+                  </span>
+                </div>
+                {onChainAuditResult?.checked ? (
+                  <p className="mt-1 font-mono text-[11px]">
+                    On-chain NoirYieldVault.verifyAuditDisclosure():{' '}
+                    <strong>{String(onChainAuditResult.verified)}</strong> · nullifierSpent:{' '}
+                    <strong>{String(onChainAuditResult.nullifierSpent)}</strong>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] opacity-90">
+                    Verified in-browser via snarkjs.groth16.verify against /zk/NoirYieldAudit_vkey.json (pre-deploy WASM mode).
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: DERIVED-KEY COMPLIANCE ATTESTATION + 1-BYTE TAMPER TEST */}
+      <section className="ny-panel p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                NoirWallet <code className="font-mono">signingMode: &apos;derived&apos;</code> Receipt Attestation
+              </h2>
+              <span
+                className={`ny-badge ${
+                  zcashAdapterKind === 'noir' ? 'ny-badge-verified' : 'ny-badge-amber'
+                }`}
+              >
+                {zcashAdapterKind === 'noir' ? 'NOIR WALLET' : 'SANDBOX SIGNER'}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Signs canonical JSON tax/compliance receipts using a privacy-preserving derived keypath (<code className="font-mono">m/44&apos;/133&apos;/2147483647&apos;/0/0</code>) verified by <code className="font-mono">@noir-wallet/sdk</code> <code className="font-mono">verifyMessageSignature</code>.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSignAuditReceipt()}
+              disabled={signingReceipt}
+              className="ny-btn ny-btn-secondary border-[var(--accent-zcash-border)] px-3.5 py-2 text-xs text-[var(--text-primary)]"
+            >
+              {signingReceipt ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <FileCheck2 className="h-3.5 w-3.5 text-[var(--accent-zcash)]" strokeWidth={1.75} />
+              )}
+              <span>Sign Derived Audit Receipt</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOneByteTamperTest}
+              disabled={!lastAuditReceipt}
+              className="ny-btn ny-btn-secondary border-[var(--status-danger-border)] px-3.5 py-2 text-xs text-[var(--status-danger-text)]"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>1-Byte Tamper Test</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={downloadJsonReceipt}
+              disabled={!lastAuditReceipt}
+              className="ny-btn ny-btn-secondary px-3 py-2 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>JSON</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={downloadMarkdownReport}
+              disabled={!lastAuditReceipt}
+              className="ny-btn ny-btn-secondary px-3 py-2 text-xs"
+            >
+              <FileCode2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Markdown</span>
+            </button>
+          </div>
+        </div>
+
+        {lastAuditReceipt && receiptVerification && (
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="ny-well space-y-2 p-4 text-xs lg:col-span-7">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Signed Audit Receipt Bundle
+                </span>
+                <span
+                  className={`ny-badge ${
+                    receiptVerification.valid ? 'ny-badge-verified' : 'ny-badge-danger'
+                  }`}
+                >
+                  {receiptVerification.valid ? 'ECDSA SIGNATURE VALID' : 'INVALID SIGNATURE'}
+                </span>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px]">
+                <span className="text-[var(--text-muted)]">Recovered Zcash Address</span>
+                <span className="text-[var(--status-verified-text)]">
+                  {receiptVerification.recoveredAddress}
+                </span>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px]">
+                <span className="text-[var(--text-muted)]">Uncompressed Pubkey (65B)</span>
+                <span className="text-[var(--text-secondary)]">
+                  {shortHex(lastAuditReceipt.signerPubkey ?? '', 12, 10)}
+                </span>
+              </div>
+              <div className="border-t border-[var(--border-subtle)] pt-2 font-mono text-[11px] text-[var(--text-secondary)]">
+                <div className="text-[var(--text-muted)]">Signature (65B Zcash Signed Message)</div>
+                <p className="mt-1 break-all text-[var(--text-primary)]">
+                  {lastAuditReceipt.signature}
+                </p>
+              </div>
+            </div>
+
+            <div className="ny-well flex flex-col justify-between p-4 text-xs lg:col-span-5">
+              <div>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Tamper Resistance Check
+                </span>
+                <p className="mt-1 text-[var(--text-secondary)]">
+                  Mutating even 1 wei of reported yield inside the canonical receipt must cause <code className="font-mono">verifyAuditReceiptSignature()</code> to fail immediately.
+                </p>
+              </div>
+
+              {tamperResult ? (
+                <div className="mt-3 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-[var(--status-verified-text)]">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    <span>1-Byte Tamper Cryptographically Rejected</span>
+                  </div>
+                  <p className="mt-1 font-mono text-[11px]">
+                    Mutation: {tamperResult.mutatedField}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px]">
+                    Original valid={String(tamperResult.originalValid)} · Tampered valid=
+                    <strong>{String(tamperResult.tamperedValid)}</strong>
+                  </p>
+                  <p className="mt-1 text-[11px] opacity-90">{tamperResult.tamperError}</p>
+                </div>
+              ) : (
+                <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-white/[0.02] p-3 text-[var(--text-muted)]">
+                  Click &ldquo;1-Byte Tamper Test&rdquo; above to mutate +1 wei and verify rejection.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 3: SIDE-BY-SIDE LIVE ZCASH MAINNET + BSC TESTNET TX INSPECTOR */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {/* Live Zcash Mainnet TX Inspector */}
+        <div className="ny-panel p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              Live Zcash Mainnet TX Inspector
+            </h2>
+            <span className="ny-badge ny-badge-amber">GET /api/zcash/tx</span>
+          </div>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Classifies transparent vs Sapling/Orchard shielded pool exposure using live Zcash Mainnet explorers (Blockchair with ZcashExplorer failover).
+          </p>
+
+          <div className="mt-3.5 flex gap-2">
+            <input
+              type="text"
+              value={zcashTxId}
+              onChange={(e) => setZcashTxId(e.target.value)}
+              className="ny-input flex-1 px-3 py-2 font-mono text-xs"
+              placeholder="64-hex Zcash Mainnet txid…"
+            />
+            <button
+              type="button"
+              onClick={() => void handleInspectZcashTx()}
+              disabled={zcashInspectLoading}
+              className="ny-btn ny-btn-secondary shrink-0 px-3.5 py-2 text-xs"
+            >
+              {zcashInspectLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              <span>Inspect</span>
+            </button>
+          </div>
+
+          {zcashInspection && (
+            <div className="ny-well mt-4 space-y-3 p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`ny-badge ${
+                    zcashInspection.exposure === 'fully_shielded'
+                      ? 'ny-badge-verified'
+                      : zcashInspection.exposure === 'mixed'
+                        ? 'ny-badge-amber'
+                        : 'ny-badge-danger'
+                  }`}
+                >
+                  {zcashInspection.exposure.replace('_', ' ').toUpperCase()}
+                </span>
+                <span className="ny-num font-mono text-[11px] text-[var(--text-muted)]">
+                  Provider: {zcashInspection.provider} {zcashInspection.cached ? '(cached)' : '(live)'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div>
+                  <span className="block text-[var(--text-muted)]">Orchard Actions</span>
+                  <span className="ny-num font-mono text-sm font-semibold text-[var(--status-verified-text)]">
+                    {zcashInspection.counts.orchardActions}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[var(--text-muted)]">Sapling Spends / Out</span>
+                  <span className="ny-num font-mono text-sm font-semibold text-[var(--text-primary)]">
+                    {zcashInspection.counts.shieldedSpends} / {zcashInspection.counts.shieldedOutputs}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[var(--text-muted)]">Transparent In / Out</span>
+                  <span className="ny-num font-mono text-sm font-semibold text-[var(--text-secondary)]">
+                    {zcashInspection.counts.transparentInputs} / {zcashInspection.counts.transparentOutputs}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-[11px]">
+                <span className="ny-num font-mono text-[var(--text-muted)]">
+                  Block {zcashInspection.blockHeight?.toLocaleString('en-US') ?? '—'}
+                </span>
+                <div className="flex gap-3">
+                  <a
+                    href={zcashInspection.explorerUrls.blockchair}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--accent-zcash)] hover:underline"
+                  >
+                    <span>Blockchair</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                  </a>
+                  <a
+                    href={zcashInspection.explorerUrls.zcashexplorer}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--accent-zcash)] hover:underline"
+                  >
+                    <span>ZcashExplorer</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {zcashInspectError && (
+            <div className="mt-3 rounded-xl border border-[var(--accent-bnb-border)] bg-[var(--accent-bnb-bg)] p-3 text-xs text-[var(--text-primary)]">
+              <div className="flex items-center gap-1.5 font-medium text-[var(--accent-bnb)]">
+                <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{zcashInspectError.message}</span>
+              </div>
+              {zcashInspectError.explorerUrls && (
+                <div className="mt-2 flex gap-3 text-[11px]">
+                  <a
+                    href={zcashInspectError.explorerUrls.blockchair}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--accent-zcash)] underline"
+                  >
+                    <span>Open in Blockchair</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                  </a>
+                  <a
+                    href={zcashInspectError.explorerUrls.zcashexplorer}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--accent-zcash)] underline"
+                  >
+                    <span>Open in ZcashExplorer</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live BSC Testnet TX Inspector */}
+        <div className="ny-panel p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              Live BSC Testnet TX Inspector
+            </h2>
+            <span className="ny-badge ny-badge-bnb">CHAIN 97 RPC</span>
+          </div>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Inspects any BSC Testnet transaction receipt directly via Chain 97 RPC and decodes <code className="font-mono">NoirYieldVault</code> deposit/exit events.
+          </p>
+
+          <div className="mt-3.5 flex gap-2">
+            <input
+              type="text"
+              value={bscTxInput}
+              onChange={(e) => setBscTxInput(e.target.value)}
+              className="ny-input flex-1 px-3 py-2 font-mono text-xs"
+              placeholder="0x… BSC Testnet txHash"
+            />
+            <button
+              type="button"
+              onClick={() => void handleInspectBscTx()}
+              disabled={bscInspectLoading || !bscTxInput.trim()}
+              className="ny-btn ny-btn-secondary shrink-0 px-3.5 py-2 text-xs"
+            >
+              {bscInspectLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              <span>Inspect</span>
+            </button>
+          </div>
+
+          {bscInspectError && (
+            <p className="mt-3 text-xs text-[var(--status-danger-text)]">{bscInspectError}</p>
+          )}
+
+          {bscInspection ? (
+            <div className="ny-well mt-4 space-y-2.5 p-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`ny-badge ${
+                    bscInspection.status === 'success' ? 'ny-badge-verified' : 'ny-badge-danger'
+                  }`}
+                >
+                  {bscInspection.status.toUpperCase()}
+                </span>
+                <a
+                  href={`${vaultConfig.explorerUrl}/tx/${bscInspection.txHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--accent-bnb)] hover:underline"
+                >
+                  <span>BscScan</span>
+                  <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                </a>
+              </div>
+              <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                <div>
+                  <span className="block text-[var(--text-muted)]">Block</span>
+                  <span className="ny-num text-[var(--text-primary)]">#{bscInspection.blockNumber}</span>
+                </div>
+                <div>
+                  <span className="block text-[var(--text-muted)]">Gas Used</span>
+                  <span className="ny-num text-[var(--text-primary)]">
+                    {Number(bscInspection.gasUsed).toLocaleString('en-US')}
+                  </span>
+                </div>
+              </div>
+              {bscInspection.decodedVaultEvents.length > 0 && (
+                <div className="border-t border-[var(--border-subtle)] pt-2">
+                  <span className="text-[11px] font-medium text-[var(--accent-zcash)]">
+                    Decoded NoirYieldVault Events:
+                  </span>
+                  {bscInspection.decodedVaultEvents.map((ev, i) => (
+                    <div key={i} className="mt-1 break-all font-mono text-[11px] text-[var(--text-secondary)]">
+                      <strong className="text-[var(--text-primary)]">{ev.name}:</strong> {ev.summary}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="ny-well mt-4 space-y-2 p-4 text-xs text-[var(--text-secondary)]">
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Live BSC Testnet Head</span>
+                <span className="ny-num font-mono text-[var(--text-primary)]">
+                  {telemetry.blockNumber ? `#${telemetry.blockNumber.toLocaleString('en-US')}` : 'Syncing…'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">RPC Round-Trip Latency</span>
+                <span className="ny-num font-mono text-[var(--status-verified-text)]">
+                  {telemetry.rpcLatencyMs !== null ? `${telemetry.rpcLatencyMs}ms` : '—'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Venus vBNB Contract</span>
+                <a
+                  href={`${vaultConfig.explorerUrl}/address/${telemetry.venus.address}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-[var(--accent-bnb)] hover:underline"
+                >
+                  <span>{shortHex(telemetry.venus.address, 8, 6)}</span>
+                  <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

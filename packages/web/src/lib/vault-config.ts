@@ -2,6 +2,7 @@ import { ONECLICK_ASSETS } from '@noiryield/zcash-core';
 import rawBscTestnetDeployment from '../../../contracts/deployments/bscTestnet.json';
 
 export const BSC_TESTNET_CHAIN_ID = 97;
+export const BSC_TESTNET_VENUS_VBNB = '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c' as const;
 export const DEFAULT_BSC_TESTNET_RPC = 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
 export const DEFAULT_BSC_TESTNET_EXPLORER = 'https://testnet.bscscan.com';
 export const ONECLICK_API_BASE = 'https://1click.chaindefuser.com/v0';
@@ -29,6 +30,9 @@ export const JUDGE_RELAY_LIMITS = {
   atomicLockTtlSeconds: 3600,
 } as const;
 
+export const MIN_DEPOSIT_WEI = JUDGE_RELAY_LIMITS.minDepositWei;
+export const MAX_RELAYER_FEE_BPS = JUDGE_RELAY_LIMITS.maxRelayerFeeBps;
+
 interface DeployedContractEntry {
   address?: string | null;
 }
@@ -39,9 +43,11 @@ interface BscTestnetDeploymentFile {
   network: string;
   rpcUrl: string;
   explorerUrl: string;
+  deployBlock?: number | null;
   venusVbnb: string;
   domain: string | null;
   contracts: Record<string, DeployedContractEntry> | null;
+  sourcify?: Record<string, unknown> | null;
   demoTxs: Record<string, unknown> | null;
   auditProofFixture: Record<string, unknown> | null;
   spendProofFixture: Record<string, unknown> | null;
@@ -53,12 +59,14 @@ export interface VaultConfig {
   status: string;
   rpcUrl: string;
   explorerUrl: string;
+  deployBlock?: number | null;
   venusVbnb: `0x${string}`;
   vaultAddress: `0x${string}` | null;
   adapterAddress: `0x${string}` | null;
   spendVerifierAddress: `0x${string}` | null;
   auditVerifierAddress: `0x${string}` | null;
   domain: string | null;
+  sourcify?: Record<string, unknown>;
   demoTxs: Record<string, unknown> | null;
   auditProofFixture: Record<string, unknown> | null;
   spendProofFixture: Record<string, unknown> | null;
@@ -84,8 +92,9 @@ export function getVaultConfig(): VaultConfig {
     status: deployment.status,
     rpcUrl: rpcOverride || deployment.rpcUrl || DEFAULT_BSC_TESTNET_RPC,
     explorerUrl: deployment.explorerUrl || DEFAULT_BSC_TESTNET_EXPLORER,
+    deployBlock: typeof deployment.deployBlock === 'number' ? deployment.deployBlock : null,
     venusVbnb: (asAddress(deployment.venusVbnb) ??
-      '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c') as `0x${string}`,
+      BSC_TESTNET_VENUS_VBNB) as `0x${string}`,
     vaultAddress:
       asAddress(process.env.NEXT_PUBLIC_VAULT_ADDRESS) ??
       asAddress(contracts.NoirYieldVault?.address),
@@ -99,6 +108,7 @@ export function getVaultConfig(): VaultConfig {
       asAddress(process.env.NEXT_PUBLIC_AUDIT_VERIFIER_ADDRESS) ??
       asAddress(contracts.NoirYieldAuditVerifier?.address),
     domain: deployment.domain ?? null,
+    sourcify: deployment.sourcify ?? {},
     demoTxs: deployment.demoTxs ?? null,
     auditProofFixture: deployment.auditProofFixture ?? null,
     spendProofFixture: deployment.spendProofFixture ?? null,
@@ -251,6 +261,53 @@ export const NOIR_YIELD_VAULT_ABI = [
     outputs: [{ name: '', type: 'bool' }],
   },
   {
+    type: 'function',
+    name: 'totalShares',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'leafExists',
+    stateMutability: 'view',
+    inputs: [{ name: 'leaf', type: 'uint256' }],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'previewDeposit',
+    stateMutability: 'view',
+    inputs: [{ name: 'assets', type: 'uint256' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'previewRedeem',
+    stateMutability: 'view',
+    inputs: [{ name: 'shares', type: 'uint256' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'computeExtDataHash',
+    stateMutability: 'pure',
+    inputs: [
+      {
+        name: 'ext',
+        type: 'tuple',
+        components: [
+          { name: 'recipient', type: 'address' },
+          { name: 'relayer', type: 'address' },
+          { name: 'relayerFeeBps', type: 'uint256' },
+          { name: 'exitMode', type: 'uint8' },
+          { name: 'zecMemoHash', type: 'bytes32' },
+        ],
+      },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
     type: 'event',
     name: 'PrivateYieldDeposit',
     inputs: [
@@ -260,6 +317,33 @@ export const NOIR_YIELD_VAULT_ABI = [
       { name: 'assets', type: 'uint256', indexed: false },
       { name: 'shares', type: 'uint256', indexed: false },
       { name: 'newRoot', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'PrivateYieldExit',
+    inputs: [
+      { name: 'nullifierHash', type: 'uint256', indexed: true },
+      { name: 'recipient', type: 'address', indexed: true },
+      { name: 'withdrawnShares', type: 'uint256', indexed: false },
+      { name: 'assetsOut', type: 'uint256', indexed: false },
+      { name: 'relayerFee', type: 'uint256', indexed: false },
+      { name: 'newCommitment', type: 'uint256', indexed: false },
+      { name: 'changeLeafIndex', type: 'uint32', indexed: false },
+      { name: 'hasChangeNote', type: 'bool', indexed: false },
+      { name: 'exitMode', type: 'uint8', indexed: false },
+      { name: 'zecMemoHash', type: 'bytes32', indexed: false },
+      { name: 'newRoot', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'YieldDonated',
+    inputs: [
+      { name: 'donor', type: 'address', indexed: true },
+      { name: 'assets', type: 'uint256', indexed: false },
+      { name: 'totalAssets', type: 'uint256', indexed: false },
+      { name: 'sharePriceRay', type: 'uint256', indexed: false },
     ],
   },
   {
@@ -285,5 +369,87 @@ export const NOIR_YIELD_VAULT_ABI = [
       { name: 'assets', type: 'uint256', indexed: false },
       { name: 'shares', type: 'uint256', indexed: false },
     ],
+  },
+] as const;
+
+export const VENUS_VBNB_ABI = [
+  {
+    type: 'function',
+    name: 'supplyRatePerBlock',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'borrowRatePerBlock',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'exchangeRateStored',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'getCash',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'totalBorrows',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'totalSupply',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'symbol',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'string' }],
+  },
+] as const;
+
+export const SPEND_VERIFIER_ABI = [
+  {
+    type: 'function',
+    name: 'verifyProof',
+    stateMutability: 'view',
+    inputs: [
+      { name: '_pA', type: 'uint256[2]' },
+      { name: '_pB', type: 'uint256[2][2]' },
+      { name: '_pC', type: 'uint256[2]' },
+      { name: '_pubSignals', type: 'uint256[6]' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+] as const;
+
+export const AUDIT_VERIFIER_ABI = [
+  {
+    type: 'function',
+    name: 'verifyProof',
+    stateMutability: 'view',
+    inputs: [
+      { name: '_pA', type: 'uint256[2]' },
+      { name: '_pB', type: 'uint256[2][2]' },
+      { name: '_pC', type: 'uint256[2]' },
+      { name: '_pubSignals', type: 'uint256[5]' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
   },
 ] as const;

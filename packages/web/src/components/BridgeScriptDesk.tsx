@@ -1,0 +1,1095 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  CheckCircle2,
+  Code2,
+  Copy,
+  ExternalLink,
+  Link2,
+  Loader2,
+  QrCode,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Zap,
+} from 'lucide-react';
+import {
+  MAX_ZIP302_MEMO_BYTES,
+  buildMultiOutputZip321Uri,
+  buildZip321Uri,
+  compileZcashHtlcP2sh,
+  encodeZip302Memo,
+  renderZip321QrDataUrl,
+  type NyLockMemo,
+  type ZcashHtlcResult,
+} from '@noiryield/zcash-core';
+import { hexToBytes, keccak256, sha256, toBytes } from 'viem';
+import { useNoirYield } from '@/lib/wallet-providers';
+import { BSC_TESTNET_CHAIN_ID, JUDGE_RELAY_LIMITS } from '@/lib/vault-config';
+import {
+  createShieldedNote,
+  randomBytes32Hex,
+  shortHex,
+} from '@/lib/zk-prover';
+
+type QuoteDirection = 'ZEC_TO_BNB' | 'BNB_TO_ZEC' | 'ZEC_TO_USDC' | 'ZEC_TO_USDT';
+
+const DIRECTION_OPTIONS: Array<{
+  id: QuoteDirection;
+  label: string;
+  unitLabel: string;
+  defaultAmount: string;
+  defaultRecipient: string;
+  defaultRefund: string;
+}> = [
+  {
+    id: 'ZEC_TO_BNB',
+    label: 'ZEC → BNB',
+    unitLabel: 'Zatoshis (1e8 = 1 ZEC)',
+    defaultAmount: '10000000',
+    defaultRecipient: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+    defaultRefund: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+  },
+  {
+    id: 'BNB_TO_ZEC',
+    label: 'BNB → ZEC',
+    unitLabel: 'Wei (1e18 = 1 BNB)',
+    defaultAmount: '100000000000000000',
+    defaultRecipient: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+    defaultRefund: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+  },
+  {
+    id: 'ZEC_TO_USDC',
+    label: 'ZEC → BSC USDC',
+    unitLabel: 'Zatoshis (1e8 = 1 ZEC)',
+    defaultAmount: '10000000',
+    defaultRecipient: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+    defaultRefund: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+  },
+  {
+    id: 'ZEC_TO_USDT',
+    label: 'ZEC → BSC USDT',
+    unitLabel: 'Zatoshis (1e8 = 1 ZEC)',
+    defaultAmount: '10000000',
+    defaultRecipient: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+    defaultRefund: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+  },
+];
+
+interface OneClickQuoteResponse {
+  direction: QuoteDirection;
+  originAsset: string;
+  destinationAsset: string;
+  upstreamStatus: number;
+  quote?: Record<string, unknown>;
+  raw?: Record<string, unknown>;
+  error?: string;
+  message?: string;
+}
+
+const DEFAULT_SHIELDED_RECIPIENT =
+  'u1z5g7q8e3m2c9k4r6v8n1p5t0x2w7y4s6a9d3f8h2j5l7q0c4v6b8n9m2k4r6t8y0p2';
+const DEFAULT_TRANSPARENT_TEST_ADDR = 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F';
+
+export function BridgeScriptDesk({
+  onJumpToTab,
+}: {
+  onJumpToTab: (tab: 'vault' | 'bridge' | 'audit' | 'attack') => void;
+}) {
+  const {
+    vaultConfig,
+    telemetry,
+    zcashSnapshot,
+    evmAddress,
+    activeNotes,
+    merkleTree,
+    addNote,
+    boundOneClickQuote,
+    setBoundOneClickQuote,
+    pushActivity,
+  } = useNoirYield();
+
+  // 1Click Quote Desk state
+  const [direction, setDirection] = useState<QuoteDirection>('ZEC_TO_BNB');
+  const [quoteAmount, setQuoteAmount] = useState('10000000');
+  const [quoteRecipient, setQuoteRecipient] = useState(
+    '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+  );
+  const [quoteRefund, setQuoteRefund] = useState(DEFAULT_TRANSPARENT_TEST_ADDR);
+  const [quoting, setQuoting] = useState(false);
+  const [quoteResult, setQuoteResult] = useState<OneClickQuoteResponse | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  const [statusAddress, setStatusAddress] = useState('');
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusResult, setStatusResult] = useState<string | null>(null);
+
+  // ZIP-321 & ZIP-302 Memo Studio state
+  const [zip321Recipient, setZip321Recipient] = useState(DEFAULT_SHIELDED_RECIPIENT);
+  const [zip321AmountZec, setZip321AmountZec] = useState('0.15');
+  const [memoTag, setMemoTag] = useState('NoirYield Venus vBNB private lock');
+  const [memoPreCommitment, setMemoPreCommitment] = useState('0x1234abcd5678ef01');
+  const [useMultiOutput, setUseMultiOutput] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [copiedUri, setCopiedUri] = useState(false);
+  const [transparentGuardResult, setTransparentGuardResult] = useState<{
+    blocked: boolean;
+    errorName: string;
+    message: string;
+  } | null>(null);
+
+  // Native Zcash P2SH OP_SHA256 + OP_CLTV Compiler state
+  const [preimageHex, setPreimageHex] = useState<`0x${string}`>(
+    '0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+  );
+  const [makerPkhHex, setMakerPkhHex] = useState('11223344556677889900aabbccddeeff00112233');
+  const [refundPkhHex, setRefundPkhHex] = useState('ffeeddccbbaa00998877665544332211ffeeddcc');
+  const [htlcNetwork, setHtlcNetwork] = useState<'mainnet' | 'testnet'>('mainnet');
+  const [bscTimelockUnix, setBscTimelockUnix] = useState(1798000000);
+  const [zcashLocktimeUnix, setZcashLocktimeUnix] = useState(1798003600);
+
+  useEffect(() => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    setBscTimelockUnix(nowSec + 3600);
+    setZcashLocktimeUnix(nowSec + 7200);
+  }, []);
+  const [atomicDemoLoading, setAtomicDemoLoading] = useState(false);
+  const [atomicDemoResult, setAtomicDemoResult] = useState<{
+    ok: boolean;
+    mode: 'live' | 'local';
+    message: string;
+    lockId?: string;
+    hashlock?: string;
+    preimage?: string;
+    createTxHash?: string;
+    settleTxHash?: string;
+  } | null>(null);
+
+  // Sync active note preCommitment into ZIP-302 studio if available
+  useEffect(() => {
+    const first = activeNotes[0];
+    if (first) {
+      setMemoPreCommitment(`0x${first.preCommitment.toString(16)}`);
+    }
+  }, [activeNotes]);
+
+  const hashlockHex = useMemo(() => {
+    const clean = preimageHex.trim();
+    if (!/^0x[0-9a-fA-F]{64}$/.test(clean)) return null;
+    return sha256(hexToBytes(clean as `0x${string}`));
+  }, [preimageHex]);
+
+  const htlcCompiled = useMemo<{ result: ZcashHtlcResult | null; error: string | null }>(() => {
+    if (!hashlockHex) {
+      return { result: null, error: 'Preimage must be an exact 32-byte 0x hex value.' };
+    }
+    try {
+      const result = compileZcashHtlcP2sh({
+        hashlockHex,
+        makerPkhHex,
+        refundPkhHex,
+        locktimeUnix: zcashLocktimeUnix,
+        bscTimelockUnix,
+        network: htlcNetwork,
+        amountZec: zip321AmountZec || '0.15',
+      });
+      return { result, error: null };
+    } catch (err) {
+      return {
+        result: null,
+        error: err instanceof Error ? err.message : 'Failed to compile Zcash P2SH script.',
+      };
+    }
+  }, [
+    bscTimelockUnix,
+    hashlockHex,
+    htlcNetwork,
+    makerPkhHex,
+    refundPkhHex,
+    zcashLocktimeUnix,
+    zip321AmountZec,
+  ]);
+
+  const memoPreview = useMemo(() => {
+    const payload: NyLockMemo = {
+      v: 1,
+      kind: 'NY_LOCK',
+      preCommitment: memoPreCommitment.trim() || '0x1',
+      chainId: BSC_TESTNET_CHAIN_ID,
+      tag: memoTag,
+    };
+    const serialized = JSON.stringify(payload);
+    const utf8Bytes = new TextEncoder().encode(serialized).byteLength;
+
+    try {
+      const encoded = encodeZip302Memo(payload);
+      const uri =
+        useMultiOutput && htlcCompiled.result
+          ? buildMultiOutputZip321Uri({
+              p2shAddress: htlcCompiled.result.p2shAddress,
+              amountZec: zip321AmountZec,
+              shieldedMemoAddress: zip321Recipient.trim(),
+              memo: encoded.base64url,
+              memoEncoding: 'base64url',
+            })
+          : buildZip321Uri({
+              address: zip321Recipient.trim(),
+              amountZec: zip321AmountZec,
+              memo: encoded.base64url,
+              memoEncoding: 'base64url',
+            });
+      return {
+        serialized,
+        utf8Bytes,
+        base64url: encoded.base64url,
+        uri,
+        error: null,
+      };
+    } catch (err) {
+      return {
+        serialized,
+        utf8Bytes,
+        base64url: null,
+        uri: null,
+        error: err instanceof Error ? err.message : 'Invalid ZIP-321 / ZIP-302 parameters.',
+      };
+    }
+  }, [
+    htlcCompiled.result,
+    memoPreCommitment,
+    memoTag,
+    useMultiOutput,
+    zip321AmountZec,
+    zip321Recipient,
+  ]);
+
+  // Render live ZIP-321 QR code whenever URI updates
+  useEffect(() => {
+    let cancelled = false;
+    if (!memoPreview.uri) {
+      setQrDataUrl(null);
+      return;
+    }
+    void renderZip321QrDataUrl(memoPreview.uri)
+      .then((dataUrl) => {
+        if (!cancelled) setQrDataUrl(dataUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [memoPreview.uri]);
+
+  const handleDirectionChange = (next: QuoteDirection) => {
+    setDirection(next);
+    const preset = DIRECTION_OPTIONS.find((d) => d.id === next)!;
+    setQuoteAmount(preset.defaultAmount);
+    if (next === 'BNB_TO_ZEC') {
+      setQuoteRecipient(zcashSnapshot?.transparentAddress ?? preset.defaultRecipient);
+      setQuoteRefund(evmAddress ?? preset.defaultRefund);
+    } else {
+      setQuoteRecipient(evmAddress ?? preset.defaultRecipient);
+      setQuoteRefund(zcashSnapshot?.transparentAddress ?? preset.defaultRefund);
+    }
+    setQuoteError(null);
+  };
+
+  const fetchLiveQuote = async () => {
+    setQuoting(true);
+    setQuoteError(null);
+    try {
+      const res = await fetch('/api/oneclick/quote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          direction,
+          amount: quoteAmount.trim(),
+          recipient: quoteRecipient.trim(),
+          refundTo: quoteRefund.trim(),
+          dry: true,
+          slippageToleranceBps: 100,
+        }),
+      });
+      const json = (await res.json()) as OneClickQuoteResponse;
+      if (!res.ok) {
+        throw new Error(json.message ?? `1Click API returned HTTP ${res.status}.`);
+      }
+      setQuoteResult(json);
+      const q = json.quote ?? {};
+      const outFormatted =
+        typeof q.amountOutFormatted === 'string'
+          ? q.amountOutFormatted
+          : typeof q.amountOut === 'string'
+            ? q.amountOut
+            : 'quoted';
+      pushActivity({
+        kind: 'bridge',
+        title: `Live 1Click ${direction.replace(/_/g, ' ')} quote fetched`,
+        detail: `Output ${outFormatted} (HTTP ${json.upstreamStatus} from 1click.chaindefuser.com).`,
+        badge: 'MAINNET QUOTE',
+      });
+    } catch (err) {
+      setQuoteError(err instanceof Error ? err.message : 'Failed to fetch live 1Click quote.');
+    } finally {
+      setQuoting(false);
+    }
+  };
+
+  const handleBindQuoteToVault = () => {
+    if (!quoteResult?.quote) return;
+    const q = quoteResult.quote;
+    const canonical = JSON.stringify({
+      direction: quoteResult.direction,
+      originAsset: quoteResult.originAsset,
+      destinationAsset: quoteResult.destinationAsset,
+      amountIn: q.amountIn,
+      amountOut: q.amountOut,
+      deadline: q.deadline,
+    });
+    const zecMemoHash = keccak256(toBytes(canonical));
+    const amountInStr = String(q.amountInFormatted ?? q.amountIn ?? quoteAmount);
+    const amountOutStr = String(q.amountOutFormatted ?? q.amountOut ?? '—');
+    setBoundOneClickQuote({
+      direction: quoteResult.direction,
+      amountIn: amountInStr,
+      amountOut: amountOutStr,
+      depositAddress: typeof q.depositAddress === 'string' ? q.depositAddress : null,
+      zecMemoHash,
+      summary: `${quoteResult.direction.replace(/_/g, ' ')}: ${amountInStr} → ${amountOutStr}`,
+    });
+    onJumpToTab('vault');
+  };
+
+  const handleLookupStatus = async () => {
+    if (!statusAddress.trim()) return;
+    setStatusLoading(true);
+    setStatusResult(null);
+    try {
+      const res = await fetch(
+        `/api/oneclick/status?depositAddress=${encodeURIComponent(statusAddress.trim())}`,
+      );
+      const json = (await res.json()) as Record<string, unknown>;
+      setStatusResult(JSON.stringify(json, null, 2));
+    } catch (err) {
+      setStatusResult(err instanceof Error ? err.message : 'Status lookup failed.');
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
+  const triggerTransparentMemoGuard = () => {
+    try {
+      buildZip321Uri({
+        address: DEFAULT_TRANSPARENT_TEST_ADDR,
+        amountZec: '0.1',
+        memo: memoPreview.base64url ?? 'eyJ2IjoxfQ',
+        memoEncoding: 'base64url',
+      });
+      setTransparentGuardResult({
+        blocked: false,
+        errorName: 'UnexpectedAllow',
+        message: 'Unexpectedly allowed memo on transparent address.',
+      });
+    } catch (err) {
+      setTransparentGuardResult({
+        blocked: true,
+        errorName: err instanceof Error ? err.name : 'TransparentMemoNotAllowedError',
+        message: err instanceof Error ? err.message : 'Blocked transparent memo.',
+      });
+    }
+  };
+
+  const handleCopyUri = async () => {
+    if (!memoPreview.uri) return;
+    try {
+      await navigator.clipboard.writeText(memoPreview.uri);
+      setCopiedUri(true);
+      window.setTimeout(() => setCopiedUri(false), 1800);
+    } catch {
+      // Clipboard blocked in restricted browser
+    }
+  };
+
+  const handleAtomicLockDemo = async () => {
+    setAtomicDemoLoading(true);
+    setAtomicDemoResult(null);
+    try {
+      const domain = telemetry.vault.domain;
+      const preNote = createShieldedNote({
+        shares: JUDGE_RELAY_LIMITS.atomicLockWei,
+        domain,
+        leafIndex: merkleTree.leaves.length,
+        depositAssetsWei: JUDGE_RELAY_LIMITS.atomicLockWei,
+        source: 'atomic_lock',
+        label: `OP_SHA256 Atomic Lock #${merkleTree.leaves.length}`,
+      });
+
+      if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
+        const res = await fetch('/api/judge-relay', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'atomicLockDemo',
+            chainId: BSC_TESTNET_CHAIN_ID,
+            preCommitment: preNote.preCommitment.toString(),
+            amountWei: JUDGE_RELAY_LIMITS.atomicLockWei.toString(),
+          }),
+        });
+        const json = (await res.json()) as {
+          ok?: boolean;
+          lockId?: string;
+          hashlock?: string;
+          preimage?: string;
+          createTxHash?: string;
+          settleTxHash?: string;
+          message?: string;
+        };
+        if (!res.ok || !json.ok) {
+          throw new Error(json.message ?? `Atomic lock relay returned HTTP ${res.status}.`);
+        }
+        addNote({ ...preNote, depositTxHash: json.settleTxHash }, true);
+        setAtomicDemoResult({
+          ok: true,
+          mode: 'live',
+          message: `Live BSC Testnet OP_SHA256 atomic lock #${json.lockId} created and settled directly into Venus vBNB private yield leaf!`,
+          lockId: json.lockId,
+          hashlock: json.hashlock,
+          preimage: json.preimage,
+          createTxHash: json.createTxHash,
+          settleTxHash: json.settleTxHash,
+        });
+        pushActivity({
+          kind: 'bridge',
+          title: `Atomic Lock #${json.lockId} settled via SHA-256 (0x02)`,
+          detail: `Hashlock ${shortHex(json.hashlock ?? '')} settled into shielded Venus yield leaf.`,
+          txHash: json.settleTxHash,
+          badge: 'LIVE BSC TESTNET',
+        });
+      } else {
+        if (!hashlockHex || !htlcCompiled.result) {
+          throw new Error('Fix P2SH script inputs before running the atomic lock settlement.');
+        }
+        // Verify exact SHA-256 preimage parity locally and mint atomic_lock note into browser RAM
+        const verifiedDigest = sha256(hexToBytes(preimageHex));
+        if (verifiedDigest !== hashlockHex) {
+          throw new Error('SHA-256 preimage mismatch.');
+        }
+        addNote(preNote, true);
+        setAtomicDemoResult({
+          ok: true,
+          mode: 'local',
+          message: `Verified SHA-256(preimage) == hashlock matching P2SH ${htlcCompiled.result.p2shAddress}. Minted atomic_lock shielded note #${preNote.leafIndex} in browser RAM (pre-deploy mode).`,
+          lockId: `local-${preNote.leafIndex}`,
+          hashlock: hashlockHex,
+          preimage: preimageHex,
+        });
+        pushActivity({
+          kind: 'bridge',
+          title: `OP_SHA256 P2SH lock settled → Note #${preNote.leafIndex}`,
+          detail: `P2SH ${htlcCompiled.result.p2shAddress} parity verified with EVM sha256(0x02).`,
+          badge: 'LOCAL WASM · PRE-DEPLOY',
+        });
+      }
+    } catch (err) {
+      setAtomicDemoResult({
+        ok: false,
+        mode: telemetry.vault.deployed ? 'live' : 'local',
+        message: err instanceof Error ? err.message : 'Atomic lock demo failed.',
+      });
+    } finally {
+      setAtomicDemoLoading(false);
+    }
+  };
+
+  const activePreset = DIRECTION_OPTIONS.find((d) => d.id === direction)!;
+  const memoRatioPct = Math.min(100, Math.round((memoPreview.utf8Bytes / MAX_ZIP302_MEMO_BYTES) * 100));
+  const memoOverLimit = memoPreview.utf8Bytes > MAX_ZIP302_MEMO_BYTES;
+
+  return (
+    <div className="ny-fade-enter space-y-6">
+      {/* SECTION 1: LIVE BIDIRECTIONAL 1CLICK QUOTE DESK */}
+      <section className="ny-panel p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                NEAR Intents 1Click Cross-Chain Quote Desk
+              </h2>
+              <span className="ny-badge ny-badge-verified">MAINNET QUOTE · LIVE API</span>
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Live bidirectional routing via <code className="font-mono text-[var(--text-primary)]">POST /api/oneclick/quote</code> (<code className="font-mono">1click.chaindefuser.com/v0/quote</code>) across Zcash Mainnet and BNB Chain assets.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void fetchLiveQuote()}
+            disabled={quoting}
+            className="ny-btn ny-btn-primary shrink-0 px-4 py-2.5 text-sm"
+          >
+            {quoting ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+            ) : (
+              <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            <span>{quoting ? 'Fetching Live Quote…' : 'Fetch Live 1Click Quote'}</span>
+          </button>
+        </div>
+
+        {/* Direction Pills */}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {DIRECTION_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleDirectionChange(opt.id)}
+              className={`ny-btn px-3.5 py-2 text-xs ${
+                direction === opt.id
+                  ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
+                  : 'ny-btn-secondary'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span>Input Amount — {activePreset.unitLabel}</span>
+            <input
+              type="text"
+              value={quoteAmount}
+              onChange={(e) => setQuoteAmount(e.target.value)}
+              className="ny-input ny-num mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span>Destination Recipient</span>
+            <input
+              type="text"
+              value={quoteRecipient}
+              onChange={(e) => setQuoteRecipient(e.target.value)}
+              className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span>Refund Address</span>
+            <input
+              type="text"
+              value={quoteRefund}
+              onChange={(e) => setQuoteRefund(e.target.value)}
+              className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+        </div>
+
+        {quoteError && (
+          <div className="mt-3 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--status-danger-text)]">
+            {quoteError}
+          </div>
+        )}
+
+        {quoteResult?.quote && (
+          <div className="ny-well mt-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="ny-badge ny-badge-verified">
+                  HTTP {quoteResult.upstreamStatus} LIVE QUOTE
+                </span>
+                <span className="font-mono text-xs text-[var(--text-secondary)]">
+                  {quoteResult.direction.replace(/_/g, ' ')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleBindQuoteToVault}
+                className="ny-btn ny-btn-secondary border-[var(--accent-zcash-border)] px-3 py-1.5 text-xs text-[var(--accent-zcash)]"
+              >
+                <Link2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Bind Quote zecMemoHash to Vault Exit</span>
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+              <div>
+                <span className="block text-[var(--text-muted)]">Amount In</span>
+                <span className="ny-num font-mono text-sm font-semibold text-[var(--text-primary)]">
+                  {String(quoteResult.quote.amountInFormatted ?? quoteResult.quote.amountIn ?? '—')}
+                </span>
+                {quoteResult.quote.amountInUsd !== undefined && (
+                  <span className="ny-num block text-[11px] text-[var(--text-muted)]">
+                    ${String(quoteResult.quote.amountInUsd)}
+                  </span>
+                )}
+              </div>
+              <div>
+                <span className="block text-[var(--text-muted)]">Quoted Amount Out</span>
+                <span className="ny-num font-mono text-sm font-semibold text-[var(--status-verified-text)]">
+                  {String(quoteResult.quote.amountOutFormatted ?? quoteResult.quote.amountOut ?? '—')}
+                </span>
+                {quoteResult.quote.amountOutUsd !== undefined && (
+                  <span className="ny-num block text-[11px] text-[var(--text-muted)]">
+                    ${String(quoteResult.quote.amountOutUsd)}
+                  </span>
+                )}
+              </div>
+              <div>
+                <span className="block text-[var(--text-muted)]">Min Out (1% Slippage)</span>
+                <span className="ny-num font-mono text-[var(--text-primary)]">
+                  {String(quoteResult.quote.minAmountOut ?? '—')}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[var(--text-muted)]">Estimated Settlement</span>
+                <span className="ny-num font-mono text-[var(--text-primary)]">
+                  {quoteResult.quote.timeEstimate !== undefined
+                    ? `~${String(quoteResult.quote.timeEstimate)}s`
+                    : '—'}
+                </span>
+              </div>
+            </div>
+
+            {boundOneClickQuote && (
+              <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 font-mono text-[11px] text-[var(--accent-zcash)]">
+                Currently bound to Vault Exit: {boundOneClickQuote.summary} · zecMemoHash{' '}
+                {shortHex(boundOneClickQuote.zecMemoHash, 10, 8)}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Compact Swap Status Lookup */}
+        <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row sm:items-center">
+          <input
+            type="text"
+            value={statusAddress}
+            onChange={(e) => setStatusAddress(e.target.value)}
+            placeholder="Optional: Check live 1Click swap status by depositAddress…"
+            className="ny-input flex-1 px-3 py-2 font-mono text-xs"
+          />
+          <button
+            type="button"
+            onClick={() => void handleLookupStatus()}
+            disabled={statusLoading || !statusAddress.trim()}
+            className="ny-btn ny-btn-secondary shrink-0 px-3.5 py-2 text-xs"
+          >
+            {statusLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            <span>Check 1Click Status</span>
+          </button>
+        </div>
+        {statusResult && (
+          <pre className="ny-well mt-2 max-h-40 overflow-auto p-3 font-mono text-[11px] text-[var(--text-secondary)]">
+            {statusResult}
+          </pre>
+        )}
+      </section>
+
+      {/* SECTION 2: ZIP-321 QR + 512B ZIP-302 MEMO STUDIO */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="ny-panel p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              ZIP-321 QR &amp; 512-Byte UTF-8 ZIP-302 Memo Studio
+            </h2>
+            <span className={`ny-badge ny-num ${memoOverLimit ? 'ny-badge-danger' : 'ny-badge-verified'}`}>
+              {memoPreview.utf8Bytes} / {MAX_ZIP302_MEMO_BYTES} UTF-8 bytes
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Encodes canonical unpadded Base64URL <code className="font-mono text-[var(--text-primary)]">NY_LOCK</code> memos strictly for shielded addresses (<code className="font-mono">u1</code>/<code className="font-mono">zs1</code>). Transparent addresses are blocked by specification.
+          </p>
+
+          {/* Byte meter */}
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full transition-[width] duration-150"
+              style={{
+                width: `${memoRatioPct}%`,
+                backgroundColor: memoOverLimit ? 'var(--status-danger)' : 'var(--accent-zcash)',
+              }}
+            />
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block text-xs text-[var(--text-secondary)] sm:col-span-2">
+              <span>Shielded Zcash Recipient (u1 / zs1)</span>
+              <input
+                type="text"
+                value={zip321Recipient}
+                onChange={(e) => setZip321Recipient(e.target.value)}
+                className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
+              />
+            </label>
+
+            <label className="block text-xs text-[var(--text-secondary)]">
+              <span>Amount (ZEC, max 8 decimals)</span>
+              <input
+                type="text"
+                value={zip321AmountZec}
+                onChange={(e) => setZip321AmountZec(e.target.value)}
+                className="ny-input ny-num mt-1.5 w-full px-3 py-2 font-mono"
+              />
+            </label>
+
+            <label className="block text-xs text-[var(--text-secondary)]">
+              <span>Bound preCommitment (BN254 Scalar)</span>
+              <input
+                type="text"
+                value={memoPreCommitment}
+                onChange={(e) => setMemoPreCommitment(e.target.value)}
+                className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
+              />
+            </label>
+
+            <label className="block text-xs text-[var(--text-secondary)] sm:col-span-2">
+              <span>Encrypted Memo Tag (UTF-8)</span>
+              <input
+                type="text"
+                value={memoTag}
+                onChange={(e) => setMemoTag(e.target.value)}
+                className="ny-input mt-1.5 w-full px-3 py-2"
+                placeholder="Optional note tag…"
+              />
+            </label>
+          </div>
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={useMultiOutput}
+                onChange={(e) => setUseMultiOutput(e.target.checked)}
+                className="h-4 w-4 rounded accent-[#F4B728]"
+              />
+              <span>Multi-output ZIP-321 (Output 0 → P2SH HTLC, Output 1 → 0 ZEC Shielded Memo)</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={triggerTransparentMemoGuard}
+              className="ny-btn ny-btn-secondary border-[var(--status-danger-border)] px-3 py-1.5 text-xs text-[var(--status-danger-text)]"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Test Transparent-Address Memo Rejection</span>
+            </button>
+          </div>
+
+          {transparentGuardResult && (
+            <div className="mt-3 rounded-xl border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-xs text-[var(--status-verified-text)]">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>Guard Verified — {transparentGuardResult.errorName}</span>
+              </div>
+              <p className="mt-1 font-mono text-[11px] opacity-90">
+                {transparentGuardResult.message}
+              </p>
+            </div>
+          )}
+
+          {memoPreview.error && (
+            <div className="mt-3 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-text)]">
+              {memoPreview.error}
+            </div>
+          )}
+
+          {memoPreview.uri && (
+            <div className="ny-well mt-4 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                  Canonical ZIP-321 Payment URI
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyUri()}
+                  className="ny-btn ny-btn-ghost px-2 py-1 text-[11px]"
+                >
+                  <Copy className="h-3 w-3" strokeWidth={1.75} />
+                  <span>{copiedUri ? 'Copied' : 'Copy URI'}</span>
+                </button>
+              </div>
+              <p className="mt-1.5 break-all font-mono text-[11px] text-[var(--text-primary)]">
+                {memoPreview.uri}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* QR Code Preview Card */}
+        <div className="ny-panel flex flex-col items-center justify-between p-5 lg:col-span-5">
+          <div className="w-full">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Scannable ZIP-321 QR
+              </h3>
+              <span className="ny-badge ny-badge-amber">Noir / Zashi / Ywallet</span>
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Scan with any ZIP-321 compliant shielded Zcash mobile wallet to fund with an encrypted ZIP-302 commitment memo.
+            </p>
+          </div>
+
+          <div className="my-5 flex items-center justify-center">
+            {qrDataUrl ? (
+              <div className="rounded-xl bg-white p-3 outline outline-1 -outline-offset-1 outline-white/10">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={qrDataUrl}
+                  alt="ZIP-321 Zcash shielded payment QR code"
+                  width={220}
+                  height={220}
+                  className="block h-[220px] w-[220px]"
+                />
+              </div>
+            ) : (
+              <div className="ny-well flex h-[220px] w-[220px] flex-col items-center justify-center p-4 text-center text-xs text-[var(--text-muted)]">
+                <QrCode className="h-8 w-8 opacity-50" strokeWidth={1.5} />
+                <span className="mt-2">Enter a valid shielded address &amp; amount</span>
+              </div>
+            )}
+          </div>
+
+          <div className="ny-well w-full p-3 font-mono text-[11px] text-[var(--text-secondary)]">
+            <div className="text-[var(--text-muted)]">Decoded ZIP-302 Payload:</div>
+            <div className="mt-1 break-all text-[var(--text-primary)]">{memoPreview.serialized}</div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: NATIVE ZCASH OP_SHA256 + OP_CLTV P2SH COMPILER & ATOMIC LOCK DEMO */}
+      <section className="ny-panel p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                Native Zcash <code className="font-mono">OP_SHA256</code> + <code className="font-mono">OP_CLTV</code> P2SH Script Compiler
+              </h2>
+              <span className="ny-badge ny-badge-bnb">
+                {htlcNetwork === 'mainnet' ? 'P2SH t3 (0x1CBD)' : 'P2SH t2 (0x1CBA)'}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Compiles minimal CScriptNum timelocked HTLC redeemScripts with exact SHA-256 parity against EVM precompile <code className="font-mono text-[var(--text-primary)]">0x02</code> inside <code className="font-mono">NoirYieldVault.settleAtomicLockToYield()</code>.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPreimageHex(randomBytes32Hex())}
+              className="ny-btn ny-btn-secondary px-3 py-2 text-xs"
+            >
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>New Preimage</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleAtomicLockDemo()}
+              disabled={atomicDemoLoading}
+              className="ny-btn ny-btn-secondary border-[var(--accent-zcash-border)] px-3.5 py-2 text-xs text-[var(--accent-zcash)]"
+            >
+              {atomicDemoLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Zap className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              <span>
+                {telemetry.vault.deployed
+                  ? 'Run 1-Click Live BSC Atomic Lock'
+                  : 'Verify & Settle Atomic Lock (Local)'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <label className="block text-xs text-[var(--text-secondary)] lg:col-span-2">
+            <span>Secret 32-Byte Preimage (Browser RAM)</span>
+            <input
+              type="text"
+              value={preimageHex}
+              onChange={(e) => setPreimageHex(e.target.value as `0x${string}`)}
+              className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span>Maker PubKeyHash (20B)</span>
+            <input
+              type="text"
+              value={makerPkhHex}
+              onChange={(e) => setMakerPkhHex(e.target.value)}
+              className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span>Refund PubKeyHash (20B)</span>
+            <input
+              type="text"
+              value={refundPkhHex}
+              onChange={(e) => setRefundPkhHex(e.target.value)}
+              className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span>BSC Vault Timelock (Unix)</span>
+            <input
+              type="number"
+              value={bscTimelockUnix}
+              onChange={(e) => setBscTimelockUnix(Number(e.target.value))}
+              className="ny-input ny-num mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span>Zcash CLTV Locktime (≥ BSC + 1800s)</span>
+            <input
+              type="number"
+              value={zcashLocktimeUnix}
+              onChange={(e) => setZcashLocktimeUnix(Number(e.target.value))}
+              className="ny-input ny-num mt-1.5 w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <div className="block text-xs text-[var(--text-secondary)] lg:col-span-2">
+            <span>Target Zcash P2SH Network Prefix</span>
+            <div className="mt-1.5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setHtlcNetwork('mainnet')}
+                className={`ny-btn flex-1 py-2 text-xs ${
+                  htlcNetwork === 'mainnet'
+                    ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
+                    : 'ny-btn-secondary'
+                }`}
+              >
+                Mainnet (t3…)
+              </button>
+              <button
+                type="button"
+                onClick={() => setHtlcNetwork('testnet')}
+                className={`ny-btn flex-1 py-2 text-xs ${
+                  htlcNetwork === 'testnet'
+                    ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
+                    : 'ny-btn-secondary'
+                }`}
+              >
+                Testnet (t2…)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {htlcCompiled.error ? (
+          <div className="mt-4 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-text)]">
+            {htlcCompiled.error}
+          </div>
+        ) : (
+          htlcCompiled.result && (
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <div className="ny-well space-y-2.5 p-4 text-xs lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[var(--text-muted)]">Compiled Zcash P2SH Address</span>
+                  <span className="font-mono font-semibold text-[var(--accent-zcash)]">
+                    {htlcCompiled.result.p2shAddress}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[var(--text-muted)]">SHA-256 Hashlock (Zcash ↔ EVM 0x02)</span>
+                  <span className="font-mono text-[var(--text-primary)] break-all">
+                    {hashlockHex}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[var(--text-muted)]">HASH160 ScriptHash (20B)</span>
+                  <span className="font-mono text-[var(--text-secondary)] break-all">
+                    {htlcCompiled.result.scriptHashHex}
+                  </span>
+                </div>
+                <div className="border-t border-[var(--border-subtle)] pt-2">
+                  <span className="text-[var(--text-muted)]">RedeemScript Bytecode (Hex)</span>
+                  <p className="mt-1 break-all font-mono text-[11px] text-[var(--text-primary)]">
+                    {htlcCompiled.result.redeemScriptHex}
+                  </p>
+                </div>
+              </div>
+
+              <div className="ny-well p-4 text-xs lg:col-span-5">
+                <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                  <Code2 className="h-3.5 w-3.5 text-[var(--accent-zcash)]" strokeWidth={1.75} />
+                  <span>Zcash Script Disassembly</span>
+                </div>
+                <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-[1.6] text-[var(--text-secondary)]">
+{`OP_IF
+  OP_SHA256 <${(hashlockHex ?? '').slice(2, 18)}…>
+  OP_EQUALVERIFY
+  OP_DUP OP_HASH160 <${makerPkhHex.slice(0, 12)}…>
+  OP_EQUALVERIFY OP_CHECKSIG
+OP_ELSE
+  <${zcashLocktimeUnix}> OP_CHECKLOCKTIMEVERIFY OP_DROP
+  OP_DUP OP_HASH160 <${refundPkhHex.slice(0, 12)}…>
+  OP_EQUALVERIFY OP_CHECKSIG
+OP_ENDIF`}
+                </pre>
+              </div>
+            </div>
+          )
+        )}
+
+        {atomicDemoResult && (
+          <div
+            className={`mt-4 rounded-xl border p-3.5 text-xs ${
+              atomicDemoResult.ok
+                ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>{atomicDemoResult.message}</span>
+            </div>
+            {(atomicDemoResult.createTxHash || atomicDemoResult.settleTxHash) && (
+              <div className="mt-2 flex flex-wrap gap-4 font-mono text-[11px]">
+                {atomicDemoResult.createTxHash && (
+                  <a
+                    href={`${vaultConfig.explorerUrl}/tx/${atomicDemoResult.createTxHash}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 underline"
+                  >
+                    <span>Create TX: {shortHex(atomicDemoResult.createTxHash, 8, 6)}</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                  </a>
+                )}
+                {atomicDemoResult.settleTxHash && (
+                  <a
+                    href={`${vaultConfig.explorerUrl}/tx/${atomicDemoResult.settleTxHash}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 underline"
+                  >
+                    <span>Settle TX: {shortHex(atomicDemoResult.settleTxHash, 8, 6)}</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -6,6 +6,22 @@ const nextConfig: NextConfig = {
     '@rhea-finance/zcash-wallet-adapter',
     '@noir-wallet/sdk',
   ],
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve = config.resolve ?? {};
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        readline: false,
+        path: false,
+        os: false,
+        crypto: false,
+        stream: false,
+        worker_threads: false,
+      };
+    }
+    return config;
+  },
   async headers() {
     return [
       {
