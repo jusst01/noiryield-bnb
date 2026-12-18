@@ -1,0 +1,681 @@
+import { createHash } from 'crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DailySpendLedger,
+  FixedWindowRateLimiter,
+  RelayQueue,
+  isRetryableNonceError,
+} from '../src/lib/relay-queue';
+import {
+  handleJudgeRelay,
+  resetJudgeRelayState,
+  setJudgeRelayDeps,
+} from '../src/lib/judge-relay';
+import {
+  classifyZcashExposure,
+  handleZcashTx,
+  resetZcashTxState,
+  setZcashTxFetch,
+} from '../src/lib/zcash-tx';
+import {
+  handleOneClickQuote,
+  handleOneClickStatus,
+  resetOneClickDeps,
+  setOneClickFetch,
+} from '../src/lib/oneclick-proxy';
+import { JUDGE_RELAY_LIMITS, ONECLICK_EXTENDED_ASSETS } from '../src/lib/vault-config';
+
+const VALID_TXID = 'a'.repeat(64);
+const VALID_PRECOMMITMENT = '123456789012345678901234567890';
+const SPONSOR_ADDR = '0x1111111111111111111111111111111111111111';
+const RECIPIENT_ADDR = '0x2222222222222222222222222222222222222222';
+const VAULT_ADDR = '0x3333333333333333333333333333333333333333';
+
+function jsonPost(url: string, body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+function makeMockExecutor(overrides: Partial<Record<string, ReturnType<typeof vi.fn>>> = {}) {
+  return {
+    sponsorAddress: SPONSOR_ADDR as `0x${string}`,
+    deposit: overrides.deposit ?? vi.fn().mockResolvedValue({ txHash: '0xdep1' }),
+    yieldEpoch: overrides.yieldEpoch ?? vi.fn().mockResolvedValue({ txHash: '0xyld1' }),
+    relayWithdraw: overrides.relayWithdraw ?? vi.fn().mockResolvedValue({ txHash: '0xwdr1' }),
+    atomicLockDemo:
+      overrides.atomicLockDemo ??
+      vi.fn().mockImplementation(async ({ hashlock, preimage }: { hashlock: `0x${string}`; preimage: `0x${string}` }) => ({
+        lockId: '7',
+        createTxHash: '0xlock1',
+        settleTxHash: '0xsettle1',
+        hashlock,
+        preimage,
+      })),
+  };
+}
+
+describe('relay-queue', () => {
+  it('serializes 3 concurrent async calls strictly in FIFO order with max concurrency 1', async () => {
+    const queue = new RelayQueue();
+    const starts: number[] = [];
+    const ends: number[] = [];
+    let active = 0;
+    let peakActive = 0;
+
+    const task = (id: number, delayMs: number) =>
+      queue.enqueue(async () => {
+        active += 1;
+        peakActive = Math.max(peakActive, active);
+        starts.push(id);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        ends.push(id);
+        active -= 1;
+        return id;
+      });
+
+    const results = await Promise.all([task(1, 35), task(2, 10), task(3, 0)]);
+
+    expect(results).toEqual([1, 2, 3]);
+    expect(starts).toEqual([1, 2, 3]);
+    expect(ends).toEqual([1, 2, 3]);
+    expect(peakActive).toBe(1);
+  });
+
+  it('continues draining FIFO queue after a rejected task', async () => {
+    const queue = new RelayQueue();
+    const order: string[] = [];
+
+    const p1 = queue
+      .enqueue(async () => {
+        order.push('t1');
+        throw new Error('boom');
+      })
+      .catch(() => 'recovered');
+
+    const p2 = queue.enqueue(async () => {
+      order.push('t2');
+      return 'ok';
+    });
+
+    expect(await p1).toBe('recovered');
+    expect(await p2).toBe('ok');
+    expect(order).toEqual(['t1', 't2']);
+  });
+
+  it('retries once on simulated nonce too low error and succeeds', async () => {
+    const queue = new RelayQueue();
+    let attempts = 0;
+
+    const result = await queue.enqueueWithNonceRetry(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error('nonce too low: address 0xabc current nonce 5 tx nonce 4');
+      }
+      return '0xsuccess';
+    }, 2);
+
+    expect(result).toBe('0xsuccess');
+    expect(attempts).toBe(2);
+  });
+
+  it('recognizes replacement transaction underpriced and already known errors and caps retries at 2', async () => {
+    expect(isRetryableNonceError(new Error('replacement transaction underpriced'))).toBe(true);
+    expect(isRetryableNonceError(new Error('already known'))).toBe(true);
+    expect(isRetryableNonceError(new Error('insufficient funds'))).toBe(false);
+
+    const queue = new RelayQueue();
+    let attempts = 0;
+
+    await expect(
+      queue.enqueueWithNonceRetry(async () => {
+        attempts += 1;
+        throw new Error('nonce too low');
+      }, 2),
+    ).rejects.toThrow(/nonce too low/i);
+
+    expect(attempts).toBe(3); // initial + 2 retries
+  });
+
+  it('enforces daily spend ledger rollover and refund semantics', () => {
+    const ledger = new DailySpendLedger(5_000n);
+    const day1 = Date.UTC(2026, 11, 18, 12, 0, 0);
+    const day2 = Date.UTC(2026, 11, 19, 0, 0, 1);
+
+    expect(ledger.reserve(3_000n, day1)).toBe(true);
+    expect(ledger.reserve(3_000n, day1)).toBe(false);
+    ledger.refund(3_000n, day1);
+    expect(ledger.reserve(5_000n, day1)).toBe(true);
+    expect(ledger.reserve(1n, day2)).toBe(true);
+  });
+
+  it('enforces fixed-window rate limit per IP', () => {
+    const limiter = new FixedWindowRateLimiter(2, 60_000);
+    const now = 1_000;
+    expect(limiter.consume('1.2.3.4', now).allowed).toBe(true);
+    expect(limiter.consume('1.2.3.4', now + 10).allowed).toBe(true);
+    const blocked = limiter.consume('1.2.3.4', now + 20);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+    expect(limiter.consume('5.6.7.8', now + 20).allowed).toBe(true);
+    expect(limiter.consume('1.2.3.4', now + 60_001).allowed).toBe(true);
+  });
+});
+
+describe('/api/judge-relay', () => {
+  beforeEach(() => {
+    resetJudgeRelayState();
+    setJudgeRelayDeps({
+      getConfig: () => ({
+        chainId: 97,
+        network: 'bscTestnet',
+        status: 'deployed',
+        rpcUrl: 'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
+        explorerUrl: 'https://testnet.bscscan.com',
+        venusVbnb: '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c',
+        vaultAddress: VAULT_ADDR as `0x${string}`,
+        adapterAddress: null,
+        spendVerifierAddress: null,
+        auditVerifierAddress: null,
+        domain: '123',
+        demoTxs: null,
+        auditProofFixture: null,
+        spendProofFixture: null,
+      }),
+      getSponsorKey: () => `0x${'1'.repeat(64)}` as `0x${string}`,
+      executor: makeMockExecutor(),
+    });
+  });
+
+  afterEach(() => {
+    resetJudgeRelayState();
+  });
+
+  it('rejects payloads containing forbidden secret keys (top-level and nested) with HTTP 400', async () => {
+    const payloads = [
+      { action: 'deposit', preCommitment: VALID_PRECOMMITMENT, spendSecret: 'secret' },
+      { action: 'deposit', preCommitment: VALID_PRECOMMITMENT, noteSalt: 'salt' },
+      { action: 'deposit', preCommitment: VALID_PRECOMMITMENT, nested: { arr: [{ pathElements: ['1'] }] } },
+      { action: 'deposit', preCommitment: VALID_PRECOMMITMENT, meta: { pathIndices: [0, 1] } },
+      { action: 'deposit', preCommitment: VALID_PRECOMMITMENT, auth: { privateKey: '0xdead' } },
+    ];
+
+    for (const payload of payloads) {
+      const res = await handleJudgeRelay(jsonPost('http://localhost/api/judge-relay', payload));
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('PrivateSecretForbidden');
+    }
+  });
+
+  it('rejects amounts greater than 0.002 tBNB with HTTP 400', async () => {
+    const overCap = (JUDGE_RELAY_LIMITS.maxTxWei + 1n).toString();
+    const res = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'deposit',
+        chainId: 97,
+        preCommitment: VALID_PRECOMMITMENT,
+        amountWei: overCap,
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe('AmountCapExceeded');
+  });
+
+  it('rejects non-testnet chainId in payload and non-testnet server config with HTTP 403', async () => {
+    const resBody = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'yieldEpoch',
+        chainId: 56,
+      }),
+    );
+    expect(resBody.status).toBe(403);
+
+    setJudgeRelayDeps({
+      getConfig: () => ({
+        chainId: 56,
+        network: 'bscMainnet',
+        status: 'deployed',
+        rpcUrl: 'https://bsc-dataseed.binance.org',
+        explorerUrl: 'https://bscscan.com',
+        venusVbnb: '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c',
+        vaultAddress: VAULT_ADDR as `0x${string}`,
+        adapterAddress: null,
+        spendVerifierAddress: null,
+        auditVerifierAddress: null,
+        domain: '123',
+        demoTxs: null,
+        auditProofFixture: null,
+        spendProofFixture: null,
+      }),
+      getSponsorKey: () => `0x${'1'.repeat(64)}` as `0x${string}`,
+      executor: makeMockExecutor(),
+    });
+
+    const resCfg = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'yieldEpoch',
+        chainId: 97,
+      }),
+    );
+    expect(resCfg.status).toBe(403);
+  });
+
+  it('enforces per-IP rate limits with HTTP 429', async () => {
+    for (let i = 0; i < JUDGE_RELAY_LIMITS.rateLimitMax; i += 1) {
+      const res = await handleJudgeRelay(
+        jsonPost(
+          'http://localhost/api/judge-relay',
+          { action: 'yieldEpoch', chainId: 97 },
+          { 'x-forwarded-for': '203.0.113.10' },
+        ),
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const blocked = await handleJudgeRelay(
+      jsonPost(
+        'http://localhost/api/judge-relay',
+        { action: 'yieldEpoch', chainId: 97 },
+        { 'x-forwarded-for': '203.0.113.10' },
+      ),
+    );
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+  });
+
+  it('enforces cumulative daily budget cap of 0.05 tBNB', async () => {
+    // 25 deposits of 0.002 tBNB = 0.05 tBNB across distinct IPs
+    for (let i = 0; i < 25; i += 1) {
+      const res = await handleJudgeRelay(
+        jsonPost(
+          'http://localhost/api/judge-relay',
+          {
+            action: 'deposit',
+            chainId: 97,
+            preCommitment: VALID_PRECOMMITMENT,
+            amountWei: JUDGE_RELAY_LIMITS.maxTxWei.toString(),
+          },
+          { 'x-forwarded-for': `198.51.100.${i + 1}` },
+        ),
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const blocked = await handleJudgeRelay(
+      jsonPost(
+        'http://localhost/api/judge-relay',
+        {
+          action: 'yieldEpoch',
+          chainId: 97,
+          amountWei: JUDGE_RELAY_LIMITS.yieldEpochWei.toString(),
+        },
+        { 'x-forwarded-for': '198.51.100.200' },
+      ),
+    );
+    expect(blocked.status).toBe(429);
+    const body = await blocked.json();
+    expect(body.error).toBe('DailyBudgetExceeded');
+  });
+
+  it('returns clean HTTP 503 when sponsor key or vault address is missing', async () => {
+    setJudgeRelayDeps({
+      getSponsorKey: () => null,
+      executor: null,
+    });
+    const resNoKey = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'deposit',
+        chainId: 97,
+        preCommitment: VALID_PRECOMMITMENT,
+      }),
+    );
+    expect(resNoKey.status).toBe(503);
+
+    setJudgeRelayDeps({
+      getSponsorKey: () => `0x${'1'.repeat(64)}` as `0x${string}`,
+      getConfig: () => ({
+        chainId: 97,
+        network: 'bscTestnet',
+        status: 'pending_deploy',
+        rpcUrl: 'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
+        explorerUrl: 'https://testnet.bscscan.com',
+        venusVbnb: '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c',
+        vaultAddress: null,
+        adapterAddress: null,
+        spendVerifierAddress: null,
+        auditVerifierAddress: null,
+        domain: null,
+        demoTxs: null,
+        auditProofFixture: null,
+        spendProofFixture: null,
+      }),
+      executor: null,
+    });
+    const resNoVault = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'deposit',
+        chainId: 97,
+        preCommitment: VALID_PRECOMMITMENT,
+      }),
+    );
+    expect(resNoVault.status).toBe(503);
+  });
+
+  it('supports atomicLockDemo with sha256(preimage) === hashlock and rejects relayWithdraw fee > 500 bps', async () => {
+    const atomicLockDemo = vi.fn().mockImplementation(async (args) => ({
+      lockId: '42',
+      createTxHash: '0xcreate42',
+      settleTxHash: '0xsettle42',
+      hashlock: args.hashlock,
+      preimage: args.preimage,
+    }));
+    setJudgeRelayDeps({ executor: makeMockExecutor({ atomicLockDemo }) });
+
+    const lockRes = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'atomicLockDemo',
+        chainId: 97,
+        preCommitment: VALID_PRECOMMITMENT,
+      }),
+    );
+    expect(lockRes.status).toBe(200);
+    const lockBody = await lockRes.json();
+    expect(lockBody.lockId).toBe('42');
+    expect(lockBody.createTxHash).toBe('0xcreate42');
+    expect(lockBody.settleTxHash).toBe('0xsettle42');
+    const preimageBytes = Buffer.from(lockBody.preimage.slice(2), 'hex');
+    const expectedHashlock = `0x${createHash('sha256').update(preimageBytes).digest('hex')}`;
+    expect(lockBody.hashlock).toBe(expectedHashlock);
+
+    const badFeeRes = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'relayWithdraw',
+        chainId: 97,
+        a: ['1', '2'],
+        b: [
+          ['3', '4'],
+          ['5', '6'],
+        ],
+        c: ['7', '8'],
+        root: '9',
+        nullifierHash: '10',
+        withdrawnShares: '11',
+        newCommitment: '0',
+        ext: {
+          recipient: RECIPIENT_ADDR,
+          relayer: SPONSOR_ADDR,
+          relayerFeeBps: 501,
+          exitMode: 0,
+          zecMemoHash: `0x${'0'.repeat(64)}`,
+        },
+      }),
+    );
+    expect(badFeeRes.status).toBe(400);
+    const badFeeBody = await badFeeRes.json();
+    expect(badFeeBody.error).toBe('RelayerFeeTooHigh');
+
+    const okWithdrawRes = await handleJudgeRelay(
+      jsonPost('http://localhost/api/judge-relay', {
+        action: 'relayWithdraw',
+        chainId: 97,
+        a: ['1', '2'],
+        b: [
+          ['3', '4'],
+          ['5', '6'],
+        ],
+        c: ['7', '8'],
+        root: '9',
+        nullifierHash: '10',
+        withdrawnShares: '11',
+        newCommitment: '0',
+        ext: {
+          recipient: RECIPIENT_ADDR,
+          relayer: SPONSOR_ADDR,
+          relayerFeeBps: 100,
+          exitMode: 0,
+          zecMemoHash: `0x${'0'.repeat(64)}`,
+        },
+      }),
+    );
+    expect(okWithdrawRes.status).toBe(200);
+    const okWithdrawBody = await okWithdrawRes.json();
+    expect(okWithdrawBody.txHash).toBe('0xwdr1');
+    expect(okWithdrawBody.relayer).toBe(SPONSOR_ADDR);
+  });
+});
+
+describe('/api/zcash/tx', () => {
+  beforeEach(() => {
+    resetZcashTxState();
+  });
+
+  afterEach(() => {
+    resetZcashTxState();
+  });
+
+  it('rejects non-64-hex txid with HTTP 400', async () => {
+    const resMissing = await handleZcashTx(new Request('http://localhost/api/zcash/tx'));
+    expect(resMissing.status).toBe(400);
+
+    const resShort = await handleZcashTx(new Request('http://localhost/api/zcash/tx?txid=abcd'));
+    expect(resShort.status).toBe(400);
+
+    const resNonHex = await handleZcashTx(
+      new Request(`http://localhost/api/zcash/tx?txid=${'z'.repeat(64)}`),
+    );
+    expect(resNonHex.status).toBe(400);
+  });
+
+  it('returns cached result on repeat call within 60s', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            [VALID_TXID]: {
+              transaction: {
+                hash: VALID_TXID,
+                block_id: 2800000,
+                time: '2026-12-18 12:00:00',
+                fee: 10000,
+                input_count: 0,
+                output_count: 0,
+                vshielded_spend_count: 1,
+                vshielded_output_count: 2,
+                orchard_action_count: 0,
+              },
+              inputs: [],
+              outputs: [],
+            },
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    setZcashTxFetch(mockFetch);
+
+    const r1 = await handleZcashTx(new Request(`http://localhost/api/zcash/tx?txid=${VALID_TXID}`));
+    expect(r1.status).toBe(200);
+    const b1 = await r1.json();
+    expect(b1.provider).toBe('blockchair');
+    expect(b1.exposure).toBe('fully_shielded');
+    expect(b1.cached).toBe(false);
+
+    const r2 = await handleZcashTx(new Request(`http://localhost/api/zcash/tx?txid=${VALID_TXID}`));
+    expect(r2.status).toBe(200);
+    const b2 = await r2.json();
+    expect(b2.cached).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to ZcashExplorer when Blockchair returns HTTP 429', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Too Many Requests', { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            txid: VALID_TXID,
+            blockheight: 2800001,
+            confirmations: 12,
+            vin: [{ addr: 't1abc' }],
+            vout: [{ value: '0.5' }],
+            vShieldedSpend: [],
+            vShieldedOutput: [{}],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    setZcashTxFetch(mockFetch);
+
+    const res = await handleZcashTx(new Request(`http://localhost/api/zcash/tx?txid=${VALID_TXID}`));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.provider).toBe('zcashexplorer');
+    expect(body.exposure).toBe('mixed');
+    expect(body.confirmations).toBe(12);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('classifies exposure levels and returns graceful 502 with explorer URLs when both providers fail', async () => {
+    expect(
+      classifyZcashExposure({
+        transparentInputs: 1,
+        transparentOutputs: 2,
+        shieldedSpends: 0,
+        shieldedOutputs: 0,
+        orchardActions: 0,
+      }),
+    ).toBe('transparent');
+
+    const mockFetch = vi.fn().mockResolvedValue(new Response('down', { status: 503 }));
+    setZcashTxFetch(mockFetch);
+
+    const res = await handleZcashTx(new Request(`http://localhost/api/zcash/tx?txid=${VALID_TXID}`));
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.error).toBe('ZcashExplorersUnavailable');
+    expect(body.explorerUrls.blockchair).toContain(VALID_TXID);
+    expect(body.explorerUrls.zcashexplorer).toContain(VALID_TXID);
+  });
+});
+
+describe('/api/oneclick/quote and /api/oneclick/status', () => {
+  beforeEach(() => {
+    resetOneClickDeps();
+  });
+
+  afterEach(() => {
+    resetOneClickDeps();
+  });
+
+  it('validates all 4 directions and parses mocked 201 quote response cleanly', async () => {
+    const cases = [
+      {
+        direction: 'ZEC_TO_BNB',
+        expectedOrigin: ONECLICK_EXTENDED_ASSETS.ZEC,
+        expectedDest: ONECLICK_EXTENDED_ASSETS.BNB,
+      },
+      {
+        direction: 'BNB_TO_ZEC',
+        expectedOrigin: ONECLICK_EXTENDED_ASSETS.BNB,
+        expectedDest: ONECLICK_EXTENDED_ASSETS.ZEC,
+      },
+      {
+        direction: 'ZEC_TO_USDC',
+        expectedOrigin: ONECLICK_EXTENDED_ASSETS.ZEC,
+        expectedDest: ONECLICK_EXTENDED_ASSETS.USDC,
+      },
+      {
+        direction: 'ZEC_TO_USDT',
+        expectedOrigin: ONECLICK_EXTENDED_ASSETS.ZEC,
+        expectedDest: ONECLICK_EXTENDED_ASSETS.USDT,
+      },
+    ];
+
+    for (const c of cases) {
+      const mockFetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            timestamp: '2026-12-18T19:00:00Z',
+            quote: {
+              amountIn: '10000000',
+              amountOut: '148000000000000000',
+              depositAddress: 't1depositaddr',
+              timeEstimate: 42,
+            },
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+      setOneClickFetch(mockFetch);
+
+      const res = await handleOneClickQuote(
+        jsonPost('http://localhost/api/oneclick/quote', {
+          direction: c.direction,
+          amount: '10000000',
+          recipient: RECIPIENT_ADDR,
+          refundTo: 'u1refundaddr',
+          dry: true,
+        }),
+      );
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.direction).toBe(c.direction);
+      expect(body.originAsset).toBe(c.expectedOrigin);
+      expect(body.destinationAsset).toBe(c.expectedDest);
+      expect(body.quote.amountOut).toBe('148000000000000000');
+
+      const sentBody = JSON.parse(String(mockFetch.mock.calls[0]?.[1]?.body));
+      expect(sentBody.originAsset).toBe(c.expectedOrigin);
+      expect(sentBody.destinationAsset).toBe(c.expectedDest);
+    }
+  });
+
+  it('rejects invalid direction, invalid amount, and empty addresses with HTTP 400', async () => {
+    const invalidPayloads = [
+      { direction: 'ETH_TO_BNB', amount: '1000', recipient: '0x1', refundTo: 'u1x' },
+      { direction: 'ZEC_TO_BNB', amount: '0', recipient: '0x1', refundTo: 'u1x' },
+      { direction: 'ZEC_TO_BNB', amount: '-5', recipient: '0x1', refundTo: 'u1x' },
+      { direction: 'ZEC_TO_BNB', amount: '1000', recipient: '  ', refundTo: 'u1x' },
+      { direction: 'ZEC_TO_BNB', amount: '1000', recipient: '0x1', refundTo: '' },
+      { direction: 'ZEC_TO_BNB', amount: '1000', recipient: '0x1', refundTo: 'u1x', dry: 'false' },
+      { direction: 'ZEC_TO_BNB', amount: '1000', recipient: '0x1', refundTo: 'u1x', swapType: 'INVALID' },
+    ];
+
+    for (const payload of invalidPayloads) {
+      const res = await handleOneClickQuote(
+        jsonPost('http://localhost/api/oneclick/quote', payload),
+      );
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it('validates and proxies /api/oneclick/status', async () => {
+    const badRes = await handleOneClickStatus(
+      new Request('http://localhost/api/oneclick/status'),
+    );
+    expect(badRes.status).toBe(400);
+
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ status: 'PENDING_DEPOSIT', swapDetails: null }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    setOneClickFetch(mockFetch);
+
+    const okRes = await handleOneClickStatus(
+      new Request('http://localhost/api/oneclick/status?depositAddress=t1dep123'),
+    );
+    expect(okRes.status).toBe(200);
+    const body = await okRes.json();
+    expect(body.depositAddress).toBe('t1dep123');
+    expect(body.status).toBe('PENDING_DEPOSIT');
+    expect(mockFetch.mock.calls[0]?.[0]).toContain('depositAddress=t1dep123');
+  });
+});

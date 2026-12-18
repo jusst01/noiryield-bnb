@@ -17,4 +17,5 @@ packages/circuits/build/*.sym
 packages/circuits/build/*_0000.zkey
 packages/circuits/build/*_0001.zkey
 packages/contracts/deployments/localhost.json
+*.tsbuildinfo
 *.log
