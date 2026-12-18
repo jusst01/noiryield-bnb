@@ -10,9 +10,11 @@ BUILD_DIR="${PKG_DIR}/build"
 
 CIRCOM_VERSION="2.2.2"
 CIRCOM_URL="https://github.com/iden3/circom/releases/download/v${CIRCOM_VERSION}/circom-linux-amd64"
+CIRCOM_SHA256="f3d8d1fdbc123779b80e210c909ee941d7a1e130c70365524646b48b8b0fe9d5"
 CIRCOM_BIN="${BIN_DIR}/circom"
 
 PTAU_URL="https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_14.ptau"
+PTAU_SHA256="3ca1149e9349b22b0ee0649399cfb787677129b7b1189d1899fc0d615d9583db"
 PTAU_FILE="${PTAU_DIR}/ppot_0080_14.ptau"
 MIN_PTAU_BYTES=18000000
 
@@ -21,28 +23,67 @@ SNARKJS_BIN="${PKG_DIR}/node_modules/.bin/snarkjs"
 # Public beacon exponent (2^10 iterations)
 BEACON_EXP=10
 
+verify_sha256() {
+  local file="$1"
+  local expected="$2"
+  local actual
+  actual="$(sha256sum "${file}" | awk '{print $1}')"
+  if [[ "${actual}" != "${expected}" ]]; then
+    echo "[build-circuits] ERROR: SHA-256 mismatch for ${file}" >&2
+    echo "[build-circuits]   expected: ${expected}" >&2
+    echo "[build-circuits]   actual:   ${actual}" >&2
+    return 1
+  fi
+}
+
+download_verified() {
+  local url="$1"
+  local dest="$2"
+  local expected_sha256="$3"
+  local mode="$4"
+  local label="$5"
+
+  if [[ -f "${dest}" ]]; then
+    if ! verify_sha256 "${dest}" "${expected_sha256}"; then
+      echo "[build-circuits] ERROR: Existing ${label} failed SHA-256 check; remove ${dest} and retry." >&2
+      return 1
+    fi
+    chmod "${mode}" "${dest}"
+    return 0
+  fi
+
+  local tmp="${dest}.tmp.$$"
+  rm -f "${tmp}"
+  echo "[build-circuits] Downloading ${label}..."
+  if ! curl -fsSL -o "${tmp}" "${url}"; then
+    rm -f "${tmp}"
+    echo "[build-circuits] ERROR: Failed to download ${label} from ${url}" >&2
+    return 1
+  fi
+  if ! verify_sha256 "${tmp}" "${expected_sha256}"; then
+    rm -f "${tmp}"
+    echo "[build-circuits] ERROR: Downloaded ${label} failed SHA-256 check; removed temp file." >&2
+    return 1
+  fi
+  chmod "${mode}" "${tmp}"
+  mv -f "${tmp}" "${dest}"
+}
+
 mkdir -p "${BIN_DIR}" "${PTAU_DIR}" "${BUILD_DIR}"
 
-if [[ ! -x "${CIRCOM_BIN}" ]]; then
-  echo "[build-circuits] Downloading circom v${CIRCOM_VERSION}..."
-  curl -fsSL -o "${CIRCOM_BIN}" "${CIRCOM_URL}"
-  chmod +x "${CIRCOM_BIN}"
-fi
+download_verified "${CIRCOM_URL}" "${CIRCOM_BIN}" "${CIRCOM_SHA256}" "0755" "circom v${CIRCOM_VERSION}"
 
 ACTUAL_VERSION="$("${CIRCOM_BIN}" --version)"
-echo "[build-circuits] Using: ${ACTUAL_VERSION}"
+echo "[build-circuits] Using: ${ACTUAL_VERSION} (sha256 verified)"
 if [[ "${ACTUAL_VERSION}" != *"${CIRCOM_VERSION}"* ]]; then
   echo "[build-circuits] ERROR: Expected circom ${CIRCOM_VERSION}, got: ${ACTUAL_VERSION}" >&2
   exit 1
 fi
 
-if [[ ! -f "${PTAU_FILE}" ]]; then
-  echo "[build-circuits] Downloading PSE Perpetual Powers of Tau (pot14)..."
-  curl -fsSL -o "${PTAU_FILE}" "${PTAU_URL}"
-fi
+download_verified "${PTAU_URL}" "${PTAU_FILE}" "${PTAU_SHA256}" "0644" "PSE Perpetual Powers of Tau (pot14)"
 
 PTAU_BYTES="$(wc -c < "${PTAU_FILE}")"
-echo "[build-circuits] Using ptau: ${PTAU_FILE} (${PTAU_BYTES} bytes)"
+echo "[build-circuits] Using ptau: ${PTAU_FILE} (${PTAU_BYTES} bytes, sha256 verified)"
 if [[ "${PTAU_BYTES}" -lt "${MIN_PTAU_BYTES}" ]]; then
   echo "[build-circuits] ERROR: ptau file too small (${PTAU_BYTES} bytes < ${MIN_PTAU_BYTES})" >&2
   exit 1
