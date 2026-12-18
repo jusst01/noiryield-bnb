@@ -1,0 +1,31 @@
+{
+  "name": "@noiryield/zcash-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.7.1",
+    "@noir-wallet/sdk": "2.1.0",
+    "poseidon-lite": "^0.2.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@noble/curves": "^1.8.1",
+    "@types/node": "^22.13.4",
+    "@types/qrcode": "^1.5.5"
+  }
+}
