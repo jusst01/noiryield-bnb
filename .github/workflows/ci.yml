@@ -1,0 +1,48 @@
+name: NoirYield CI
+
+on:
+  push:
+    branches: [main, feat/noiryield-v1]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.14.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test @noiryield/zcash-core
+        run: pnpm --filter @noiryield/zcash-core test
+
+      - name: Test @noiryield/circuits (Groth16 Spend + Audit)
+        run: pnpm --filter @noiryield/circuits test
+
+      - name: Test @noiryield/contracts (18 Adversarial Hardhat E2E)
+        run: pnpm --filter @noiryield/contracts test
+
+      - name: Test @noiryield/web (API Routes + ZK Prover)
+        run: pnpm --filter @noiryield/web test
+
+      - name: Typecheck all packages
+        run: pnpm -r typecheck
+
+      - name: Verify Sourcify API v2 payload builder (dry-run)
+        run: node packages/contracts/scripts/verify-sourcify.mjs --dry-run
+
+      - name: Build Next.js 15 production app
+        run: pnpm --filter @noiryield/web build
