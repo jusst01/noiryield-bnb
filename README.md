@@ -73,14 +73,17 @@ Requires Node.js `>= 22` and `pnpm >= 10`.
 # 1. Install workspace dependencies
 pnpm install
 
-# 2. Run all 68 automated tests & strict TypeScript checks across all 4 packages
+# 2. Build shared Zcash core package (runs automatically during @noiryield/web build on Vercel)
+pnpm --filter @noiryield/zcash-core build
+
+# 3. Run all 68 automated tests & strict TypeScript checks across all 4 packages
 pnpm -r test
 pnpm -r typecheck
 
-# 3. Verify Sourcify API v2 standard-JSON payload generation (6/6 contracts)
+# 4. Verify Sourcify API v2 standard-JSON payload generation (6/6 contracts)
 node packages/contracts/scripts/verify-sourcify.mjs --dry-run
 
-# 4. Build and run the Next.js 15 Privacy DeFi Studio locally
+# 5. Build and run the Next.js 15 Privacy DeFi Studio locally
 pnpm --filter @noiryield/web build
 pnpm --filter @noiryield/web start -p 3000
 ```

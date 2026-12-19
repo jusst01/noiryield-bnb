@@ -24,7 +24,7 @@
      - **Step 1 (Deposit):** Generates `(spendSecret, noteSalt)` strictly in browser RAM → deposits `tBNB` into `NoirYieldVault` → real **Venus Protocol `vBNB`** mint on Chain 97!
      - **Step 2 (Yield Accrual):** Show live Venus `vBNB` APY + labeled on-chain `donateYield()` yield epoch raising `sharePriceRay()` transparently on BscScan.
      - **Step 3 (Private Partial Yield Harvest — THE KILLER FEATURE!):** Browser WASM proves **`NoirYieldSpend` (4,925 constraints, 96-bit share conservation)** → withdraws **only the earned yield** via privacy relayer while inserting an **atomic unlinkable `change-note`** into the Depth-12 Poseidon Merkle tree so principal keeps compounding in Venus!
-     - **Step 4 (Full Private Exit):** Proves `change-note` exit (`340,567` gas!) to a brand-new 0-history BSC address (or `exitMode = 1` bound to a live 1Click `BNB → ZEC` quote via `zecMemoHash`).
+     - **Step 4 (Full Private Exit):** Proves `change-note` exit (`340,555` gas!) to a brand-new 0-history BSC address (or `exitMode = 1` bound to a live 1Click `BNB → ZEC` quote via `zecMemoHash`).
   2. Click the BscScan TX link showing zero linkage between depositor and recipient!
 - **Voiceover:** *"Unlike fixed-denomination pools, NoirYield uses variable-amount yield-bearing UTXO notes. In one in-browser Groth16 proof, you harvest only your Venus yield to a fresh wallet while an atomic change-note keeps your principal compounding privately."*
 

@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build @noiryield/zcash-core
+        run: pnpm --filter @noiryield/zcash-core build
+
       - name: Test @noiryield/zcash-core
         run: pnpm --filter @noiryield/zcash-core test
 

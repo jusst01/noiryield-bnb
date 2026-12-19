@@ -360,6 +360,24 @@ export function AttackLabTab() {
       role: 'BN254 Groth16 Selective Viewing-Key Verifier (5 public signals)',
       address: vaultConfig.auditVerifierAddress,
     },
+    ...(vaultConfig.contracts?.PoseidonT3?.address
+      ? [
+          {
+            name: 'PoseidonT3',
+            role: 'On-Chain Poseidon(2) Hasher Library (BN254)',
+            address: vaultConfig.contracts.PoseidonT3.address,
+          },
+        ]
+      : []),
+    ...(vaultConfig.contracts?.PoseidonT4?.address
+      ? [
+          {
+            name: 'PoseidonT4',
+            role: 'On-Chain Poseidon(3) Leaf Hasher Library (BN254)',
+            address: vaultConfig.contracts.PoseidonT4.address,
+          },
+        ]
+      : []),
   ];
 
   const attackCards = [
@@ -626,13 +644,15 @@ export function AttackLabTab() {
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {contractRows.map((row) => {
-                const sourcifyEntry = vaultConfig.sourcify?.[row.name] as
-                  | { status?: string; url?: string }
-                  | undefined;
-                const sourcifyUrl =
+                const sourcifyEntry = vaultConfig.sourcify?.[row.name];
+                const matchStatus = sourcifyEntry?.match ?? sourcifyEntry?.status;
+                const isVerified =
+                  matchStatus === 'exact_match' || matchStatus === 'full_match';
+                const repoUrl =
+                  sourcifyEntry?.repoUrl ??
                   sourcifyEntry?.url ??
                   (row.address
-                    ? `https://repo.sourcify.dev/contracts/full_match/97/${row.address}/`
+                    ? `https://repo.sourcify.dev/${vaultConfig.chainId}/${row.address}`
                     : null);
                 return (
                   <tr key={row.name}>
@@ -647,8 +667,7 @@ export function AttackLabTab() {
                     </td>
                     <td className="py-3 pr-3">
                       {row.address ? (
-                        sourcifyEntry?.status === 'exact_match' ||
-                        sourcifyEntry?.status === 'full_match' ? (
+                        isVerified ? (
                           <span className="ny-badge ny-badge-verified">
                             <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
                             EXACT MATCH
@@ -672,9 +691,9 @@ export function AttackLabTab() {
                             <span>BscScan</span>
                             <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
                           </a>
-                          {sourcifyUrl && (
+                          {repoUrl && (
                             <a
-                              href={sourcifyUrl}
+                              href={repoUrl}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 text-[var(--status-verified-text)] hover:underline"

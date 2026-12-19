@@ -1,6 +1,6 @@
 # `@noiryield/circuits`
 
-Dual BN254 Groth16 circuits powering **NoirYield**'s Zcash-style 2-key hierarchy (`viewingKey` read-only disclosure vs `spendSecret` spend authority), compiled with **Circom v2.2.2 (`--O2`)** and **snarkjs v0.7.5**.
+Dual BN254 Groth16 circuits powering **NoirYield**'s Zcash-style 2-key hierarchy (`viewingKey` read-only disclosure vs `spendSecret` spend authority), compiled with **Circom v2.2.2 (`--O2`)** and **snarkjs v0.7.6**.
 
 ## Key Hierarchy (Shared with `@noiryield/zcash-core`)
 

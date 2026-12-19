@@ -33,8 +33,20 @@ export const JUDGE_RELAY_LIMITS = {
 export const MIN_DEPOSIT_WEI = JUDGE_RELAY_LIMITS.minDepositWei;
 export const MAX_RELAYER_FEE_BPS = JUDGE_RELAY_LIMITS.maxRelayerFeeBps;
 
-interface DeployedContractEntry {
-  address?: string | null;
+export interface DeployedContractEntry {
+  address?: `0x${string}` | string | null;
+}
+
+export interface SourcifyEntry {
+  address?: string;
+  match?: string | null;
+  runtimeMatch?: string | null;
+  creationMatch?: string | null;
+  repoUrl?: string | null;
+  solcLongVersion?: string;
+  checkedAt?: string;
+  status?: string;
+  url?: string;
 }
 
 interface BscTestnetDeploymentFile {
@@ -47,7 +59,7 @@ interface BscTestnetDeploymentFile {
   venusVbnb: string;
   domain: string | null;
   contracts: Record<string, DeployedContractEntry> | null;
-  sourcify?: Record<string, unknown> | null;
+  sourcify?: Record<string, SourcifyEntry> | null;
   demoTxs: Record<string, unknown> | null;
   auditProofFixture: Record<string, unknown> | null;
   spendProofFixture: Record<string, unknown> | null;
@@ -65,8 +77,9 @@ export interface VaultConfig {
   adapterAddress: `0x${string}` | null;
   spendVerifierAddress: `0x${string}` | null;
   auditVerifierAddress: `0x${string}` | null;
+  contracts?: Record<string, { address: `0x${string}` }>;
   domain: string | null;
-  sourcify?: Record<string, unknown>;
+  sourcify?: Record<string, SourcifyEntry>;
   demoTxs: Record<string, unknown> | null;
   auditProofFixture: Record<string, unknown> | null;
   spendProofFixture: Record<string, unknown> | null;
@@ -84,6 +97,13 @@ const deployment = rawBscTestnetDeployment as unknown as BscTestnetDeploymentFil
 
 export function getVaultConfig(): VaultConfig {
   const contracts = deployment.contracts ?? {};
+  const normalizedContracts: Record<string, { address: `0x${string}` }> = {};
+  for (const [key, entry] of Object.entries(contracts)) {
+    const addr = asAddress(entry?.address);
+    if (addr) {
+      normalizedContracts[key] = { address: addr };
+    }
+  }
   const rpcOverride = process.env.NEXT_PUBLIC_BSC_TESTNET_RPC?.trim();
 
   const envDeployBlockRaw = process.env.NEXT_PUBLIC_DEPLOY_BLOCK?.trim();
@@ -115,6 +135,7 @@ export function getVaultConfig(): VaultConfig {
     auditVerifierAddress:
       asAddress(process.env.NEXT_PUBLIC_AUDIT_VERIFIER_ADDRESS) ??
       asAddress(contracts.NoirYieldAuditVerifier?.address),
+    contracts: normalizedContracts,
     domain: deployment.domain ?? null,
     sourcify: deployment.sourcify ?? {},
     demoTxs: deployment.demoTxs ?? null,
