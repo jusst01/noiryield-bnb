@@ -939,7 +939,9 @@ export function VaultWorkspace({
   return (
     <div className="ny-fade-enter space-y-6">
       {/* DUAL-SDK WALLET CONNECTION STRIP */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <details className="ny-panel p-5">
+        <summary className="cursor-pointer font-semibold">Connect Your Own Wallet (Advanced)</summary>
+      <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Zcash Dual-SDK Panel */}
         <div className="ny-panel p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1075,7 +1077,7 @@ export function VaultWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[var(--text-muted)]">Connected EVM Signer</span>
               <span className="font-mono text-[var(--text-primary)]">
-                {evmAddress ? `${evmProviderName ?? 'EVM'} · ${shortHex(evmAddress, 8, 6)}` : 'Optional (Judge Relay sponsored)'}
+                {evmAddress ? `${evmProviderName ?? 'EVM'} · ${shortHex(evmAddress, 8, 6)}` : 'Sponsored testnet gas — no wallet needed'}
               </span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -1139,6 +1141,7 @@ export function VaultWorkspace({
           )}
         </div>
       </section>
+      </details>
 
       {/* 1-CLICK JUDGE LIVE FLOW — PRIMARY EMPHASIS PANEL */}
       <section className="ny-panel p-5 sm:p-6">
@@ -1172,7 +1175,7 @@ export function VaultWorkspace({
             ) : (
               <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
             )}
-            <span>{flowRunning ? 'Running Groth16 Lifecycle…' : 'Run 1-Click Judge Flow'}</span>
+            <span>{flowRunning ? 'Running Groth16 Lifecycle…' : 'Try the live 60s flow'}</span>
           </button>
         </div>
 
@@ -1326,7 +1329,7 @@ export function VaultWorkspace({
                 <ArrowDownToLine className="h-3.5 w-3.5 text-[var(--accent-zcash)]" strokeWidth={1.75} />
               )}
               <span>
-                {telemetry.vault.deployed ? 'Deposit via Judge Relay' : 'Mint Shielded Note (RAM)'}
+                {telemetry.vault.deployed ? 'Deposit (sponsored testnet gas)' : 'Mint Shielded Note (RAM)'}
               </span>
             </button>
 

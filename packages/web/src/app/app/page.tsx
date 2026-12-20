@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { SiteNavbar } from '@/components/landing/SiteNavbar';
 import {
@@ -21,6 +22,13 @@ import { useNoirYield } from '@/lib/wallet-providers';
 import { shortHex } from '@/lib/zk-prover';
 
 type TabId = 'vault' | 'bridge' | 'audit' | 'attack';
+
+const TAB_INTRO: Record<TabId, string> = {
+  vault: 'Try a testnet deposit, collect part of the yield, then withdraw the rest.',
+  bridge: 'Follow a transfer from the Zcash side of the bridge to BNB Smart Chain.',
+  audit: 'See which details a reviewer can read with a viewing key.',
+  attack: 'See what the vault rejects and why.',
+};
 
 const WORKSPACE_TABS: Array<{
   id: TabId;
@@ -80,11 +88,12 @@ function Studio() {
             </div>
             <div>
               <h1 className="text-2xl font-semibold leading-[1.15] tracking-[-0.02em] text-[var(--text-primary)]">
-                NoirYield BNB
+                App Studio — Live Protocol
               </h1>
-              <p className="mt-1 max-w-xl text-sm text-[var(--text-secondary)]">
-                Shielded Zcash-to-BNB yield studio powered by Venus Protocol <code className="font-mono text-[var(--text-primary)]">vBNB</code>, in-browser BN254 Groth16 partial harvest proofs, and selective viewing-key audits.
-              </p>
+              <nav aria-label="Studio resources" className="mt-2 flex gap-4 text-sm text-[var(--accent-zcash)]">
+                <Link href="/" className="hover:underline">Overview</Link>
+                <Link href="/docs" className="hover:underline">Whitepaper</Link>
+              </nav>
             </div>
           </div>
 
@@ -120,6 +129,7 @@ function Studio() {
         </div>
 
         {/* Active Workspace View */}
+        <p className="mt-5 text-sm text-[var(--text-secondary)]">{TAB_INTRO[activeTab]}</p>
         {query.get('demo') === '1' && activeTab === 'vault' && <aside className="mt-6 border-l-2 border-amber-400 pl-4">60-second walkthrough · No wallet required. Use the guided flow below to explore a deposit, harvest and audit on testnet.</aside>}
         <div className="mt-6">
           {activeTab === 'vault' && <VaultWorkspace onJumpToTab={setActiveTab} />}
