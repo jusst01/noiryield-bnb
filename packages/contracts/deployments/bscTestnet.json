@@ -1,18 +1,260 @@
 {
-  "status": "pending_deploy",
+  "status": "deployed",
   "chainId": 97,
   "network": "bscTestnet",
   "rpcUrl": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
   "explorerUrl": "https://testnet.bscscan.com",
-  "deployedAt": null,
-  "deployBlock": null,
-  "deployer": null,
+  "deployedAt": "2026-12-20T14:18:50.683Z",
+  "deployBlock": 149591586,
+  "deployer": "0x796bBa9588734A31A798Ac410BDfcB9579e20530",
   "venusVbnb": "0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c",
-  "setVaultTxHash": null,
-  "domain": null,
-  "contracts": null,
-  "sourcify": {},
-  "demoTxs": null,
-  "auditProofFixture": null,
-  "spendProofFixture": null
+  "setVaultTxHash": "0x48c6c4cae196fb1cde7cf123db2e5522aff17a192d895210d1d8f5700295c43f",
+  "domain": "17641387402679330245718492504252005860035703941569101591770026880065421403672",
+  "contracts": {
+    "PoseidonT3": {
+      "address": "0x40EFB19be06e57cE32769268D2C5eC960350efBB",
+      "deployTxHash": "0xe5428a9797a85aa1894f4b1a0eb6d10c05d141cdfd0378f08df4d762a856fe80",
+      "constructorArgs": [],
+      "sourceName": "poseidon-solidity/PoseidonT3.sol",
+      "contractName": "PoseidonT3"
+    },
+    "PoseidonT4": {
+      "address": "0xF162eB3e4722FeF242be067F476EF4c6F34E56f4",
+      "deployTxHash": "0x9dfe98427c68a8a3dd57c9a1be2ef782ef88f5879a5517faa51aa22fb8a02e62",
+      "constructorArgs": [],
+      "sourceName": "poseidon-solidity/PoseidonT4.sol",
+      "contractName": "PoseidonT4"
+    },
+    "NoirYieldSpendVerifier": {
+      "address": "0x30916023D2f1edd1ACa9f3585537A5fCFFabc8AC",
+      "deployTxHash": "0x8953ffd95b41194c2add2cb4fb8aa91a7c1d97faafa25ec72e9dfa70912e9197",
+      "constructorArgs": [],
+      "sourceName": "contracts/verifiers/NoirYieldSpendVerifier.sol",
+      "contractName": "NoirYieldSpendVerifier"
+    },
+    "NoirYieldAuditVerifier": {
+      "address": "0xDf50d59CE8637C33717512b3C9dbFB35Ca89196A",
+      "deployTxHash": "0xf772dbbc830a642877a767527ddd05050494ca8d743276b6b4d2bdf4638f65c2",
+      "constructorArgs": [],
+      "sourceName": "contracts/verifiers/NoirYieldAuditVerifier.sol",
+      "contractName": "NoirYieldAuditVerifier"
+    },
+    "VenusVBNBAdapter": {
+      "address": "0xD30795d5a8721aE197f2F8aC810736eF69E7A13B",
+      "deployTxHash": "0x63bef02e13058876dd842c808848cbb7abe7764cda21502294e505a7605fd1ef",
+      "constructorArgs": [
+        "0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c"
+      ],
+      "sourceName": "contracts/adapters/VenusVBNBAdapter.sol",
+      "contractName": "VenusVBNBAdapter"
+    },
+    "NoirYieldVault": {
+      "address": "0x9B11C6Cf37d9570a46287259E34a4d86a695F85b",
+      "deployTxHash": "0x5127ebb0ab3dbe63197c9f2da8dbb3842000596d9cad6c1cdead6ed859cbc720",
+      "deployBlock": 149591586,
+      "constructorArgs": [
+        "0x30916023D2f1edd1ACa9f3585537A5fCFFabc8AC",
+        "0xDf50d59CE8637C33717512b3C9dbFB35Ca89196A",
+        "0xD30795d5a8721aE197f2F8aC810736eF69E7A13B"
+      ],
+      "libraries": {
+        "PoseidonT3": "0x40EFB19be06e57cE32769268D2C5eC960350efBB",
+        "PoseidonT4": "0xF162eB3e4722FeF242be067F476EF4c6F34E56f4"
+      },
+      "sourceName": "contracts/NoirYieldVault.sol",
+      "contractName": "NoirYieldVault"
+    }
+  },
+  "sourcify": {
+    "PoseidonT3": {
+      "address": "0x40EFB19be06e57cE32769268D2C5eC960350efBB",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0x40EFB19be06e57cE32769268D2C5eC960350efBB",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-20T14:19:13.519Z"
+    },
+    "PoseidonT4": {
+      "address": "0xF162eB3e4722FeF242be067F476EF4c6F34E56f4",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0xF162eB3e4722FeF242be067F476EF4c6F34E56f4",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-20T14:19:13.519Z"
+    },
+    "NoirYieldSpendVerifier": {
+      "address": "0x30916023D2f1edd1ACa9f3585537A5fCFFabc8AC",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0x30916023D2f1edd1ACa9f3585537A5fCFFabc8AC",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-20T14:19:13.519Z"
+    },
+    "NoirYieldAuditVerifier": {
+      "address": "0xDf50d59CE8637C33717512b3C9dbFB35Ca89196A",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0xDf50d59CE8637C33717512b3C9dbFB35Ca89196A",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-20T14:19:13.519Z"
+    },
+    "VenusVBNBAdapter": {
+      "address": "0xD30795d5a8721aE197f2F8aC810736eF69E7A13B",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0xD30795d5a8721aE197f2F8aC810736eF69E7A13B",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-20T14:19:13.519Z"
+    },
+    "NoirYieldVault": {
+      "address": "0x9B11C6Cf37d9570a46287259E34a4d86a695F85b",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0x9B11C6Cf37d9570a46287259E34a4d86a695F85b",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-20T14:19:13.519Z"
+    }
+  },
+  "demoTxs": {
+    "executedAt": "2026-12-20T14:19:39.380Z",
+    "deposit": {
+      "txHash": "0x190b64fa13844cce34388b9d0e97fc7b0bd7a1d0d39b8faa9532acb96b8782c4",
+      "blockNumber": 149591663,
+      "gasUsed": "919255",
+      "assets": "1000000000000000",
+      "shares": "1000000000000000000",
+      "leaf": "16991917843269030366024538627199623917911132262761771130184669139846192484737",
+      "leafIndex": 0,
+      "newRoot": "8779778966499367541976151572674932718236307479352397544068207580423327301873"
+    },
+    "donateYield": {
+      "txHash": "0x7eec41e70a3063881bf3a39ba19dbe822aaf71404eafef760189f8874947fa69",
+      "blockNumber": 149591666,
+      "gasUsed": "224335",
+      "assets": "200000000000000",
+      "totalManagedAssets": "1199985929080360",
+      "sharePriceRay": "1199985929080359800014070919"
+    },
+    "partialHarvest": {
+      "txHash": "0x9d9f03dcd5e24901222f74cc55d591a70a881f215ea02b63fd9378ca0a23cedf",
+      "blockNumber": 149591683,
+      "gasUsed": "1020833",
+      "recipient": "0xB1E373bf68fDb2b02A9627f103DCBa78fd738373",
+      "nullifierHash": "9999312583376960684384721305745806356855201060499605835973754101751272538100",
+      "withdrawnShares": "200000000000000000",
+      "assetsOut": "239997213702380",
+      "newCommitment": "11154225877287912676522532487367308689923112630490113379283391028530280339934",
+      "changeLeafIndex": 1,
+      "newRoot": "10350495019486946695414363746962846522576048293130936014142488638930424108841"
+    },
+    "fullExit": {
+      "txHash": "0x7c133990ef91d9851953e57458fdf68b26dc39f4d045f965766472964ecb8568",
+      "blockNumber": 149591690,
+      "gasUsed": "497378",
+      "recipient": "0x30033725cbe66ca4F997BfB9ed94137d4f860d7d",
+      "nullifierHash": "1461041122074071949010962178170568635257880522896003818131110315117468445450",
+      "withdrawnShares": "800000000000000000",
+      "assetsOut": "959993655184384",
+      "newRoot": "10350495019486946695414363746962846522576048293130936014142488638930424108841"
+    },
+    "atomicLockCreate": {
+      "txHash": "0x43a046ce0105464c5bef7ec90b16d912649446b0e4b660a61453699647afbef8",
+      "blockNumber": 149591692,
+      "gasUsed": "208259",
+      "lockId": "0",
+      "hashlock": "0xf099b87f08cd763028ac6d261bb2cc89f5fcfba20c1c654fc47ced8bb6f8a1a2",
+      "amount": "500000000000000",
+      "timelock": "1797779974"
+    },
+    "atomicLockSettle": {
+      "txHash": "0xd9922e18d05840aa21994eadc35c7a3ab71a342b649d68b15232601978359e27",
+      "blockNumber": 149591695,
+      "gasUsed": "855729",
+      "lockId": "0",
+      "leaf": "9612040900751613045128963074114663532197995371689167403292655088675471028728",
+      "leafIndex": 2,
+      "assets": "500000000000000",
+      "shares": "250000000000000000"
+    }
+  },
+  "auditProofFixture": {
+    "a": [
+      "17147931084027693624623992086672416576906281805911319498578359871267771080866",
+      "13174746444040335510851578031481140491988637121896705635194803639060836720374"
+    ],
+    "b": [
+      [
+        "3914459659081054328875903825669400553755347380000836812149376333241340131418",
+        "2921216212942366114982556771410981822518133359080918350381215543394916921521"
+      ],
+      [
+        "12275628404780006775849022242845273065231204468494796844338327656153839857657",
+        "3350420804414521350713796953982204837778391261995958732205725155568492121408"
+      ]
+    ],
+    "c": [
+      "14893682486299388424522831082082744700517848710970674214782133301775174000009",
+      "7608552994925529994711875169439128662703246699498198260813021752075921242891"
+    ],
+    "publicSignals": [
+      "15356977849583089518590320913428597852882529655720717334186308417242833583316",
+      "16991917843269030366024538627199623917911132262761771130184669139846192484737",
+      "9999312583376960684384721305745806356855201060499605835973754101751272538100",
+      "1000000000000000000",
+      "17641387402679330245718492504252005860035703941569101591770026880065421403672"
+    ],
+    "viewingKey": "15356977849583089518590320913428597852882529655720717334186308417242833583316",
+    "depositLeaf": "16991917843269030366024538627199623917911132262761771130184669139846192484737",
+    "nullifierHash": "9999312583376960684384721305745806356855201060499605835973754101751272538100",
+    "shares": "1000000000000000000",
+    "domain": "17641387402679330245718492504252005860035703941569101591770026880065421403672",
+    "expectedNullifierSpent": true
+  },
+  "spendProofFixture": {
+    "a": [
+      "19377348078342079066498651572198131570970667120294626754826618652171480670761",
+      "14716550876859614845262069150909723169582575799345070406610581942053643484238"
+    ],
+    "b": [
+      [
+        "14103397524770618778248282599221264490570170893753243004871907567156145374942",
+        "11025355192626085570327691339028773913202503073899558184930017538506173029968"
+      ],
+      [
+        "16253946668613968610075580872242034977287132773669876462089403806789972641911",
+        "10579152923441809248354691375299384347210332495126473037466777813964467953571"
+      ]
+    ],
+    "c": [
+      "14446370929107649085446511532401389172600562684754242751825714025590578942193",
+      "12007640433800633096583819439872787241958760411852433964330658071121588881378"
+    ],
+    "publicSignals": [
+      "8779778966499367541976151572674932718236307479352397544068207580423327301873",
+      "9999312583376960684384721305745806356855201060499605835973754101751272538100",
+      "200000000000000000",
+      "11154225877287912676522532487367308689923112630490113379283391028530280339934",
+      "10934304485621052777506653311619582134656087361201463644421307349621010585381",
+      "17641387402679330245718492504252005860035703941569101591770026880065421403672"
+    ],
+    "root": "8779778966499367541976151572674932718236307479352397544068207580423327301873",
+    "nullifierHash": "9999312583376960684384721305745806356855201060499605835973754101751272538100",
+    "withdrawnShares": "200000000000000000",
+    "newCommitment": "11154225877287912676522532487367308689923112630490113379283391028530280339934",
+    "extDataHash": "10934304485621052777506653311619582134656087361201463644421307349621010585381",
+    "domain": "17641387402679330245718492504252005860035703941569101591770026880065421403672",
+    "ext": {
+      "recipient": "0xB1E373bf68fDb2b02A9627f103DCBa78fd738373",
+      "relayer": "0x0000000000000000000000000000000000000000",
+      "relayerFeeBps": "0",
+      "exitMode": 0,
+      "zecMemoHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }
 }
