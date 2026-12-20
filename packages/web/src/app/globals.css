@@ -66,6 +66,51 @@ body {
   color: #FFFFFF;
 }
 
+/* Editorial overview; the Studio keeps its own surface and type system. */
+.editorial { background:#090b10; color:#f3f5f8; }
+.folio { width:min(90%,76rem); margin-inline:auto; }
+.site-nav { position:sticky; top:0; z-index:40; background:#090b10f5; border-bottom:1px solid var(--border-subtle); }
+.nav-row,.site-nav nav,.actions { display:flex; align-items:center; gap:1.5rem; }
+.nav-row { min-height:4rem; justify-content:space-between; }
+.wordmark { font-size:1.5rem; font-weight:700; letter-spacing:-.065em; }
+.wordmark span,.flow-grid a { color:#f4b728; }
+.site-nav nav { font-size:.9rem; }
+.nav-toggle { display:none; }
+.launch { display:inline-block; background:#f4b728; color:#090b10; padding:.65rem 1.1rem; font-weight:600; border-radius:4px; }
+.editorial a:hover,.site-nav a:hover { text-decoration:underline; text-underline-offset:4px; }
+.chapter,.hero { padding-block:clamp(4rem,8vw,7rem); }
+.chapter { border-top:1px solid var(--border-subtle); scroll-margin-top:4rem; }
+.hero-grid,.flow-grid { display:grid; grid-template-columns:1.6fr 1fr; gap:clamp(2rem,6vw,6rem); align-items:center; }
+.kicker,.index,.editorial dt,.boundary small { font:500 .76rem/1.5 var(--font-mono); letter-spacing:.055em; color:#adb6c7; }
+.editorial h1,.editorial h2 { letter-spacing:-.045em; line-height:1.04; text-wrap:balance; font-weight:600; margin:1.2rem 0; }
+.editorial h1 { font-size:clamp(3rem,5vw,4.25rem); }
+.editorial h2 { font-size:clamp(2.2rem,4vw,3.6rem); }
+.dek,.problem-grid p,.boundary p { color:#adb6c7; line-height:1.65; }
+.dek { font-size:1.1rem; max-width:62ch; }
+.actions { flex-wrap:wrap; margin-top:2rem; }
+.boundary { padding:2rem; background:#11151e; border-block:1px solid var(--border-subtle); }
+.boundary ol { margin:2rem 0 1.3rem; }
+.boundary li { position:relative; margin-left:.45rem; padding:0 0 2rem 1.6rem; border-left:1px solid #59616e; }
+.boundary li:last-child { padding-bottom:0; border-color:transparent; }
+.boundary i { position:absolute; left:-.36rem; top:0; width:.65rem; height:.65rem; border:2px solid #f4b728; background:#11151e; transform:rotate(45deg); }
+.boundary li:nth-child(2) i { border-color:#10b981; animation:proof-light 3s ease-in-out infinite; }
+.boundary li:last-child i { border-color:#f0b90b; }
+@keyframes proof-light { 50% { background:#10b981; } }
+.boundary strong { display:block; font-size:1.35rem; font-weight:500; }
+.proof-strip,.problem-grid { display:grid; gap:2rem; }
+.proof-strip { grid-template-columns:repeat(4,1fr); margin-top:4rem; padding-top:1.25rem; border-top:1px solid var(--border-subtle); }
+.proof-strip dd { margin-top:.4rem; font-variant-numeric:tabular-nums; }
+.problem-grid { grid-template-columns:repeat(3,1fr); margin-top:3rem; }
+.problem-grid article,.flow-grid button { border-top:1px solid var(--border-default); padding-block:1rem; }
+.editorial h3 { font-size:1.45rem; line-height:1.2; letter-spacing:-.025em; margin:.8rem 0; }
+.flow-grid { grid-template-columns:1fr 1.2fr; align-items:start; margin-top:3rem; }
+.flow-grid button { width:100%; display:flex; align-items:baseline; gap:1rem; text-align:left; cursor:pointer; padding-inline:.75rem; }
+.flow-grid button[aria-pressed=true] { background:#11151e; color:#f4b728; box-shadow:inset 2px 0 #f4b728; }
+.flow-grid dl div { display:grid; grid-template-columns:5rem 1fr; padding-block:.4rem; }
+.evidence { font-size:.9rem; color:#adb6c7; margin:1rem 0; }
+@media(max-width:800px) { .nav-toggle { display:block; padding:.6rem; } .site-nav nav { display:none; position:absolute; inset:100% 0 auto; padding:1rem 5%; background:#11151e; align-items:stretch; flex-direction:column; } .site-nav nav[data-open=true] { display:flex; } .hero-grid,.flow-grid,.problem-grid { grid-template-columns:1fr; } .proof-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } .editorial h1 { font-size:clamp(2rem,7vw,2.5rem); } }
+@media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .boundary li:nth-child(2) i { animation:none; } }
+
 /* Subtle dark scrollbars */
 * {
   scrollbar-width: thin;
