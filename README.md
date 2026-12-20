@@ -12,6 +12,11 @@ Holding shielded ZEC today forces an all-or-nothing trade-off:
 2. **Instant Doxxing on BNB Chain DeFi:** Even after routing shielded ZEC to BNB via 1Click or funding a NoirWallet EVM account, depositing into Venus or any BNB Chain money market from a public EOA permanently exposes your balance, deposit timing, compounding trajectory, and exit wallet on BscScan.
 3. **Fixed-Denomination Mixers Cannot Accrue Dynamic Yield:** Classic fixed-amount pools (`0.002 BNB` in → `0.002 BNB` out) cannot handle continuously growing ERC-4626/Venus share prices, partial yield harvests, or tax/compliance selective disclosure.
 
+### Competitive snapshot & security disclosure (20 Dec 2026)
+
+- **HackQuest snapshot 20 Dec 2026:** 14 entries in Shielded Labs × NoirWallet (226 total hackathon entries) · **0 Yield Vaults**. The crowded slots are checkout (5 projects) and refuel/swap (6 projects); no other entry builds a shielded ZEC → private Venus yield vault.
+- **Security disclosure (honest status):** Testnet-only demo — do not use with real funds. Independent red-team audit (BNB-2612-006) found 1 HIGH / 3 MEDIUM / 1 LOW: the HIGH is that HTLC settlement can fail when the note tree is full or Venus rejects the deposit, after the preimage is already public. That HIGH is NOT yet patched — the hardcore patch (BNB-2612-009) is pending an AGY/Jallu decision. Depth-12 capacity: 4,096 notes. Single-contributor Phase-2 beacon pending mainnet MPC ceremony. Relayer required for zero-ETH private gas.
+
 **NoirYield closes that gap end-to-end:**
 - **Sticky DeFi TVL for BNB Chain:** Pooled deposits enter **real Venus Protocol `vBNB`** (`0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c` on BSC Testnet Chain ID 97 — live positive APY) via `VenusVBNBAdapter` with ERC-4626 virtual-share accounting.
 - **Variable-Amount Yield-Bearing UTXO Notes (`NoirYieldSpend.circom`, 4,925 constraints):** Users own private share notes inside a Depth-12 Poseidon Merkle tree (`4,096` leaves, `256`-root history). Harvest **only the earned yield** privately while an atomic **change-note** keeps principal compounding in Venus — or exit 100% principal + yield to a fresh 0-history BSC address or bound 1Click ZEC exit quote.
@@ -44,13 +49,16 @@ For full cryptographic invariants, circuit wire specifications, Venus `2.2e26` e
 | `@noiryield/circuits` | `NoirYieldSpend(12)` (**4,925** `--O2` constraints), `NoirYieldAudit()` (**978** `--O2` constraints), PSE `ppot_0080_14.ptau` (`ZKey Ok!`), Circom `2.2.2`, pinned SHA-256 build script | **8/8 Groth16 PASS** |
 | `@noiryield/contracts` | `NoirYieldVault` + `VenusVBNBAdapter` + `NoirYieldSpendVerifier` + `NoirYieldAuditVerifier` + `PoseidonT3/T4` (Solidity `0.8.24`, `paris`, `viaIR: false`): full exit **340,555 gas**, partial harvest + change-note **871,150 gas**, deposit **790,353 gas**, atomic lock settle **783,209 gas** | **18/18 Adversarial Hardhat PASS** |
 | `@noiryield/web` | Next.js 15 App Router + `/api/oneclick/*` + `/api/zcash/tx` + nonce-safe `/api/judge-relay` + browser WASM provers + 4 workspaces + Attack Lab | **30/30 Vitest PASS**, `next build` exit 0 |
-| Localhost E2E Audit CLI | `deploy-bsc-testnet.ts` → `run-live-demo-txs.ts` → `scripts/verify-live-bsc.mjs` (0 private keys, 2-pass log resync + PC1/NC1a/NC1b/NC2a/NC2b) | **24/24 E2E Checks PASS** |
+| Localhost E2E Audit CLI | `deploy-bsc-testnet.ts` → `run-live-demo-txs.ts` → `scripts/verify-live-bsc.mjs` (0 private keys, 2-pass log resync + PC1/NC1a/NC1b/NC2a/NC2b) | **29/29 live checks PASS** (Chain 97, 21 Dec 2026) |
 
 ---
 
 ## Deployment Status & One-Command BSC Testnet Broadcast
 
-- **Current Manifest:** [`packages/contracts/deployments/bscTestnet.json`](./packages/contracts/deployments/bscTestnet.json) (`chainId: 97`, live Venus `vBNB`: `0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c`, status: `pending_deploy` awaiting funded BSC Testnet burner wallet).
+- **Current Manifest:** [`packages/contracts/deployments/bscTestnet.json`](./packages/contracts/deployments/bscTestnet.json) (`chainId: 97`, live Venus `vBNB`: `0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c`, status: `deployed`). Contract addresses, Sourcify `exact_match` status and demo transaction hashes are recorded in the manifest; the NoirYieldVault address is listed below after each redeploy.
+- **NoirYieldVault (Chain 97, redeployed 21 Dec 2026 WIB):** `0x9b036438e0270fff886326089105dc012E9a9B01`
+- **VenusVBNBAdapter (Chain 97):** `0xD731049eF0b946d49035AAF8600168625d97EEEF`
+- **Sourcify v2:** 6/6 contracts `exact_match` (runtime + creation). **Live audit:** `pnpm verify:live` → ALL LIVE CHECKS PASS (29/29).
 - **Deploy, Verify Sourcify API v2 Exact-Match, Run Live Demo TXs & Audit (0 Mainnet Cost):**
 
 ```bash
