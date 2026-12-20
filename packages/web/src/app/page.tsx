@@ -3,8 +3,12 @@ import { HeroSection } from '@/components/landing/HeroSection';
 import { ProblemSection } from '@/components/landing/ProblemSection';
 import { HowItWorksInteractive } from '@/components/landing/HowItWorksInteractive';
 
+import { CompetitiveMatrixSection } from '@/components/landing/CompetitiveMatrixSection';
+import { ProofAndTrustSection } from '@/components/landing/ProofAndTrustSection';
+import { RoadmapAndFooter } from '@/components/landing/RoadmapAndFooter';
+
 export default function Overview() {
   return <div className="editorial"><SiteNavbar /><main><HeroSection /><ProblemSection /><HowItWorksInteractive />
-    {/* BNB-2612-008: sections 4–9, including comparison. */}
+    <CompetitiveMatrixSection /><ProofAndTrustSection /><RoadmapAndFooter />
   </main></div>;
 }
