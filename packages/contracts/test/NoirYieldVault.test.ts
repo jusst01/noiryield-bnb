@@ -1846,4 +1846,156 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       ),
     ).to.not.be.reverted;
   });
+
+  it('18. Decoupled HTLC immunity (BNB-2612-006 HIGH): Venus mint revert during settle does NOT revert, lock is irrevocably Settled into escrow, maker cannot refund, retryConvertSettledLock succeeds after Venus recovers', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [maker, settler] = await ethers.getSigners();
+
+    const lockAmount = ethers.parseEther('0.05');
+    const preimage = ethers.keccak256(ethers.toUtf8Bytes('decoupled-htlc-preimage'));
+    const hashlock = ethers.sha256(preimage);
+    const preNote = deriveNoteKeys(111222333n, 444555666n, 0n, sys.domain);
+    const timelock = BigInt((await time.latest()) + 3600);
+
+    await (
+      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, timelock, {
+        value: lockAmount,
+      })
+    ).wait();
+
+    // Venus mint() now reverts: the old code reverted settle AFTER the preimage hit calldata.
+    await (await sys.mockVBNB.setFailMint(true)).wait();
+
+    const settleTx = await sys.vault.connect(settler).settleAtomicLockToYield(0n, preimage);
+    await expect(settleTx).to.emit(sys.vault, 'AtomicLockSettledToEscrow');
+    const settleReceipt = await settleTx.wait();
+    gasReport['settleAtomicLockToYieldEscrow'] = settleReceipt!.gasUsed;
+
+    // Lock is irrevocably Settled (status 2) with an active escrow claim; no leaf yet.
+    const lock = await sys.vault.atomicLocks(0n);
+    expect(lock.status).to.equal(2n);
+    const escrow = await sys.vault.settledEscrow(0n);
+    expect(escrow.active).to.equal(true);
+    expect(escrow.amount).to.equal(lockAmount);
+    expect(escrow.preCommitment).to.equal(preNote.preCommitment);
+    expect(await sys.vault.nextLeafIndex()).to.equal(0n);
+    expect(await sys.vault.totalManagedAssets()).to.equal(0n);
+
+    // Retry while Venus is still down reverts but leaves the escrow claim intact.
+    await expect(sys.vault.connect(settler).retryConvertSettledLock(0n)).to.be.reverted;
+    expect((await sys.vault.settledEscrow(0n)).active).to.equal(true);
+
+    // Past the timelock the maker still CANNOT refund: preimage disclosure was final.
+    await time.increaseTo(timelock + 1n);
+    await expect(sys.vault.connect(maker).expireAtomicLock(0n)).to.be.revertedWithCustomError(
+      sys.vault,
+      'LockNotPending',
+    );
+    expect(await sys.vault.claimableRefunds(maker!.address)).to.equal(0n);
+
+    // Venus recovers: anyone can finish the conversion into a shielded yield note.
+    await (await sys.mockVBNB.setFailMint(false)).wait();
+    const retryTx = await sys.vault.connect(settler).retryConvertSettledLock(0n);
+    await expect(retryTx).to.emit(sys.vault, 'AtomicYieldLockSettled');
+    const retryReceipt = await retryTx.wait();
+    gasReport['retryConvertSettledLock'] = retryReceipt!.gasUsed;
+
+    const dep = getDepositEventArgs(sys.vault, retryReceipt);
+    expect(dep.preCommitment).to.equal(preNote.preCommitment);
+    expect(dep.leafIndex).to.equal(0);
+    expect(await sys.vault.totalManagedAssets()).to.equal(lockAmount);
+    expect((await sys.vault.settledEscrow(0n)).active).to.equal(false);
+
+    // Double conversion is impossible.
+    await expect(sys.vault.connect(settler).retryConvertSettledLock(0n)).to.be.revertedWithCustomError(
+      sys.vault,
+      'NoSettledEscrow',
+    );
+  });
+
+  it('19. Tree-full settle immunity (BNB-2612-006 HIGH): settle with a full Merkle tree escrows instead of reverting, maker cannot refund', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [maker, settler] = await ethers.getSigners();
+
+    const lockAmount = ethers.parseEther('0.05');
+    const preimage = ethers.keccak256(ethers.toUtf8Bytes('tree-full-htlc-preimage'));
+    const hashlock = ethers.sha256(preimage);
+    const preNote = deriveNoteKeys(777888999n, 101010101n, 0n, sys.domain);
+    const timelock = BigInt((await time.latest()) + 3600);
+
+    await (
+      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, timelock, {
+        value: lockAmount,
+      })
+    ).wait();
+
+    // Simulate the tree filling up between lock creation and settlement:
+    // slot 280 packs currentRootIndex (low uint32) + nextLeafIndex (high uint32).
+    const vaultAddress = await sys.vault.getAddress();
+    const packedSlot = 280n;
+    const original = BigInt(await ethers.provider.getStorage(vaultAddress, packedSlot));
+    const currentRootIndex = original & 0xffffffffn;
+    await ethers.provider.send('hardhat_setStorageAt', [
+      vaultAddress,
+      ethers.toBeHex(packedSlot, 32),
+      ethers.toBeHex((4096n << 32n) | currentRootIndex, 32),
+    ]);
+    expect(await sys.vault.nextLeafIndex()).to.equal(4096n);
+
+    const settleTx = await sys.vault.connect(settler).settleAtomicLockToYield(0n, preimage);
+    await expect(settleTx).to.emit(sys.vault, 'AtomicLockSettledToEscrow');
+    await settleTx.wait();
+
+    expect((await sys.vault.atomicLocks(0n)).status).to.equal(2n);
+    expect((await sys.vault.settledEscrow(0n)).active).to.equal(true);
+
+    await time.increaseTo(timelock + 1n);
+    await expect(sys.vault.connect(maker).expireAtomicLock(0n)).to.be.revertedWithCustomError(
+      sys.vault,
+      'LockNotPending',
+    );
+
+    // Restore capacity (tree rotation in production): conversion completes.
+    await ethers.provider.send('hardhat_setStorageAt', [
+      vaultAddress,
+      ethers.toBeHex(packedSlot, 32),
+      ethers.toBeHex(original, 32),
+    ]);
+    const retryReceipt = await (await sys.vault.connect(settler).retryConvertSettledLock(0n)).wait();
+    const dep = getDepositEventArgs(sys.vault, retryReceipt);
+    expect(dep.leafIndex).to.equal(0);
+    expect(await sys.vault.totalManagedAssets()).to.equal(lockAmount);
+  });
+
+  it('20. Delta-value accounting + minShares guard (BNB-2612-006 LOW): shares minted from measured Venus delta, SlippageTooHigh reverts', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice] = await ethers.getSigners();
+
+    // Exchange rate 3.0: minting 0.01 BNB yields floor(0.01/3) vBNB worth 0.01 BNB - 1 wei.
+    await (await sys.mockVBNB.setExchangeRate(3n * 10n ** 18n)).wait();
+    const assets = ethers.parseEther('0.01');
+    const expectedDelta = assets - 1n;
+
+    const preNote = deriveNoteKeys(121212121n, 343434343n, 0n, sys.domain);
+    const previewNominal = await sys.vault.previewDeposit(assets);
+    const previewDelta = await sys.vault.previewDeposit(expectedDelta);
+    expect(previewDelta).to.be.lt(previewNominal);
+
+    // Slippage guard: demanding nominal-priced shares reverts, preCommitment stays usable.
+    await expect(
+      sys.vault.connect(alice).depositToPrivateYieldWithMinShares(preNote.preCommitment, previewNominal, {
+        value: assets,
+      }),
+    ).to.be.revertedWithCustomError(sys.vault, 'SlippageTooHigh');
+
+    const receipt = await (
+      await sys.vault.connect(alice).depositToPrivateYieldWithMinShares(preNote.preCommitment, previewDelta, {
+        value: assets,
+      })
+    ).wait();
+    const dep = getDepositEventArgs(sys.vault, receipt);
+    expect(dep.shares).to.equal(previewDelta);
+    expect(await sys.vault.totalManagedAssets()).to.equal(expectedDelta);
+  });
+
 });

@@ -48,6 +48,16 @@ contract NoirYieldVault is ReentrancyGuard {
         LockStatus status;
     }
 
+    /// @notice Irrevocable claim recorded when an atomic lock settles but conversion to a
+    ///         shielded yield note cannot complete yet (Venus revert or Merkle tree full).
+    ///         The preimage reveal is final: the maker can never refund a settled lock.
+    struct SettledEscrow {
+        uint256 amount;
+        uint256 preCommitment;
+        bytes32 preimage;
+        bool active;
+    }
+
     struct WithdrawExtData {
         address recipient;
         address relayer;
@@ -74,6 +84,7 @@ contract NoirYieldVault is ReentrancyGuard {
     mapping(bytes32 => bool) public hashlockUsed;
     mapping(uint256 => AtomicYieldLock) public atomicLocks;
     mapping(address => uint256) public claimableRefunds;
+    mapping(uint256 => SettledEscrow) public settledEscrow;
 
     // Custom errors
     error ZeroAddress();
@@ -106,6 +117,10 @@ contract NoirYieldVault is ReentrancyGuard {
     error LockNotExpired();
     error InvalidPreimage();
     error NothingToClaim();
+    error ZeroDepositDelta();
+    error SlippageTooHigh();
+    error NoSettledEscrow();
+    error OnlySelf();
 
     // Events
     event PrivateYieldDeposit(
@@ -149,6 +164,12 @@ contract NoirYieldVault is ReentrancyGuard {
         uint256 shares
     );
 
+    event AtomicLockSettledToEscrow(
+        uint256 indexed lockId,
+        bytes32 preimage,
+        uint256 indexed preCommitment,
+        uint256 amount
+    );
     event AtomicYieldLockExpired(uint256 indexed lockId, address indexed maker, uint256 amount);
     event RefundClaimed(address indexed maker, uint256 amount);
     event YieldDonated(address indexed donor, uint256 assets, uint256 totalAssets, uint256 sharePriceRay);
@@ -189,12 +210,29 @@ contract NoirYieldVault is ReentrancyGuard {
     function depositToPrivateYield(
         uint256 preCommitment
     ) external payable nonReentrant returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
+        return _depositWithMinShares(preCommitment, 1);
+    }
+
+    /// @notice Deposit with a slippage guard: reverts SlippageTooHigh if minted shares < minShares.
+    /// @dev Shares are minted from the measured delta of totalManagedAssets() around the Venus
+    ///      deposit, so vBNB mint rounding is never charged to existing shareholders.
+    function depositToPrivateYieldWithMinShares(
+        uint256 preCommitment,
+        uint256 minShares
+    ) external payable nonReentrant returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
+        return _depositWithMinShares(preCommitment, minShares);
+    }
+
+    function _depositWithMinShares(
+        uint256 preCommitment,
+        uint256 minShares
+    ) internal returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
         if (msg.value < MIN_DEPOSIT) revert DepositTooSmall();
         if (preCommitment == 0 || preCommitment >= BN254_R) revert InvalidFieldElement();
         if (preCommitmentUsed[preCommitment]) revert PreCommitmentAlreadyUsed();
 
         preCommitmentUsed[preCommitment] = true;
-        return _depositToPool(preCommitment, msg.value);
+        return _depositToPool(preCommitment, msg.value, minShares);
     }
 
     /// @notice Creates an OP_SHA256-compatible atomic lock that settles directly into a shielded yield leaf.
@@ -242,11 +280,57 @@ contract NoirYieldVault is ReentrancyGuard {
         if (block.timestamp >= lock.timelock) revert LockExpired();
         if (sha256(abi.encodePacked(preimage)) != lock.hashlock) revert InvalidPreimage();
 
+        // Irrevocable from this point: preimage disclosure can never be undone by a
+        // downstream Venus revert or a full Merkle tree (BNB-2612-006 HIGH).
         lock.status = LockStatus.Settled;
-        uint256 amount = lock.amount;
-        uint256 preCommitment = lock.preCommitment;
+        settledEscrow[lockId] = SettledEscrow({
+            amount: lock.amount,
+            preCommitment: lock.preCommitment,
+            preimage: preimage,
+            active: true
+        });
 
-        (leaf, leafIndex, shares) = _depositToPool(preCommitment, amount);
+        try this.convertSettledLock(lockId) returns (uint256 l, uint32 i, uint256 sh) {
+            (leaf, leafIndex, shares) = (l, i, sh);
+        } catch {
+            // Conversion deferred; the claim stays locked in settledEscrow and anyone
+            // can finish it later via retryConvertSettledLock. Never revert here:
+            // reverting would strand a publicly revealed preimage with a refundable lock.
+            emit AtomicLockSettledToEscrow(lockId, preimage, lock.preCommitment, lock.amount);
+            return (0, 0, 0);
+        }
+    }
+
+    /// @notice Converts a settled escrow claim into a shielded yield note. Self-call only,
+    ///         so settleAtomicLockToYield can isolate conversion failures with try/catch.
+    function convertSettledLock(
+        uint256 lockId
+    ) external returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
+        if (msg.sender != address(this)) revert OnlySelf();
+        return _convertSettledLock(lockId);
+    }
+
+    /// @notice Permissionlessly finishes converting a settled-but-escrowed lock into a
+    ///         shielded yield note once Venus / tree capacity allows. Reverts (leaving the
+    ///         escrow claim intact) if conversion still cannot complete.
+    function retryConvertSettledLock(
+        uint256 lockId
+    ) external nonReentrant returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
+        return _convertSettledLock(lockId);
+    }
+
+    function _convertSettledLock(
+        uint256 lockId
+    ) internal returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
+        SettledEscrow storage escrow = settledEscrow[lockId];
+        if (!escrow.active) revert NoSettledEscrow();
+
+        uint256 amount = escrow.amount;
+        uint256 preCommitment = escrow.preCommitment;
+        bytes32 preimage = escrow.preimage;
+        delete settledEscrow[lockId];
+
+        (leaf, leafIndex, shares) = _depositToPool(preCommitment, amount, 1);
         emit AtomicYieldLockSettled(lockId, preimage, leaf, leafIndex, amount, shares);
     }
 
@@ -402,13 +486,28 @@ contract NoirYieldVault is ReentrancyGuard {
 
     function _depositToPool(
         uint256 preCommitment,
-        uint256 assets
+        uint256 assets,
+        uint256 minShares
     ) internal returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
         yieldAdapter.accrueInterest();
 
+        // Delta-value accounting (BNB-2612-006 LOW): mint shares from the value the
+        // Venus position actually gained, not the nominal BNB sent, so vBNB mint
+        // rounding dust is borne by the depositor instead of existing shareholders.
         uint256 assetsBefore = totalManagedAssets();
-        shares = Math.mulDiv(assets, totalShares + VIRTUAL_SHARES, assetsBefore + VIRTUAL_ASSETS, Math.Rounding.Floor);
+        yieldAdapter.deposit{value: assets}();
+        uint256 assetsAfter = totalManagedAssets();
+        uint256 deltaAssets = assetsAfter > assetsBefore ? assetsAfter - assetsBefore : 0;
+        if (deltaAssets == 0) revert ZeroDepositDelta();
+
+        shares = Math.mulDiv(
+            deltaAssets,
+            totalShares + VIRTUAL_SHARES,
+            assetsBefore + VIRTUAL_ASSETS,
+            Math.Rounding.Floor
+        );
         if (shares == 0) revert ZeroShares();
+        if (shares < minShares) revert SlippageTooHigh();
         if (shares > MAX_SHARES_96 || totalShares + shares > MAX_SHARES_96) revert SharesOverflow();
 
         leaf = PoseidonT4.hash([preCommitment, shares, DOMAIN]);
@@ -417,8 +516,6 @@ contract NoirYieldVault is ReentrancyGuard {
         leafExists[leaf] = true;
         totalShares += shares;
         leafIndex = _insertLeaf(leaf);
-
-        yieldAdapter.deposit{value: assets}();
 
         emit PrivateYieldDeposit(leaf, preCommitment, leafIndex, assets, shares, getLastRoot());
     }

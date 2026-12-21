@@ -14,7 +14,7 @@ NoirYield brings sticky shielded ZEC liquidity to BNB Chain DeFi (real Venus Pro
 - Snapshot 20 Dec 2026: 14 entries in Shielded Labs × NoirWallet (226 total) · 0 Yield Vaults. Checkout has 5 projects, refuel/swap 6 — nobody else builds the yield vault.
 - 68/68 automated tests, Sourcify v2 6/6 `exact_match`, `pnpm verify:live` 29/29 PASS on BSC Testnet Chain 97. Vault: `0x9b036438e0270fff886326089105dc012E9a9B01`
 
-Honest security disclosure: our red-team audit found 1 HIGH / 3 MEDIUM / 1 LOW. The HIGH — HTLC settlement can fail when the note tree is full or Venus rejects, after the preimage is public — is NOT yet patched; the patch is pending a decision. This is a testnet demo. Do not use it with real funds.
+Honest security disclosure: our red-team audit found 1 HIGH / 3 MEDIUM / 1 LOW. The HIGH (HTLC settlement could fail after the preimage is public) and LOW are now patched with adversarial tests; 3 MEDIUM remain open and the ZK circuits were not assessed by that audit. This is a testnet demo. Do not use it with real funds.
 
 Live Studio: `<VERCEL_URL>`
 Open-source repo: `<GITHUB_URL_PENDING_JUSTT01>`

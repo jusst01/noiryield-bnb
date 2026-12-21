@@ -14,6 +14,7 @@ contract MockVenusVBNB is IVBNB {
     uint256 public totalVSupply;
     uint256 public roundingDustWei;
     bool public failRedeemUnderlyingNearFullDrain;
+    bool public failMint;
 
     mapping(address => uint256) private _balances;
 
@@ -21,6 +22,7 @@ contract MockVenusVBNB is IVBNB {
 
     /// @notice Exact real Venus vBNB mint() signature (returns no value / void).
     function mint() external payable override {
+        require(!failMint, "MockVenusVBNB: mint disabled");
         require(msg.value > 0, "MockVenusVBNB: zero mint");
         uint256 vTokens = Math.mulDiv(msg.value, 1e18, exchangeRate, Math.Rounding.Floor);
         require(vTokens > 0, "MockVenusVBNB: zero vTokens");
@@ -110,6 +112,10 @@ contract MockVenusVBNB is IVBNB {
 
     function setFailRedeemUnderlyingNearFullDrain(bool shouldFail) external {
         failRedeemUnderlyingNearFullDrain = shouldFail;
+    }
+
+    function setFailMint(bool shouldFail) external {
+        failMint = shouldFail;
     }
 
     function setSupplyRatePerBlock(uint256 rate) external {
