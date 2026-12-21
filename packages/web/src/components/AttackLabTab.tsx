@@ -142,7 +142,7 @@ export function AttackLabTab() {
         errorCode: attackProperlyBlocked
           ? 'InvalidProof (ecPairing 0x08 == false)'
           : 'UnexpectedVerificationOutcome',
-        summary: `Honest proof verified=${String(honestProof.localVerified)}, hijacked 1-bit recipient verified=${String(localTamperCheck.valid)}${onChainLine}.`,
+        summary: `The proof was made out to Recipient A. Changing even 1 bit of the payout address makes the same proof invalid, so a front-runner cannot redirect your money. Honest proof verified=${String(honestProof.localVerified)}, hijacked 1-bit recipient verified=${String(localTamperCheck.valid)}${onChainLine}.`,
         evidence: `honestExtHash=${shortHex(honestProof.extDataHash)} vs hijackedExtHash=${shortHex(hijackedExtHash)}`,
         durationMs,
       });
@@ -176,7 +176,7 @@ export function AttackLabTab() {
           status: 'needs_action',
           errorCode: 'NoSpentNullifierYet',
           summary:
-            'No spent nullifier exists in this session yet — run the 1-Click Judge Flow or a Partial Harvest / Exit in the Vault tab first to verify live spent-nullifier replay protection.',
+            'This attack cannot be simulated yet, and that is expected: replaying a spend needs a real note that was already spent in this session, and none exists yet.',
         });
         return;
       }
@@ -215,7 +215,7 @@ export function AttackLabTab() {
         status: replayProperlyBlocked ? 'blocked' : 'failed',
         mode,
         errorCode: replayProperlyBlocked ? 'NullifierAlreadySpent()' : 'NullifierNotMarkedSpent',
-        summary: `Deterministic Poseidon(spendSecret, noteSalt) collision=${String(collision)}. Nullifier spent status: local=${String(alreadySpentLocally)}${onChainSpent !== null ? `, onChain=${String(onChainSpent)}` : ''}.`,
+        summary: `Spending the same note again produces the exact same nullifier, and the vault already has it marked spent, so the second spend is refused. Deterministic Poseidon(spendSecret, noteSalt) collision=${String(collision)}. Nullifier spent status: local=${String(alreadySpentLocally)}${onChainSpent !== null ? `, onChain=${String(onChainSpent)}` : ''}.`,
         evidence: `nullifierHash=${shortHex(spentNote.nullifierHash, 10, 8)} (identical across both spend attempts)`,
         durationMs,
       });
@@ -301,7 +301,7 @@ export function AttackLabTab() {
         errorCode: ghostProperlyBlocked
           ? 'verifyAuditDisclosure == false · UnknownMerkleRoot()'
           : 'UnexpectedGhostLeafOutcome',
-        summary: `Attacker generated a syntactically valid Groth16 Audit proof (${ghostAuditProof.provingMs}ms) for an un-deposited ghost leaf, but NoirYieldVault enforces leafExists[depositLeaf] == ${String(existsInTree)}${onChainAuditAllowed !== null ? ` (on-chain verifyAuditDisclosure=${String(onChainAuditAllowed)}, isKnownRoot(fakeRoot)=${String(onChainRootKnown)})` : ''}.`,
+        summary: `The attacker invented a deposit that never happened and even made a valid-looking proof for it. The vault checks its own deposit list, finds nothing, and refuses. Attacker generated a syntactically valid Groth16 Audit proof (${ghostAuditProof.provingMs}ms) for an un-deposited ghost leaf, but NoirYieldVault enforces leafExists[depositLeaf] == ${String(existsInTree)}${onChainAuditAllowed !== null ? ` (on-chain verifyAuditDisclosure=${String(onChainAuditAllowed)}, isKnownRoot(fakeRoot)=${String(onChainRootKnown)})` : ''}.`,
         evidence: `ghostLeaf=${shortHex(ghostNote.leaf, 10, 8)} rejected — never deposited into vault`,
         durationMs,
       });
@@ -381,28 +381,42 @@ export function AttackLabTab() {
       : []),
   ];
 
+  const hasSpentNote = notes.some((n) => n.status === 'spent');
+
   const attackCards = [
     {
       id: 'mev',
-      title: '1. MEV 1-Bit Recipient Hijack',
+      title: '1. Steal the payout by editing the address',
+      plain:
+        'A front-runner copies your withdrawal proof and changes the payout address to theirs. Does the vault still pay out?',
+      tried:
+        'Made a genuine proof paying Recipient A, flipped 1 bit of the recipient address, and asked the verifier to accept the edited version.',
       description:
-        'Generates a genuine NoirYieldSpend Groth16 proof for Recipient A, flips 1 bit of the recipient address, and checks BN254 ecPairing (0x08).',
+        'Technical: NoirYieldSpend Groth16 proof, mutated extDataHash, BN254 ecPairing (0x08) check, live verifyProof() eth_call when deployed.',
       result: mevAttack,
       onRun: runMevHijackAttack,
     },
     {
       id: 'replay',
-      title: '2. Double-Spend Nullifier Replay',
+      title: '2. Spend the same note twice',
+      plain:
+        'You already harvested or exited a note. Can you replay that same spend and get paid a second time?',
+      tried:
+        'Re-derive the nullifier of a note already spent in this session and check whether the vault still accepts it.',
       description:
-        'Re-derives nullifierHash = Poseidon(spendSecret, noteSalt) for an already spent UTXO note to verify strict single-spend replay protection.',
+        'Technical: nullifierHash = Poseidon(spendSecret, noteSalt) is deterministic, so a replay collides with the spent-nullifier registry (nullifierSpent on Chain 97).',
       result: replayAttack,
       onRun: runNullifierReplayAttack,
     },
     {
       id: 'ghost',
-      title: '3. Ghost-Leaf Audit Forgery & Fake Root',
+      title: '3. Invent a deposit that never happened',
+      plain:
+        'An attacker fabricates a note out of thin air and presents an audit proof for it. Does the vault believe the deposit exists?',
+      tried:
+        'Generated a real audit proof for a never-deposited ghost leaf and probed a fabricated Merkle root against the vault.',
       description:
-        'Generates a real NoirYieldAudit proof for a never-deposited leaf and probes a fabricated Merkle root against leafExists & isKnownRoot.',
+        'Technical: NoirYieldAudit Groth16 proof for a ghost leaf, checked against leafExists and isKnownRoot on Chain 97.',
       result: ghostAttack,
       onRun: runGhostLeafAttack,
     },
@@ -451,7 +465,7 @@ export function AttackLabTab() {
             <div key={card.id} className="ny-well flex flex-col justify-between p-4">
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">{card.title}</h3>
+                  <h3 className="attack-card-title">{card.title}</h3>
                   {card.result.status === 'blocked' && (
                     <span className="ny-badge ny-badge-verified shrink-0">
                       <ShieldCheck className="h-3 w-3" strokeWidth={2} />
@@ -459,7 +473,7 @@ export function AttackLabTab() {
                     </span>
                   )}
                   {card.result.status === 'needs_action' && (
-                    <span className="ny-badge ny-badge-amber shrink-0">NEEDS SPENT NOTE</span>
+                    <span className="ny-badge ny-badge-amber shrink-0">LOCKED · NEEDS A SPENT NOTE FIRST</span>
                   )}
                   {(card.result.status === 'error' || card.result.status === 'failed') && (
                     <span className="ny-badge ny-badge-danger shrink-0">
@@ -473,61 +487,147 @@ export function AttackLabTab() {
                     </span>
                   )}
                   {card.result.status === 'idle' && (
-                    <span className="ny-badge ny-badge-neutral shrink-0">READY</span>
+                    <span className="ny-badge ny-badge-neutral shrink-0">{card.id === 'replay' && !hasSpentNote ? 'LOCKED · RUN 1-CLICK FIRST' : 'READY TO RUN'}</span>
                   )}
                 </div>
 
-                <p className="mt-1.5 text-xs leading-[1.5] text-[var(--text-secondary)]">
-                  {card.description}
-                </p>
+                <p className="attack-plain">{card.plain}</p>
+                <p className="attack-tech">{card.description}</p>
+                {card.id === 'replay' && !hasSpentNote && card.result.status !== 'needs_action' && (
+                  <div className="attack-result" data-tone="warn">
+                    <div className="attack-verdict">
+                      <span>Not runnable yet — nothing to replay</span>
+                    </div>
+                    <dl className="attack-rows">
+                      <div className="attack-row">
+                        <dt>Why it is locked</dt>
+                        <dd>
+                          A double-spend replay needs a real note that was already spent in
+                          this browser session. Right now there is none, so there is no spent
+                          nullifier to replay. This is the protection working as designed,
+                          not an error.
+                        </dd>
+                      </div>
+                      <div className="attack-row">
+                        <dt>How to unlock it</dt>
+                        <dd>
+                          <ol className="attack-steps">
+                            <li>Run the 1-Click flow (about a minute, testnet money, no wallet).</li>
+                            <li>Come back to this tab. The harvest/exit leaves a spent note behind.</li>
+                            <li>Run this attack: it replays that spend and must be refused.</li>
+                          </ol>
+                        </dd>
+                      </div>
+                      <div className="attack-row">
+                        <dt>What it will prove</dt>
+                        <dd>
+                          The replayed nullifier is identical to the original and already marked
+                          spent on Chain 97, so one note can only ever be spent once.
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
 
                 {(card.result.status === 'blocked' ||
                   card.result.status === 'needs_action' ||
                   card.result.status === 'failed' ||
                   card.result.status === 'error') && (
                   <div
-                    className={`mt-3.5 rounded-lg border p-3 text-xs ${
-                      card.result.status === 'needs_action'
-                        ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)]'
-                        : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)]'
-                    }`}
+                    className="attack-result"
+                    data-tone={card.result.status === 'needs_action' ? 'warn' : 'danger'}
+                    role="status"
                   >
-                    <div
-                      className={`flex flex-wrap items-center justify-between gap-1 font-mono text-[11px] font-semibold ${
-                        card.result.status === 'needs_action'
-                          ? 'text-[var(--accent-zcash)]'
-                          : 'text-[var(--status-danger-text)]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <ShieldX className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                        {card.result.errorCode}
+                    <div className="attack-verdict">
+                      <span className="inline-flex items-center gap-1.5">
+                        {card.result.status === 'blocked' ? (
+                          <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={2} />
+                        ) : (
+                          <ShieldX className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                        )}
+                        {card.result.status === 'blocked'
+                          ? 'Attack blocked'
+                          : card.result.status === 'needs_action'
+                            ? 'Not runnable yet — nothing to replay'
+                            : card.result.status === 'failed'
+                              ? 'Attack NOT blocked — investigate'
+                              : 'Could not run this attack'}
                       </span>
                       {card.result.durationMs !== undefined && (
-                        <span className="ny-num">{card.result.durationMs}ms</span>
+                        <span className="ms">{card.result.durationMs}ms</span>
                       )}
                     </div>
-                    <p className="mt-1.5 text-[11px] leading-[1.45] text-[var(--text-primary)]">
-                      {card.result.summary}
-                    </p>
-                    {card.result.evidence && (
-                      <p className="mt-1.5 break-all font-mono text-[10px] text-[var(--text-secondary)]">
-                        {card.result.evidence}
-                      </p>
-                    )}
+                    <dl className="attack-rows">
+                      <div className="attack-row">
+                        <dt>What the attacker tried</dt>
+                        <dd>{card.tried}</dd>
+                      </div>
+                      <div className="attack-row">
+                        <dt>Result</dt>
+                        <dd>{card.result.summary}</dd>
+                      </div>
+                      {card.result.status === 'needs_action' && (
+                        <>
+                          <div className="attack-row">
+                            <dt>Why it cannot run yet</dt>
+                            <dd>
+                              Replaying a spend needs a real note that was already spent in
+                              this browser session, and none exists yet. There is no spent
+                              nullifier to replay, so the simulation has nothing honest to
+                              test. That is expected, not a failure.
+                            </dd>
+                          </div>
+                          <div className="attack-row">
+                            <dt>How to unlock it</dt>
+                            <dd>
+                              <ol className="attack-steps">
+                                <li>Run the 1-Click flow (about a minute, testnet money, no wallet).</li>
+                                <li>Come back to this tab: the harvest/exit leaves a spent note behind.</li>
+                                <li>Run this attack again. It replays that exact spend.</li>
+                              </ol>
+                            </dd>
+                          </div>
+                          <div className="attack-row">
+                            <dt>What it will prove</dt>
+                            <dd>
+                              The replayed nullifier is identical to the original and already
+                              marked spent on Chain 97, so one note can only ever be spent once.
+                            </dd>
+                          </div>
+                        </>
+                      )}
+                      <div className="attack-row">
+                        <dt>Evidence log{card.result.mode ? ` · ${card.result.mode}` : ''}</dt>
+                        <dd>
+                          <div className="attack-log">
+                            {card.result.errorCode}
+                            {card.result.evidence ? `\n${card.result.evidence}` : ''}
+                          </div>
+                        </dd>
+                      </div>
+                    </dl>
                   </div>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => void card.onRun()}
-                disabled={card.result.status === 'running' || runningAll}
-                className="ny-btn ny-btn-secondary mt-4 w-full py-2 text-xs"
-              >
-                <ShieldAlert className="h-3.5 w-3.5 text-[var(--status-danger-text)]" strokeWidth={1.75} />
-                <span>{card.result.status === 'blocked' ? 'Re-Run Attack' : 'Execute Attack'}</span>
-              </button>
+              {card.id === 'replay' && !hasSpentNote ? (
+                <a
+                  href="/app?tab=vault&demo=1"
+                  className="ny-btn ny-btn-primary mt-4 w-full py-2.5 text-sm"
+                >
+                  <span>Run the 1-Click flow first to unlock</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void card.onRun()}
+                  disabled={card.result.status === 'running' || runningAll}
+                  className="ny-btn ny-btn-secondary mt-4 w-full py-2.5 text-sm"
+                >
+                  <ShieldAlert className="h-4 w-4 text-[var(--status-danger-text)]" strokeWidth={1.75} />
+                  <span>{card.result.status === 'blocked' ? 'Re-Run Attack' : 'Execute Attack'}</span>
+                </button>
+              )}
             </div>
           ))}
         </div>

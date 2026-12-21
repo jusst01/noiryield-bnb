@@ -680,3 +680,117 @@ details.wallet-advanced[open] > summary svg.chev { transform:rotate(180deg); }
 .doc-table, .compare-scroll { max-width:100%; }
 .paper pre, .addr-chip { max-width:100%; }
 .addr-chip code { min-width:0; }
+
+/* ============================================================
+   TYPE SYSTEM 21 Dec (round 3) — hierarchy fix.
+   Reference pattern (Linear / Vercel Geist, measured):
+   Inter variable, signature weights 510 (emphasis) / 590 (subheads),
+   body 15-16px at line-height 1.6, tracking -0.011em body,
+   -0.02em display; secondary text bright enough for AA on near-black.
+   Before: h3 inherited weight 400, so subheads read as thin as body;
+   130 studio labels sat at 12px. Now: real weight + size contrast
+   at every level, tabular figures for data.
+   ============================================================ */
+:root {
+  --text-primary: #F7F8F8;
+  --text-secondary: #C3CBDA;
+  --text-muted: #A3AEC2;
+  --type-display: clamp(2.75rem, 5vw, 4.25rem);
+  --type-h2: clamp(2.1rem, 3.8vw, 3.4rem);
+  --type-h3: 1.375rem;
+  --type-lede: 1.125rem;
+  --type-body: 1.0rem;
+  --type-small: 0.9375rem;
+  --type-caption: 0.8125rem;
+}
+body {
+  font-size: var(--type-body);
+  line-height: 1.6;
+  letter-spacing: -0.011em;
+  font-feature-settings: "cv11" 1, "ss01" 1, "calt" 1;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4 { color: var(--text-primary); text-wrap: balance; }
+h1 { font-weight: 590; letter-spacing: -0.022em; line-height: 1.05; }
+h2 { font-weight: 590; letter-spacing: -0.02em; line-height: 1.12; }
+h3 { font-weight: 590; letter-spacing: -0.014em; line-height: 1.3; }
+h4 { font-weight: 590; letter-spacing: -0.01em; line-height: 1.4; }
+strong, b { font-weight: 590; color: var(--text-primary); }
+p { line-height: 1.65; }
+small { line-height: 1.55; }
+td, output, .ny-num, .ledger-row .amt, .paper-stat strong, .journey-numbers strong {
+  font-variant-numeric: tabular-nums;
+}
+/* Tailwind size utilities, one step up the ramp (unlayered wins over
+   the utilities layer): studio labels 12->13px, small 14->15px. */
+.text-xs { font-size: var(--type-caption); line-height: 1.55; }
+.text-sm { font-size: var(--type-small); line-height: 1.6; }
+.text-base { font-size: 1.0625rem; line-height: 1.6; }
+.text-lg { font-size: 1.1875rem; line-height: 1.5; }
+.text-xl { font-size: 1.375rem; line-height: 1.4; }
+.font-medium { font-weight: 510; }
+.font-semibold { font-weight: 590; }
+.font-bold { font-weight: 650; }
+/* Editorial landing */
+.editorial h1 { font-size: var(--type-display); font-weight: 590; }
+.editorial h2 { font-size: var(--type-h2); font-weight: 590; }
+.editorial h3 { font-size: var(--type-h3); font-weight: 590; letter-spacing: -0.018em; line-height: 1.28; }
+.dek { font-size: var(--type-lede); line-height: 1.62; color: var(--text-secondary); }
+.section-lede { font-size: var(--type-lede); color: var(--text-secondary); }
+.problem-list p, .usecase p, .proof-card p, .phase-row p, .boundary p {
+  font-size: 1.0rem; line-height: 1.68; color: var(--text-secondary);
+}
+.kicker, .index, .editorial dt, .boundary small, .usecase .who, .proof-card .num {
+  font-weight: 600; letter-spacing: 0.07em; color: var(--text-muted);
+}
+.boundary strong { font-weight: 590; letter-spacing: -0.015em; }
+.site-nav nav { font-size: 0.9375rem; font-weight: 510; }
+.wordmark { font-weight: 650; }
+.launch { font-weight: 590; letter-spacing: -0.01em; }
+.journey-detail strong { font-size: 1.15rem; font-weight: 590; letter-spacing: -0.012em; }
+.journey-detail p { color: var(--text-secondary); font-size: 0.98rem; }
+.tour-plain { font-size: 1.15rem; }
+.tour-facts dd { color: var(--text-secondary); font-size: 0.98rem; }
+.ledger-row { font-size: 0.95rem; }
+.ledger-row small { font-size: 0.8rem; color: var(--text-muted); }
+.compare-table { font-size: 0.98rem; }
+.compare-table td { color: var(--text-secondary); }
+/* Studio */
+.plain-intro p { font-size: 0.98rem; line-height: 1.65; }
+.plain-facts dt { font-weight: 650; letter-spacing: 0.06em; }
+.plain-facts dd { font-size: 0.92rem; color: var(--text-secondary); }
+.guided-stages p { font-size: 0.95rem; color: var(--text-secondary); }
+.ny-badge { font-size: 0.75rem; font-weight: 650; letter-spacing: 0.05em; }
+.ny-btn { font-weight: 590; letter-spacing: -0.008em; }
+.studio-tab { font-weight: 510; }
+/* Whitepaper */
+.paper-hero h1 { font-weight: 590; letter-spacing: -0.024em; }
+.paper-hero .lede { font-size: var(--type-lede); color: var(--text-secondary); line-height: 1.62; }
+.paper h2 { font-weight: 590; letter-spacing: -0.02em; }
+.paper h3 { font-size: 1.3rem; font-weight: 590; letter-spacing: -0.014em; line-height: 1.32; }
+.paper p, .paper li { font-size: 1.02rem; line-height: 1.72; color: #D5DBE7; }
+.doc-toc a { font-size: 0.95rem; font-weight: 510; color: var(--text-secondary); }
+.doc-card p, .key-card p { font-size: 0.98rem; }
+.footer-grid nav a { color: var(--text-secondary); font-weight: 510; }
+.footer-grid h3 { font-size: 0.92rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.footer-note { color: var(--text-muted); font-size: 0.92rem; }
+
+/* Attack Lab clarity: structured verdict + evidence log */
+.attack-card-title { font-size: 1.06rem; font-weight: 590; letter-spacing: -0.012em; line-height: 1.35; }
+.attack-plain { margin-top: 0.45rem; font-size: 0.95rem; line-height: 1.62; color: var(--text-secondary); }
+.attack-tech { margin-top: 0.5rem; font-size: 0.82rem; line-height: 1.55; color: var(--text-muted); }
+.attack-result { margin-top: 1rem; border-radius: var(--radius-lg); border: 1px solid var(--border-default); overflow: hidden; }
+.attack-result[data-tone=danger] { border-color: var(--status-danger-border); }
+.attack-result[data-tone=warn] { border-color: var(--accent-zcash-border); }
+.attack-verdict { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.8rem; padding: 0.7rem 0.9rem; font-weight: 650; letter-spacing: -0.008em; }
+.attack-result[data-tone=danger] .attack-verdict { background: var(--status-danger-bg); color: var(--status-danger-text); }
+.attack-result[data-tone=warn] .attack-verdict { background: var(--accent-zcash-bg); color: var(--accent-zcash); }
+.attack-verdict .ms { font-family: var(--font-mono); font-size: 0.8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.attack-rows { display: grid; gap: 0; }
+.attack-row { padding: 0.7rem 0.9rem; border-top: 1px solid var(--border-subtle); }
+.attack-row dt { font-size: 0.72rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-muted); }
+.attack-row dd { margin-top: 0.3rem; font-size: 0.92rem; line-height: 1.6; color: var(--text-primary); }
+.attack-log { margin-top: 0.3rem; padding: 0.65rem 0.75rem; border-radius: var(--radius-sm); background: var(--bg-inset); border: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.7; color: var(--text-secondary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.attack-steps { display: grid; gap: 0.55rem; margin-top: 0.3rem; counter-reset: atk; }
+.attack-steps li { position: relative; list-style: none; padding-left: 2rem; font-size: 0.92rem; line-height: 1.6; color: var(--text-primary); }
+.attack-steps li::before { counter-increment: atk; content: counter(atk); position: absolute; left: 0; top: 0.05rem; display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--accent-zcash); color: #090b10; font-size: 0.78rem; font-weight: 700; }
