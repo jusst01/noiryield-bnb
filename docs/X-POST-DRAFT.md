@@ -16,9 +16,8 @@ NoirYield brings sticky shielded ZEC liquidity to BNB Chain DeFi (real Venus Pro
 
 Honest security disclosure: our red-team audit found 1 HIGH / 3 MEDIUM / 1 LOW. The HIGH (HTLC settlement could fail after the preimage is public) and LOW are now patched with adversarial tests; 3 MEDIUM remain open and the ZK circuits were not assessed by that audit. This is a testnet demo. Do not use it with real funds.
 
-Live Studio: `<VERCEL_URL>`
-Open-source repo: `<GITHUB_URL_PENDING_JUSTT01>`
-Demo video: `<YOUTUBE_URL_AFTER_ACC>`
+Live Studio: https://noiryield-bnb-jusst.vercel.app
+Open-source repo: https://github.com/jusst01/noiryield-bnb
 
 #BNBChain #Zcash #NoirWallet #Privacy #ZeroKnowledge #HackQuest
 

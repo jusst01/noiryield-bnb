@@ -2,7 +2,7 @@ name: NoirYield CI
 
 on:
   push:
-    branches: [main, feat/noiryield-v1]
+    branches: [main, feat/noiryield-v1, feat/noiryield-v2]
   pull_request:
 
 jobs:
