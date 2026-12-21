@@ -456,8 +456,18 @@ async function main(): Promise<void> {
     const lockId = BigInt(lockCreatedArgs.lockId);
 
     const lockSettleTx = await vault.settleAtomicLockToYield(lockId, preimage);
-    const lockSettleReceipt = await lockSettleTx.wait();
-    const lockSettledArgs = parseEventArgs(vault, lockSettleReceipt, 'AtomicYieldLockSettled');
+    let lockSettleReceipt = await lockSettleTx.wait();
+    let lockSettledArgs;
+    try {
+      lockSettledArgs = parseEventArgs(vault, lockSettleReceipt, 'AtomicYieldLockSettled');
+    } catch {
+      // Patched vault (BNB-2612-009): conversion may defer to settledEscrow
+      // (e.g. subcall gas), claim stays irrevocable; finish permissionlessly.
+      parseEventArgs(vault, lockSettleReceipt, 'AtomicLockSettledToEscrow');
+      const retryTx = await vault.retryConvertSettledLock(lockId);
+      lockSettleReceipt = await retryTx.wait();
+      lockSettledArgs = parseEventArgs(vault, lockSettleReceipt, 'AtomicYieldLockSettled');
+    }
     console.log(
       `[demo] 5/5 atomicLock (0x02):     createTx=${lockCreateReceipt!.hash} settleTx=${lockSettleReceipt!.hash} lockId=${lockId} leafIndex=${lockSettledArgs.leafIndex} gas=${lockCreateReceipt!.gasUsed + lockSettleReceipt!.gasUsed}`,
     );

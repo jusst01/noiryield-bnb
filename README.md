@@ -15,7 +15,7 @@ Holding shielded ZEC today forces an all-or-nothing trade-off:
 ### Competitive snapshot & security disclosure (20 Dec 2026)
 
 - **HackQuest snapshot 20 Dec 2026:** 14 entries in Shielded Labs × NoirWallet (226 total hackathon entries) · **0 Yield Vaults**. The crowded slots are checkout (5 projects) and refuel/swap (6 projects); no other entry builds a shielded ZEC → private Venus yield vault.
-- **Security disclosure (honest status):** Testnet-only demo — do not use with real funds. Independent red-team audit (BNB-2612-006) found 1 HIGH / 3 MEDIUM / 1 LOW. The HIGH (HTLC settlement could fail when the note tree is full or Venus rejects the deposit, after the preimage is already public) and the LOW (shares minted from nominal BNB instead of measured Venus delta) were patched in BNB-2612-009 on 21 Dec 2026: settlement is now decoupled into an irrevocable escrow claim with permissionless retry conversion, and deposits mint from measured delta assets with a minShares guard — covered by adversarial tests (21/21 contract tests passing). The 3 MEDIUM findings remain open, the ZK circuits were not assessed by that red-team, and the live testnet deployment predates this patch (redeploy pending). Depth-12 capacity: 4,096 notes. Single-contributor Phase-2 beacon pending mainnet MPC ceremony. Relayer required for zero-ETH private gas.
+- **Security disclosure (honest status):** Testnet-only demo — do not use with real funds. Independent red-team audit (BNB-2612-006) found 1 HIGH / 3 MEDIUM / 1 LOW. The HIGH (HTLC settlement could fail when the note tree is full or Venus rejects the deposit, after the preimage is already public) and the LOW (shares minted from nominal BNB instead of measured Venus delta) were patched in BNB-2612-009 on 21 Dec 2026: settlement is now decoupled into an irrevocable escrow claim with permissionless retry conversion, and deposits mint from measured delta assets with a minShares guard — covered by adversarial tests (21/21 contract tests passing). The 3 MEDIUM findings remain open, the ZK circuits were not assessed by that red-team, and the patched contracts were redeployed to BSC Testnet Chain 97 on 21 Dec 2026 (Sourcify v2 6/6 exact_match, verify:live 29/29 PASS). Depth-12 capacity: 4,096 notes. Single-contributor Phase-2 beacon pending mainnet MPC ceremony. Relayer required for zero-ETH private gas.
 
 **NoirYield closes that gap end-to-end:**
 - **Sticky DeFi TVL for BNB Chain:** Pooled deposits enter **real Venus Protocol `vBNB`** (`0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c` on BSC Testnet Chain ID 97 — live positive APY) via `VenusVBNBAdapter` with ERC-4626 virtual-share accounting.
@@ -56,8 +56,8 @@ For full cryptographic invariants, circuit wire specifications, Venus `2.2e26` e
 ## Deployment Status & One-Command BSC Testnet Broadcast
 
 - **Current Manifest:** [`packages/contracts/deployments/bscTestnet.json`](./packages/contracts/deployments/bscTestnet.json) (`chainId: 97`, live Venus `vBNB`: `0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c`, status: `deployed`). Contract addresses, Sourcify `exact_match` status and demo transaction hashes are recorded in the manifest; the NoirYieldVault address is listed below after each redeploy.
-- **NoirYieldVault (Chain 97, redeployed 21 Dec 2026 WIB):** `0x9b036438e0270fff886326089105dc012E9a9B01`
-- **VenusVBNBAdapter (Chain 97):** `0xD731049eF0b946d49035AAF8600168625d97EEEF`
+- **NoirYieldVault (Chain 97, redeployed 21 Dec 2026 WIB):** `0x62E08dE70C857E1A3033EF84fA91CFc2eb5E88ca`
+- **VenusVBNBAdapter (Chain 97):** `0x81D130e7395e8D74814056B3B346b35a616ba441`
 - **Sourcify v2:** 6/6 contracts `exact_match` (runtime + creation). **Live audit:** `pnpm verify:live` → ALL LIVE CHECKS PASS (29/29).
 - **Deploy, Verify Sourcify API v2 Exact-Match, Run Live Demo TXs & Audit (0 Mainnet Cost):**
 
