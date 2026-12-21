@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Vault,
 } from 'lucide-react';
+import { GuidedStrip } from '@/components/GuidedStrip';
 import { PrivacyTelemetryBar } from '@/components/PrivacyTelemetryBar';
 import { VaultWorkspace } from '@/components/VaultWorkspace';
 import { BridgeScriptDesk } from '@/components/BridgeScriptDesk';
@@ -76,7 +77,7 @@ function Studio() {
       {/* Persistent Two-Zone Privacy Boundary Header */}
       <PrivacyTelemetryBar />
 
-      <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6"><GuidedStrip />
         {/* Studio Brand Bar & Segmented Tab Navigation */}
         <div className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 lg:flex-row lg:items-end">
           <div className="flex items-start gap-3">

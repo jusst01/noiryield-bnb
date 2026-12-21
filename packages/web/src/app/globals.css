@@ -319,3 +319,71 @@ body {
     opacity: 1;
   }
 }
+
+/* UX revamp 21 Dec: journey simulator, guided tour, studio strip.
+   Motion per emil-design-eng/animate: transform+opacity only, strong ease-out,
+   press scale .97, hover gated, reduced-motion respected. */
+.pressable { transition: transform 160ms var(--ease-out), background-color 160ms ease; }
+.pressable:active { transform: scale(.97); }
+@media (hover:hover) { .pressable:hover { transform: translateY(-1px); } .pressable:active { transform: scale(.97); } }
+.hero-hint { margin-top:1rem; color:#8b95aa; font-size:.92rem; }
+.journey { padding:1.4rem; background:#11151e; border:1px solid var(--border-subtle); border-radius:14px; }
+.journey-track { position:relative; display:grid; grid-template-columns:repeat(4,1fr); margin:1.6rem 0 1rem; }
+.journey-line { position:absolute; left:12.5%; right:12.5%; top:1.15rem; height:2px; background:linear-gradient(90deg,#f4b728,#10b981,#f0b90b); opacity:.55; overflow:visible; }
+.journey-coin { position:absolute; top:50%; left:0; width:.7rem; height:.7rem; margin:-.35rem 0 0 -.35rem; border-radius:50%; background:#f4b728; box-shadow:0 0 12px rgba(244,183,40,.8); animation:coin-travel 5s var(--ease-in-out) infinite; }
+@keyframes coin-travel { 0% { left:0; } 45% { left:100%; } 55% { left:100%; } 100% { left:0; } }
+.journey-node { position:relative; display:flex; flex-direction:column; align-items:center; gap:.45rem; background:none; border:0; color:#adb6c7; cursor:pointer; font-size:.85rem; padding:.2rem; }
+.journey-dot { display:grid; place-items:center; width:2.3rem; height:2.3rem; border-radius:50%; border:2px solid #59616e; background:#11151e; transition:transform 200ms var(--ease-out), border-color 200ms ease, color 200ms ease; }
+.journey-node[aria-pressed=true] { color:#f3f5f8; }
+.journey-node[aria-pressed=true] .journey-dot { border-color:#f4b728; color:#f4b728; transform:scale(1.14); }
+.journey-detail { min-height:5.2rem; animation:panel-in 260ms var(--ease-out); }
+.journey-detail strong { font-size:1.08rem; }
+.journey-detail p { color:#adb6c7; line-height:1.6; margin-top:.3rem; }
+@keyframes panel-in { from { opacity:0; transform:translateY(8px) scale(.99); } }
+.journey-slider { display:block; margin-top:.6rem; }
+.journey-slider span { display:flex; justify-content:space-between; color:#adb6c7; font-size:.92rem; }
+.journey-slider output { color:#f4b728; font-weight:700; font-variant-numeric:tabular-nums; }
+.journey-slider input { width:100%; accent-color:#f4b728; height:2rem; cursor:pointer; }
+.journey-numbers { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin:.4rem 0; }
+.journey-numbers small { display:block; color:#8b95aa; font-size:.74rem; }
+.journey-numbers strong { font-size:1.05rem; font-variant-numeric:tabular-nums; }
+.num-pop { display:inline-block; animation:num-pop 300ms var(--ease-out); }
+@keyframes num-pop { from { opacity:0; transform:translateY(6px) scale(.96); } }
+.journey-chart { width:100%; height:4.2rem; display:block; }
+.journey-note { display:flex; gap:.4rem; align-items:flex-start; color:#8b95aa; font-size:.82rem; margin-top:.6rem; line-height:1.5; }
+.tour-rail { position:relative; display:grid; grid-template-columns:repeat(4,1fr); gap:.5rem; margin-top:2.4rem; }
+.tour-step { display:flex; align-items:center; gap:.6rem; text-align:left; background:none; border:0; border-top:2px solid var(--border-default); padding:.9rem .4rem; color:#8b95aa; cursor:pointer; transition:color 180ms ease; }
+.tour-marker { display:grid; place-items:center; width:1.7rem; height:1.7rem; flex:none; border-radius:50%; border:2px solid #59616e; font-size:.85rem; transition:transform 200ms var(--ease-out), background-color 200ms ease, border-color 200ms ease; }
+.tour-step[data-state=current] { color:#f3f5f8; }
+.tour-step[data-state=current] .tour-marker { border-color:#f4b728; color:#f4b728; transform:scale(1.15); }
+.tour-step[data-state=done] { color:#34d399; }
+.tour-step[data-state=done] .tour-marker { border-color:#10b981; background:rgba(16,185,129,.15); }
+.tour-progress { position:absolute; top:-2px; left:0; right:0; height:2px; overflow:hidden; }
+.tour-progress span { display:block; height:100%; background:#f4b728; transform-origin:left; transition:transform 420ms var(--ease-out); }
+.tour-card { margin-top:1.2rem; padding:1.8rem; background:#11151e; border:1px solid var(--border-subtle); border-radius:14px; animation:panel-in 300ms var(--ease-out); }
+.tour-plain { font-size:1.12rem; line-height:1.65; max-width:65ch; }
+.tour-facts { display:grid; grid-template-columns:repeat(3,1fr); gap:1.4rem; margin:1.4rem 0; }
+.tour-facts dt { display:flex; align-items:center; gap:.35rem; color:#f4b728; }
+.tour-facts dd { color:#adb6c7; line-height:1.55; margin-top:.35rem; }
+.tour-nav { display:flex; flex-wrap:wrap; align-items:center; gap:.8rem; }
+.tour-nav button { display:inline-flex; align-items:center; gap:.4rem; padding:.6rem 1rem; border:1px solid var(--border-default); border-radius:6px; background:none; color:#f3f5f8; cursor:pointer; }
+.tour-nav button:disabled { opacity:.35; cursor:not-allowed; }
+.tour-nav .launch { border:0; }
+.guided-strip { margin-bottom:1.4rem; padding:1.1rem 1.3rem; background:rgba(244,183,40,.06); border:1px solid rgba(244,183,40,.3); border-radius:14px; color:var(--text-primary); }
+.guided-head { display:flex; width:100%; justify-content:space-between; align-items:flex-start; gap:1rem; text-align:left; background:none; border:0; color:inherit; cursor:pointer; line-height:1.55; }
+.guided-head svg { flex:none; transition:transform 220ms var(--ease-out); }
+.guided-head svg[data-open=false] { transform:rotate(-90deg); }
+.guided-stages { display:grid; grid-template-columns:repeat(4,1fr); gap:1.1rem; margin-top:1.1rem; list-style:none; padding:0; }
+.guided-stages li { display:flex; gap:.7rem; }
+.guided-num { display:grid; place-items:center; width:1.8rem; height:1.8rem; flex:none; border-radius:50%; background:#f4b728; color:#090b10; font-weight:700; }
+.guided-stages p { color:var(--text-secondary); font-size:.9rem; line-height:1.55; margin-top:.25rem; }
+@media(max-width:800px) {
+  .tour-rail { grid-template-columns:repeat(2,1fr); }
+  .tour-facts,.guided-stages { grid-template-columns:1fr; }
+  .journey-numbers { grid-template-columns:1fr 1fr; }
+  .tour-card { padding:1.2rem; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .journey-coin,.journey-detail,.tour-card,.num-pop { animation:none; }
+  .pressable,.tour-progress span,.journey-dot,.tour-marker { transition:none; }
+}
