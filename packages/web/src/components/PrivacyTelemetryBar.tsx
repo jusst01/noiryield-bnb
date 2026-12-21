@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { formatWeiToBnb, shortHex } from '@/lib/zk-prover';
+import { AnimatedNumber } from '@/components/ui/primitives';
 
 export function PrivacyTelemetryBar() {
   const {
@@ -52,12 +53,15 @@ export function PrivacyTelemetryBar() {
           ? 'SANDBOX SIGNER'
           : 'DISCONNECTED';
 
+  const rpcDown = Boolean(telemetry.error);
   const supplyApyDisplay =
-    telemetry.venus.supplyApyPct !== null
-      ? `${telemetry.venus.supplyApyPct.toFixed(2)}%`
-      : telemetry.loading
-        ? 'Syncing…'
-        : '—';
+    telemetry.venus.supplyApyPct !== null ? (
+      <AnimatedNumber value={telemetry.venus.supplyApyPct} format={(n) => `${n.toFixed(2)}%`} />
+    ) : telemetry.loading ? (
+      <span className="ny-skeleton" aria-label="Loading live APY">&nbsp;&nbsp;&nbsp;&nbsp;</span>
+    ) : (
+      'unavailable'
+    );
 
   const blockDisplay =
     telemetry.blockNumber !== null
@@ -70,7 +74,7 @@ export function PrivacyTelemetryBar() {
       : `${merkleTree.leaves.length} local leaves`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[#0B0D12]/92 backdrop-blur-md">
+    <header className="border-b border-[var(--border-subtle)] bg-[#0B0D12]">
       <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6">
         <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           {/* LEFT ZONE — PRIVATE IN BROWSER RAM / ZCASH SHIELDED */}
@@ -184,7 +188,7 @@ export function PrivacyTelemetryBar() {
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="ny-btn ny-btn-ghost h-8 w-8 shrink-0 p-0"
+              className="ny-btn ny-btn-ghost h-11 w-11 shrink-0 p-0"
               aria-label="Refresh live BSC Testnet and Venus vBNB telemetry"
               title="Refresh live Chain 97 RPC telemetry"
             >
@@ -195,6 +199,29 @@ export function PrivacyTelemetryBar() {
             </button>
           </div>
         </div>
+        {rpcDown && (
+          <div className="ny-banner ny-banner-warn mt-3" role="status" aria-live="polite">
+            <span>
+              Chain 97 RPC is not answering right now
+              {telemetry.lastUpdated
+                ? `, so the numbers above are the last known values from ${telemetry.lastUpdated}.`
+                : ', so live numbers are unavailable.'}{' '}
+              Retrying automatically with backoff
+              {telemetry.nextRetryInSec
+                ? ` (next try in about ${telemetry.nextRetryInSec}s, attempt ${telemetry.consecutiveFailures + 1})`
+                : ''}
+              . Your notes and proofs in this browser are unaffected.
+            </span>
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="ny-btn ny-btn-secondary shrink-0 px-3 py-1.5 text-xs"
+            >
+              Retry now
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

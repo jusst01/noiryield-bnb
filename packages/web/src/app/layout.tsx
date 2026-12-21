@@ -18,7 +18,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'NoirYield — Private positions, public yield',
+  title: 'NoirYield: Private positions, public yield',
   description:
     'Institutional privacy-preserving Zcash-to-BNB yield vault backed by live Venus Protocol vBNB, in-browser BN254 Groth16 partial harvest proofs, and selective viewing-key compliance audits.',
 };

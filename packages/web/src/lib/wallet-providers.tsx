@@ -258,6 +258,12 @@ interface Eip1193LikeProvider {
 export interface LiveTelemetryState {
   loading: boolean;
   error: string | null;
+  /** Consecutive failed refreshes; drives exponential polling backoff. */
+  consecutiveFailures: number;
+  /** Seconds until the next automatic retry (null when healthy). */
+  nextRetryInSec: number | null;
+  /** Epoch ms of the last successful refresh, for honest stale labels. */
+  lastUpdatedAt: number | null;
   lastUpdated: string | null;
   rpcLatencyMs: number | null;
   blockNumber: bigint | null;
@@ -394,7 +400,7 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
         chain: bscTestnet,
         transport: fallback(
           [vaultConfig.rpcUrl, ...BSC_TESTNET_RPC_FALLBACKS.filter((u) => u !== vaultConfig.rpcUrl)].map(
-            (url) => http(url, { retryCount: 1, timeout: 10_000 }),
+            (url) => http(url, { retryCount: 0, timeout: 10_000 }),
           ),
         ),
       }),
@@ -426,6 +432,9 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
   const [telemetry, setTelemetry] = useState<LiveTelemetryState>(() => ({
     loading: true,
     error: null,
+    consecutiveFailures: 0,
+    nextRetryInSec: null,
+    lastUpdatedAt: null,
     lastUpdated: null,
     rpcLatencyMs: null,
     blockNumber: null,
@@ -577,7 +586,11 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
     };
   }, [wcProjectId]);
 
+  const telemetryInFlightRef = useRef(false);
+  const telemetryFailuresRef = useRef(0);
   const refreshTelemetry = useCallback(async () => {
+    if (telemetryInFlightRef.current) return;
+    telemetryInFlightRef.current = true;
     const t0 = performance.now();
     try {
       const vbnb = vaultConfig.venusVbnb ?? BSC_TESTNET_VENUS_VBNB;
@@ -682,9 +695,13 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
       }
 
       const rpcLatencyMs = Math.round(performance.now() - t0);
+      telemetryFailuresRef.current = 0;
       setTelemetry({
         loading: false,
         error: null,
+        consecutiveFailures: 0,
+        nextRetryInSec: null,
+        lastUpdatedAt: Date.now(),
         lastUpdated: new Date().toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit',
@@ -707,20 +724,41 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
         vault: vaultState,
       });
     } catch (err) {
+      telemetryFailuresRef.current += 1;
+      const failures = telemetryFailuresRef.current;
       setTelemetry((prev) => ({
         ...prev,
         loading: false,
+        consecutiveFailures: failures,
+        nextRetryInSec: Math.min(300, 30 * 2 ** (failures - 1)),
         error: err instanceof Error ? err.message : 'BSC Testnet RPC unavailable.',
       }));
+    } finally {
+      telemetryInFlightRef.current = false;
     }
   }, [publicClient, vaultConfig.domain, vaultConfig.vaultAddress, vaultConfig.venusVbnb]);
 
   useEffect(() => {
-    void refreshTelemetry();
-    const timer = window.setInterval(() => {
-      void refreshTelemetry();
-    }, 30_000);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (cancelled) return;
+      const failures = telemetryFailuresRef.current;
+      const delayMs =
+        failures === 0 ? 30_000 : Math.min(300_000, 30_000 * 2 ** (failures - 1));
+      timer = window.setTimeout(() => {
+        if (document.visibilityState === 'hidden') {
+          schedule();
+          return;
+        }
+        void refreshTelemetry().finally(schedule);
+      }, delayMs);
+    };
+    void refreshTelemetry().finally(schedule);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, [refreshTelemetry]);
 
   const connectZcash = useCallback(

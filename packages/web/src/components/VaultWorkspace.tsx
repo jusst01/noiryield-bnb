@@ -29,6 +29,7 @@ import {
   JUDGE_RELAY_LIMITS,
   NOIR_YIELD_VAULT_ABI,
 } from '@/lib/vault-config';
+import { PlainIntro, SuccessCheck, ThinkingOrbs } from '@/components/ui/primitives';
 import {
   PoseidonMerkleTree,
   createShieldedNote,
@@ -938,9 +939,193 @@ export function VaultWorkspace({
 
   return (
     <div className="ny-fade-enter space-y-6">
+      {/* 1-CLICK JUDGE LIVE FLOW — PRIMARY EMPHASIS PANEL */}
+      <section className="ny-panel flow-hero p-5 sm:p-6" id="oneclick-flow">
+        <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                Start here: the full journey in one click
+              </h2>
+              <span
+                className={`ny-badge ${
+                  telemetry.vault.deployed ? 'ny-badge-verified' : 'ny-badge-amber'
+                }`}
+              >
+                {telemetry.vault.deployed ? 'LIVE BSC TESTNET' : 'REAL BROWSER GROTH16 · PRE-DEPLOY'}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Deposit privately, earn in Venus, harvest 30% of the yield, then exit the rest to a
+              brand-new wallet. Two real zero-knowledge proofs are created in your browser along
+              the way. No wallet, no install, testnet money only.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void runOneClickJudgeFlow()}
+            disabled={flowRunning}
+            className="ny-btn ny-btn-primary shrink-0 px-5 py-3 text-sm"
+          >
+            {flowRunning ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+            ) : (
+              <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
+            )}
+            <span>{flowRunning ? 'Running Groth16 Lifecycle…' : 'Try the live 60s flow'}</span>
+          </button>
+        </div>
+
+        <div className="relative mt-5">
+          <div
+            className="stage-progress"
+            role="progressbar"
+            aria-label="Journey progress"
+            aria-valuemin={0}
+            aria-valuemax={4}
+            aria-valuenow={flowSteps.filter((x) => x.state === 'done').length}
+          >
+            <span
+              style={{
+                transform: `scaleX(${flowSteps.filter((x) => x.state === 'done').length / 4})`,
+              }}
+            />
+          </div>
+          <p className="mt-2 text-xs text-[var(--text-muted)]" aria-live="polite">
+            {flowRunning ? (
+              <>
+                Working on stage{' '}
+                {Math.min(4, flowSteps.filter((x) => x.state === 'done').length + 1)} of 4.{' '}
+                <ThinkingOrbs label="Proof in progress" /> Proofs take a few seconds in your
+                browser. Keep this tab open.
+              </>
+            ) : flowSteps.every((x) => x.state === 'done') ? (
+              'All 4 stages complete. Your harvest and exit are on Chain 97.'
+            ) : (
+              'Four stages, about a minute. Each stage shows its transaction when it lands.'
+            )}
+          </p>
+          {telemetry.error && !flowRunning && (
+            <p className="ny-banner ny-banner-warn mt-3" role="status">
+              Chain 97 RPC is not answering right now, so a stage may wait or fail. The flow
+              retries with backoff instead of hammering the network. You can still press the
+              button; nothing real is at risk on testnet.
+            </p>
+          )}
+        </div>
+        <ol className="relative mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {flowSteps.map((step, idx) => (
+            <li
+              key={step.id}
+              data-state={step.state}
+              style={{ animationDelay: `${idx * 60}ms` }}
+              className="ny-well stage-card flex flex-col justify-between p-3.5"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="ny-num font-mono text-xs text-[var(--text-muted)]">
+                    Stage {idx + 1}/4
+                  </span>
+                  {step.state === 'done' && (
+                    <span className="ny-badge ny-badge-verified ny-num">
+                      <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+                      {step.timingMs !== undefined ? `${step.timingMs}ms` : 'DONE'}
+                    </span>
+                  )}
+                  {step.state === 'running' && (
+                    <span className="ny-badge ny-badge-amber">
+                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} />
+                      PROVING
+                    </span>
+                  )}
+                  {step.state === 'error' && (
+                    <span className="ny-badge ny-badge-danger">ERROR</span>
+                  )}
+                  {step.state === 'idle' && (
+                    <span className="ny-badge ny-badge-neutral">READY</span>
+                  )}
+                </div>
+                <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">{step.label}</p>
+                {step.detail && (
+                  <p className="mt-1.5 text-xs leading-[1.45] text-[var(--text-secondary)]">
+                    {step.detail}
+                  </p>
+                )}
+              </div>
+
+              {step.txHash && (
+                <a
+                  href={`${vaultConfig.explorerUrl}/tx/${step.txHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2.5 inline-flex items-center gap-1 font-mono text-xs text-[var(--accent-zcash)] hover:underline"
+                >
+                  <span>{shortHex(step.txHash, 8, 6)}</span>
+                  <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                </a>
+              )}
+            </li>
+          ))}
+        </ol>
+
+        {flowBanner && (
+          <div
+            className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+              flowBanner.type === 'ok'
+                ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              {flowBanner.type === 'ok' && <SuccessCheck size={36} />}
+              <span>{flowBanner.text}</span>
+            </span>
+            {flowBanner.type === 'ok' && (
+              <button
+                type="button"
+                onClick={() => onJumpToTab('audit')}
+                className="ny-btn ny-btn-secondary px-3 py-1.5 text-xs text-[var(--text-primary)]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-zcash)]" strokeWidth={1.75} />
+                <span>Audit with Viewing Key</span>
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* DUAL-SDK WALLET CONNECTION STRIP */}
-      <details className="ny-panel p-5">
-        <summary className="cursor-pointer font-semibold">Connect Your Own Wallet (Advanced)</summary>
+      <details className="ny-panel wallet-advanced p-5">
+        <summary className="cursor-pointer font-semibold">
+          <span>Advanced, optional: connect your own wallet</span>
+          <span className="ny-badge ny-badge-neutral">Not needed for the demo</span>
+        </summary>
+        <div className="wallet-compare">
+          <article data-main="true">
+            <strong>Demo path (recommended first)</strong>
+            <p>
+              The 1-click flow above uses sponsored testnet money and a throwaway signer in your
+              browser. No install, no seed phrase, nothing real at risk. This is how judges and
+              first-time visitors should start.
+            </p>
+            <ul>
+              <li>Best for: seeing the full journey in about a minute.</li>
+              <li>Your real wallets are never touched.</li>
+            </ul>
+          </article>
+          <article>
+            <strong>Your own wallet (this panel)</strong>
+            <p>
+              Connect Noir Wallet or a BSC wallet when you want to sign with your own keys: fund
+              from your shielded Zcash balance, or deposit testnet BNB you control.
+            </p>
+            <ul>
+              <li>Best for: testing the real signing path end to end.</li>
+              <li>Still testnet only. Never send mainnet funds here.</li>
+            </ul>
+          </article>
+        </div>
       <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Zcash Dual-SDK Panel */}
         <div className="ny-panel p-5">
@@ -1143,115 +1328,6 @@ export function VaultWorkspace({
       </section>
       </details>
 
-      {/* 1-CLICK JUDGE LIVE FLOW — PRIMARY EMPHASIS PANEL */}
-      <section className="ny-panel p-5 sm:p-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-                1-Click End-to-End Shielded Yield Lifecycle
-              </h2>
-              <span
-                className={`ny-badge ${
-                  telemetry.vault.deployed ? 'ny-badge-verified' : 'ny-badge-amber'
-                }`}
-              >
-                {telemetry.vault.deployed ? 'LIVE BSC TESTNET' : 'REAL BROWSER GROTH16 · PRE-DEPLOY'}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Executes Deposit → Live Venus <code className="font-mono text-[var(--text-primary)]">vBNB</code> Yield Epoch → 30% Partial Harvest with atomic <code className="font-mono text-[var(--text-primary)]">change-note</code> → Full Private Exit to a fresh 0-history wallet using two real in-browser BN254 Groth16 WASM proofs.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void runOneClickJudgeFlow()}
-            disabled={flowRunning}
-            className="ny-btn ny-btn-primary shrink-0 px-5 py-3 text-sm"
-          >
-            {flowRunning ? (
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-            ) : (
-              <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
-            )}
-            <span>{flowRunning ? 'Running Groth16 Lifecycle…' : 'Try the live 60s flow'}</span>
-          </button>
-        </div>
-
-        <ol className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {flowSteps.map((step, idx) => (
-            <li key={step.id} className="ny-well flex flex-col justify-between p-3.5">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="ny-num font-mono text-xs text-[var(--text-muted)]">
-                    Stage {idx + 1}/4
-                  </span>
-                  {step.state === 'done' && (
-                    <span className="ny-badge ny-badge-verified ny-num">
-                      <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
-                      {step.timingMs !== undefined ? `${step.timingMs}ms` : 'DONE'}
-                    </span>
-                  )}
-                  {step.state === 'running' && (
-                    <span className="ny-badge ny-badge-amber">
-                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} />
-                      PROVING
-                    </span>
-                  )}
-                  {step.state === 'error' && (
-                    <span className="ny-badge ny-badge-danger">ERROR</span>
-                  )}
-                  {step.state === 'idle' && (
-                    <span className="ny-badge ny-badge-neutral">READY</span>
-                  )}
-                </div>
-                <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">{step.label}</p>
-                {step.detail && (
-                  <p className="mt-1.5 text-xs leading-[1.45] text-[var(--text-secondary)]">
-                    {step.detail}
-                  </p>
-                )}
-              </div>
-
-              {step.txHash && (
-                <a
-                  href={`${vaultConfig.explorerUrl}/tx/${step.txHash}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2.5 inline-flex items-center gap-1 font-mono text-xs text-[var(--accent-zcash)] hover:underline"
-                >
-                  <span>{shortHex(step.txHash, 8, 6)}</span>
-                  <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-                </a>
-              )}
-            </li>
-          ))}
-        </ol>
-
-        {flowBanner && (
-          <div
-            className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
-              flowBanner.type === 'ok'
-                ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
-                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
-            }`}
-          >
-            <span>{flowBanner.text}</span>
-            {flowBanner.type === 'ok' && (
-              <button
-                type="button"
-                onClick={() => onJumpToTab('audit')}
-                className="ny-btn ny-btn-secondary px-3 py-1.5 text-xs text-[var(--text-primary)]"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-zcash)]" strokeWidth={1.75} />
-                <span>Audit with Viewing Key</span>
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-
       {/* INTERACTIVE DEPOSIT & PARTIAL HARVEST / PRIVATE EXIT */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Deposit Column */}
@@ -1265,8 +1341,16 @@ export function VaultWorkspace({
                 Min 0.0005 tBNB
               </span>
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Mints a browser-RAM UTXO commitment <code className="font-mono text-[var(--text-primary)]">Poseidon(preCommitment, shares, DOMAIN)</code> backed by Venus <code className="font-mono">vBNB</code>.
+            <PlainIntro
+              what="Put testnet money into the vault by hand. It becomes a hidden note in your browser, like a sealed envelope only you can open, while the pooled money earns Venus interest."
+              youDo="Choose an amount and press deposit. Gas is sponsored on testnet."
+              everyoneSees="A deposit arrived and the vault total grew."
+              onlyYouKnow="That the note is yours, and its secret keys."
+            />
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              Technical detail: mints a browser-RAM UTXO commitment{' '}
+              <code className="font-mono text-[var(--text-primary)]">Poseidon(preCommitment, shares, DOMAIN)</code>{' '}
+              backed by Venus <code className="font-mono">vBNB</code>.
             </p>
 
             <label className="mt-4 block text-xs font-medium text-[var(--text-secondary)]">
@@ -1295,8 +1379,10 @@ export function VaultWorkspace({
                 <span className="text-[var(--text-muted)]">Live Venus vBNB APY</span>
                 <span className="ny-num font-mono font-semibold text-[var(--status-verified-text)]">
                   {telemetry.venus.supplyApyPct !== null
-                    ? `${telemetry.venus.supplyApyPct.toFixed(2)}%`
-                    : 'Syncing…'}
+                    ? `${telemetry.venus.supplyApyPct.toFixed(2)}%${telemetry.error ? ' (last known)' : ''}`
+                    : telemetry.error
+                      ? 'RPC retrying'
+                      : 'loading'}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
@@ -1358,6 +1444,12 @@ export function VaultWorkspace({
             </span>
           </div>
 
+          <PlainIntro
+            what="Take out part of your position, for example just the interest, and keep the rest invested as a fresh hidden note. Your browser proves the note is yours without revealing which one it is."
+            youDo="Pick a percentage and a destination, then generate the proof."
+            everyoneSees="A payout to the destination and a new hidden note."
+            onlyYouKnow="That the payout and the remaining note belong to you."
+          />
           <div className="mt-4 space-y-4">
             {/* Active Note selector */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1544,12 +1636,18 @@ export function VaultWorkspace({
               )}
               <span>
                 {provingHarvest
-                  ? 'Proving NoirYieldSpend Groth16 in Browser RAM…'
+                  ? 'Proving in your browser, a few seconds…'
                   : harvestPct < 100
-                    ? `Generate Groth16 Proof & Harvest ${harvestPct}% (Atomic Change-Note)`
-                    : 'Generate Groth16 Proof & Execute Full Private Exit'}
+                    ? `Prove and harvest ${harvestPct}% (keep the rest invested)`
+                    : 'Prove and exit fully to the destination'}
               </span>
             </button>
+            {!selectedNote && !provingHarvest && (
+              <p className="text-xs text-[var(--text-muted)]" role="status">
+                This button unlocks once you have an active note. Run the 1-click flow above or
+                deposit by hand first. Nothing is wrong; there is just nothing to harvest yet.
+              </p>
+            )}
 
             {harvestStatus && (
               <div
@@ -1585,7 +1683,8 @@ export function VaultWorkspace({
               Browser-RAM Shielded Note Vault &amp; Merkle Sync
             </h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Notes live strictly in client memory. Export a JSON backup after every deposit or partial harvest change-note.
+              Your hidden notes live only in this browser tab memory. Export a JSON backup after
+              every deposit or harvest, or closing the tab loses access to them.
             </p>
           </div>
 
@@ -1662,8 +1761,12 @@ export function VaultWorkspace({
               No shielded notes in browser RAM yet
             </p>
             <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">
-              Run the 1-Click Judge Flow above, mint a manual note, or import an existing JSON note backup to inspect commitments and generate Groth16 proofs.
+              Nothing here yet, and that is expected on a first visit. Run the 1-click flow, deposit
+              by hand, or import a JSON note backup.
             </p>
+            <a href="#oneclick-flow" className="ny-btn ny-btn-primary mt-4 px-4 py-2.5 text-sm">
+              Go to the 1-click flow
+            </a>
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto">

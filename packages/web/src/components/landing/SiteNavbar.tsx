@@ -1,13 +1,77 @@
 'use client';
-import Link from 'next/link';
-import { useState } from 'react';
 
-const links = [['Overview', '/'], ['How It Works', '/#how-it-works'], ['Compare', '/#compare'], ['Docs & Whitepaper', '/docs']] as const;
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { Menu, X } from 'lucide-react';
+
+/* Sticky navbar: active-route marker, 44px tap targets, smooth mobile
+   panel, Escape closes and returns focus. */
+const links = [
+  ['Overview', '/'],
+  ['How It Works', '/#how-it-works'],
+  ['Compare', '/#compare'],
+  ['Docs & Whitepaper', '/docs'],
+] as const;
+
 export function SiteNavbar() {
   const [open, setOpen] = useState(false);
-  return <header className="site-nav" onKeyDown={e => { if (e.key === 'Escape' && open) { setOpen(false); document.getElementById('nav-toggle')?.focus(); } }}><div className="folio nav-row">
-    <Link href="/" className="wordmark" onClick={() => setOpen(false)}>NoirYield<span>.</span></Link>
-    <button id="nav-toggle" className="nav-toggle" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="site-links" onClick={() => setOpen(!open)}>{open ? 'Close' : 'Menu'}</button>
-    <nav id="site-links" aria-label="Primary" data-open={open ? 'true' : 'false'}>{links.map(([label, href]) => <Link key={href} href={href} onClick={() => setOpen(false)}>{label}</Link>)}<Link className="launch" href="/app" onClick={() => setOpen(false)}>Launch Studio ↗</Link></nav>
-  </div></header>;
+  const pathname = usePathname();
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+  return (
+    <header
+      className="site-nav"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          setOpen(false);
+          document.getElementById('nav-toggle')?.focus();
+        }
+      }}
+    >
+      <div className="folio nav-row">
+        <Link href="/" className="wordmark" onClick={() => setOpen(false)} aria-label="NoirYield home">
+          NoirYield<span>.</span>
+        </Link>
+        <button
+          id="nav-toggle"
+          type="button"
+          className="nav-toggle pressable"
+          aria-label={open ? 'Close menu' : 'Open menu'}
+          aria-expanded={open}
+          aria-controls="site-links"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+          {open ? ' Close' : ' Menu'}
+        </button>
+        <nav id="site-links" aria-label="Primary" data-open={open ? 'true' : 'false'}>
+          {links.map(([label, href]) => {
+            const active =
+              href === '/' ? pathname === '/' : href === '/docs' ? pathname === '/docs' : false;
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                style={active ? { color: '#f4b728', fontWeight: 600 } : undefined}
+              >
+                {label}
+              </Link>
+            );
+          })}
+          <Link
+            className="launch pressable"
+            href="/app"
+            onClick={() => setOpen(false)}
+            aria-current={pathname === '/app' ? 'page' : undefined}
+          >
+            Launch Studio
+          </Link>
+        </nav>
+      </div>
+    </header>
+  );
 }

@@ -1,5 +1,177 @@
 'use client';
-import {useState} from 'react';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { Check, Copy, Eye, EyeOff } from 'lucide-react';
+import { Reveal } from '@/components/ui/primitives';
+
+/* Evidence ledger. Deployment facts corrected 21 Dec 2026: the patched
+   contracts are live on BSC Testnet Chain 97, Sourcify v2 6/6 exact_match,
+   verify:live 29/29 PASS. The old "pending deployment" copy was wrong. */
 export const venus = '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c';
-export function CopyValue({value}:{value:string}) {const [status,set]=useState('Copy');return <span><code>{value}</code> <button type="button" aria-live="polite" onClick={async()=>{try{await navigator.clipboard.writeText(value);set('Copied')}catch{set('Select text to copy')}}}>{status}</button></span>}
-export function ProofAndTrustSection(){return <section id="security" className="folio"><p className="kicker">05 / Evidence ledger</p><h2>Proof, not promises</h2><div className="proofGrid"><article><h3>01 · Contract provenance</h3><p>The Venus market is public. The vault manifest records pending deployment; Sourcify v2 exact-match is a verification target, not a certificate.</p><CopyValue value={venus}/><p><a href={'https://testnet.bscscan.com/address/'+venus}>Inspect Venus vBNB ↗</a></p></article><article><h3>02 · Adversarial Attack Lab</h3><p>Change the recipient, replay a spent note, or present a ghost leaf. The controls check proof binding, nullifier reuse and membership respectively.</p><a href="/app?tab=attack">Open Attack Lab →</a></article><article><h3>03 · Measured costs</h3><p>340,555 gas for a full exit; 871,150 for a partial harvest that writes a change-note. Spend and audit circuits measure 4,925 + 978 constraints respectively.</p><a href="/docs#circuits">Read circuit specifications →</a></article><article><h3>04 · Zero-key audit CLI</h3><p>The documented suite passed 68/68 tests. Replay the public checks against a deployed vault without a signer.</p><CopyValue value="pnpm verify:live"/><p><a href="/docs#quickstart">Verification guide →</a></p></article></div><h2>Security &amp; trust boundary</h2><div className="proofGrid"><article><h3>Never leaves browser RAM · 0B sent</h3><p>Spend secrets, salts, private Merkle paths and change-note secrets stay with the prover. A viewing-key disclosure is optional and cannot authorize a spend.</p></article><article><h3>Public on-chain on BSC Testnet</h3><p>Commitments, roots, nullifiers, withdrawn shares, recipient and relayer addresses are public. Timing and amounts are observable; a private note does not hide the whole transaction.</p></article></div><p>1Click quotes mainnet routes; the demo settles tBNB on chain 97, not ZEC on mainnet. The PSE ppot_0080_14.ptau transcript underlies setup; Phase 2 uses a single-contributor beacon. Mainnet requires an MPC ceremony and external audit.</p></section>}
+export const vault = '0x62E08dE70C857E1A3033EF84fA91CFc2eb5E88ca';
+export const adapter = '0x81D130e7395e8D74814056B3B346b35a616ba441';
+
+export function CopyValue({ value, label }: { value: string; label?: string }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  return (
+    <span className="addr-chip">
+      <code>{value}</code>
+      <button
+        type="button"
+        aria-live="polite"
+        aria-label={label ? `Copy ${label}` : `Copy ${value}`}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setStatus('copied');
+          } catch {
+            setStatus('manual');
+          }
+          window.setTimeout(() => setStatus('idle'), 2000);
+        }}
+      >
+        {status === 'copied' ? (
+          <>
+            <Check size={14} aria-hidden="true" /> Copied
+          </>
+        ) : status === 'manual' ? (
+          'Select text to copy'
+        ) : (
+          <>
+            <Copy size={14} aria-hidden="true" /> Copy
+          </>
+        )}
+      </button>
+    </span>
+  );
+}
+
+const cards = [
+  {
+    span: 7,
+    num: '01 · Live deployment, Chain 97',
+    title: 'The vault is deployed and source-verified',
+    body: 'Patched contracts were redeployed to BSC Testnet Chain 97 on 21 Dec 2026. Sourcify v2 reports 6/6 contracts exact_match (runtime and creation), and the zero-key live audit passes 29/29 checks. Inspect the vault yourself:',
+    extra: 'vault' as const,
+    link: { href: `https://testnet.bscscan.com/address/${vault}`, text: 'Inspect the vault on BscScan' },
+  },
+  {
+    span: 5,
+    num: '02 · Adversarial Attack Lab',
+    title: 'Try to break it, in your browser',
+    body: 'Change the recipient, replay a spent note, or present a ghost leaf. The controls check proof binding, nullifier reuse and membership, with real Groth16 proofs.',
+    link: { href: '/app?tab=attack', text: 'Open the Attack Lab' },
+  },
+  {
+    span: 5,
+    num: '03 · Measured costs',
+    title: 'Gas and circuit size, measured',
+    body: '340,555 gas for a full exit; 871,150 for a partial harvest that writes a change-note. Spend and audit circuits measure 4,925 + 978 constraints.',
+    link: { href: '/docs#circuits', text: 'Read the circuit specifications' },
+  },
+  {
+    span: 7,
+    num: '04 · Zero-key audit CLI',
+    title: 'Replay the public checks, no signer needed',
+    body: 'The documented suite passed 72/72 tests. One command replays the live checks against the deployed vault without any private key:',
+    extra: 'cli' as const,
+    link: { href: '/docs#quickstart', text: 'Verification guide' },
+  },
+];
+
+const privateItems = [
+  'Spend secret and note salt: the keys that move money',
+  'Merkle path: which leaf in the tree is yours',
+  'Change-note secrets after a partial harvest',
+  'Your shielded Zcash address and viewing key, unless you disclose them',
+];
+const publicItems = [
+  'Vault total, Venus pool size and live APY',
+  'Commitments, roots and nullifiers (hashes, not identities)',
+  'Withdrawn shares, recipient and relayer addresses',
+  'Timing and amounts of each transaction',
+];
+
+export function ProofAndTrustSection() {
+  return (
+    <section id="security" className="chapter folio" aria-labelledby="proof-title">
+      <div className="section-head">
+        <p className="kicker">04 / Evidence ledger</p>
+        <h2 id="proof-title">Proof, not promises</h2>
+        <p className="section-lede">
+          Every claim below links to something you can check: a contract address, a test command,
+          or an attack you can run yourself.
+        </p>
+      </div>
+
+      <div className="proof-grid2">
+        {cards.map((c, i) => (
+          <Reveal as="article" key={c.num} delay={i * 60} className="proof-card ny-lift" style={{ gridColumn: `span ${c.span}` }}>
+              <p className="num">{c.num}</p>
+              <h3>{c.title}</h3>
+              <p>{c.body}</p>
+              {c.extra === 'vault' && <CopyValue value={vault} label="vault address" />}
+              {c.extra === 'cli' && <CopyValue value="pnpm verify:live" label="verification command" />}
+              <p>
+                {c.link.href.startsWith('http') ? (
+                  <a href={c.link.href} target="_blank" rel="noreferrer">
+                    {c.link.text}
+                  </a>
+                ) : (
+                  <Link href={c.link.href}>{c.link.text}</Link>
+                )}
+              </p>
+          </Reveal>
+        ))}
+      </div>
+
+      <h2 style={{ marginTop: '3.5rem' }}>Security and trust boundary</h2>
+      <p className="section-lede">
+        Privacy here has a precise shape. This is exactly what stays hidden and what does not.
+      </p>
+      <div className="boundary-grid">
+        <Reveal className="boundary-card" delay={0}>
+          <div data-zone="private">
+            <h3>
+              <EyeOff size={18} aria-hidden="true" /> Never leaves your browser · 0B sent
+            </h3>
+            <ul>
+              {privateItems.map((t) => (
+                <li key={t}>
+                  <Check size={15} aria-hidden="true" /> <span>{t}</span>
+                </li>
+              ))}
+            </ul>
+            <p style={{ color: '#adb6c7', marginTop: '1rem', lineHeight: 1.65 }}>
+              A viewing-key disclosure is optional and read-only: it cannot authorize a spend.
+            </p>
+          </div>
+        </Reveal>
+        <Reveal className="boundary-card" delay={70}>
+          <div data-zone="public">
+            <h3>
+              <Eye size={18} aria-hidden="true" /> Public on BSC Testnet
+            </h3>
+            <ul>
+              {publicItems.map((t) => (
+                <li key={t}>
+                  <Check size={15} aria-hidden="true" /> <span>{t}</span>
+                </li>
+              ))}
+            </ul>
+            <p style={{ color: '#adb6c7', marginTop: '1rem', lineHeight: 1.65 }}>
+              Timing and amounts are observable. A private note hides ownership, not the whole
+              transaction.
+            </p>
+          </div>
+        </Reveal>
+      </div>
+      <p className="hero-hint" style={{ marginTop: '1.4rem', maxWidth: '68ch', lineHeight: 1.65 }}>
+        1Click quotes mainnet routes; the demo settles tBNB on Chain 97, not ZEC on mainnet. The
+        PSE ppot_0080_14.ptau transcript underlies setup; Phase 2 uses a single-contributor
+        beacon. Mainnet requires an MPC ceremony and an external audit.
+      </p>
+    </section>
+  );
+}

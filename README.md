@@ -84,7 +84,7 @@ pnpm install
 # 2. Build shared Zcash core package (runs automatically during @noiryield/web build on Vercel)
 pnpm --filter @noiryield/zcash-core build
 
-# 3. Run all 68 automated tests & strict TypeScript checks across all 4 packages
+# 3. Run all 72 automated tests & strict TypeScript checks across all 4 packages
 pnpm -r test
 pnpm -r typecheck
 
@@ -111,7 +111,7 @@ pnpm verify:live
 - **Honest Cross-Chain Testnet/Mainnet Boundary:**
   - `NoirYieldVault` executes live on **BSC Testnet (Chain ID 97)** using real Venus Protocol `vBNB` (`0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c`) — zero mainnet funds are ever spent during demos.
   - 1Click quotes (`/api/oneclick/quote`) query live Mainnet `ZEC ↔ BNB / BSC USDC / BSC USDT` solver rates (`dry: true` by default). On `exitMode = 1`, the live 1Click ZEC exit quote is cryptographically bound via `zecMemoHash` inside Groth16 `extDataHash`, while BSC Testnet `tBNB` settles safely to the user's fresh 0-history BSC exit wallet (never burning testnet `tBNB` to an unwatched Mainnet deposit address).
-  - Real Venus `vBNB` accrues live block-by-block APY (~5.28%); the optional `donateYield()` step in the 60-second Judge Mode is transparently labeled as a real on-chain Venus yield epoch distribution so judges can observe unmistakable positive realized profit within 1 block.
+  - Real Venus `vBNB` accrues live block-by-block APY (5.28% when measured on 18 Dec 2026; the current live rate is shown in the studio and whitepaper header); the optional `donateYield()` step in the 60-second Judge Mode is transparently labeled as a real on-chain Venus yield epoch distribution so judges can observe unmistakable positive realized profit within 1 block.
   - Groth16 Phase 2 keys use Ethereum Foundation's PSE Perpetual Powers of Tau (`ppot_0080_14.ptau`, 80+ contributions) with a documented single-contributor Phase 2 beacon for hackathon reproducibility; production mainnet requires a multi-party Phase 2 ceremony.
 
 ---

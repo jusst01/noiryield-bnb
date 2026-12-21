@@ -28,6 +28,7 @@ import {
 } from '@noiryield/zcash-core';
 import { decodeEventLog, hexToBytes, keccak256, sha256, toBytes } from 'viem';
 import { useNoirYield } from '@/lib/wallet-providers';
+import { PlainIntro } from '@/components/ui/primitives';
 import {
   BSC_TESTNET_CHAIN_ID,
   JUDGE_RELAY_LIMITS,
@@ -680,6 +681,12 @@ export function BridgeScriptDesk({
           </button>
         </div>
 
+        <PlainIntro
+          what="Ask the live 1Click market: what would swapping between shielded ZEC and BNB pay out right now? This only fetches a price quote. It moves no money."
+          youDo="Pick a direction and amount, then fetch the quote."
+          everyoneSees="Public market prices for the pair."
+          onlyYouKnow="That you asked, and the addresses you typed stay in this tab until you bind a quote."
+        />
         {/* Direction Pills */}
         <div className="mt-4 flex flex-wrap gap-2">
           {DIRECTION_OPTIONS.map((opt) => (
@@ -846,8 +853,14 @@ export function BridgeScriptDesk({
               {memoPreview.utf8Bytes} / {MAX_ZIP302_MEMO_BYTES} UTF-8 bytes
             </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Encodes canonical unpadded Base64URL <code className="font-mono text-[var(--text-primary)]">NY_LOCK</code> memos strictly for shielded addresses (<code className="font-mono">u1</code>/<code className="font-mono">zs1</code>). Transparent addresses are blocked by specification.
+          <PlainIntro
+            what="Build a payment QR code for a shielded Zcash wallet, with an encrypted memo attached. Only shielded addresses can carry memos; transparent addresses are refused on purpose."
+            youDo="Enter a shielded address and amount, then scan the QR with your wallet."
+            everyoneSees="Nothing until a wallet pays. The memo stays encrypted."
+            onlyYouKnow="The memo contents and who the payment is for."
+          />
+          <p className="mt-3 text-xs text-[var(--text-secondary)]">
+            Technical detail: encodes canonical unpadded Base64URL <code className="font-mono text-[var(--text-primary)]">NY_LOCK</code> memos strictly for shielded addresses (<code className="font-mono">u1</code>/<code className="font-mono">zs1</code>).
           </p>
 
           {/* Byte meter */}
@@ -1075,8 +1088,14 @@ export function BridgeScriptDesk({
                 {htlcNetwork === 'mainnet' ? 'P2SH t3 (0x1CBD)' : 'P2SH t2 (0x1CBA)'}
               </span>
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Compiles minimal CScriptNum timelocked HTLC redeemScripts with exact SHA-256 parity against EVM precompile <code className="font-mono text-[var(--text-primary)]">0x02</code> inside <code className="font-mono">NoirYieldVault.settleAtomicLockToYield()</code>.
+            <PlainIntro
+              what="A timelocked safe both chains understand: funds unlock with a secret password before the deadline, or refund after it. Neither side has to trust the other."
+              youDo="Generate a secret, check the locktimes, then run the live demo lock."
+              everyoneSees="The lock hash and deadlines. Not the secret."
+              onlyYouKnow="The secret preimage, until you reveal it to settle."
+            />
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              Technical detail: compiles minimal CScriptNum timelocked HTLC redeemScripts with exact SHA-256 parity against EVM precompile <code className="font-mono text-[var(--text-primary)]">0x02</code> inside <code className="font-mono">NoirYieldVault.settleAtomicLockToYield()</code>.
             </p>
           </div>
 

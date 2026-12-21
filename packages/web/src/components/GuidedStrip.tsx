@@ -17,13 +17,13 @@ export function GuidedStrip() {
   return (
     <section className="guided-strip" aria-label="What this studio does">
       <button type="button" className="guided-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <span><strong>New here? This is a private savings account demo.</strong> One click below runs the full journey with testnet money, no wallet needed. Here is what will happen:</span>
+        <span><strong>New here? This is a private savings account demo.</strong> One click below runs the full journey with testnet money, no wallet needed. That demo is the main path. Connecting your own wallet is optional and explained further down. Here is what will happen:</span>
         <ChevronDown size={18} aria-hidden="true" data-open={open} />
       </button>
       {open && (
         <ol className="guided-stages">
-          {STAGES.map(s => (
-            <li key={s.n}><span className="guided-num">{s.n}</span><div><strong>{s.title}</strong><p>{s.plain}</p></div></li>
+          {STAGES.map((s, i) => (
+            <li key={s.n} style={{ animationDelay: `${i * 60}ms` }}><span className="guided-num">{s.n}</span><div><strong>{s.title}</strong><p>{s.plain}</p></div></li>
           ))}
         </ol>
       )}

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { zeroAddress } from 'viem';
 import { useNoirYield } from '@/lib/wallet-providers';
+import { PlainIntro } from '@/components/ui/primitives';
 import {
   NOIR_YIELD_VAULT_ABI,
   SPEND_VERIFIER_ABI,
@@ -419,8 +420,14 @@ export function AttackLabTab() {
               </h2>
               <span className="ny-badge ny-badge-danger">LIVE ATTACK SIMULATION</span>
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Executes real in-browser BN254 Groth16 proofs (and live Chain 97 <code className="font-mono">eth_call</code> verification when deployed) to prove attacks fail deterministically at the pairing and state layer.
+            <PlainIntro
+              what="Three ways to cheat, run for real: redirect someone else payout, spend one note twice, invent a deposit. Each should be rejected. If one ever succeeds, that is a critical bug, and this lab would show it."
+              youDo="Run one attack or all three. Test proofs only, no real funds."
+              everyoneSees="The rejection reason for each attack."
+              onlyYouKnow="Nothing: no secrets leave this tab."
+            />
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              Technical detail: executes real in-browser BN254 Groth16 proofs (and live Chain 97 <code className="font-mono">eth_call</code> verification when deployed) to prove attacks fail deterministically at the pairing and state layer.
             </p>
           </div>
 
@@ -539,8 +546,14 @@ export function AttackLabTab() {
                 LIVE RPC READ
               </span>
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Direct <code className="font-mono">eth_call</code> metrics from live Venus market{' '}
+            <PlainIntro
+              what="The live Venus market your yield comes from, read straight from Chain 97: rate, cash, borrows. If these numbers freeze, the RPC status banner at the top explains why."
+              youDo="Just read. Refresh from the telemetry bar above."
+              everyoneSees="These same public market numbers."
+              onlyYouKnow="Your share of the pool, which is not in this table."
+            />
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              Technical detail: direct <code className="font-mono">eth_call</code> metrics from live Venus market{' '}
               <a
                 href={`${vaultConfig.explorerUrl}/address/${telemetry.venus.address}`}
                 target="_blank"
@@ -619,7 +632,13 @@ export function AttackLabTab() {
             <h2 className="text-base font-semibold text-[var(--text-primary)]">
               Contract Verification &amp; Sourcify Exact-Match Status
             </h2>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <PlainIntro
+              what="Proof the deployed contracts match the published source, checked by Sourcify. Six contracts, all exact_match on Chain 97. Click through and verify without trusting this page."
+              youDo="Open any contract on BscScan or Sourcify."
+              everyoneSees="Addresses, source code and match status."
+              onlyYouKnow="Nothing: this panel is fully public evidence."
+            />
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
               Manifest loaded from <code className="font-mono text-[var(--text-primary)]">packages/contracts/deployments/bscTestnet.json</code>.
             </p>
           </div>

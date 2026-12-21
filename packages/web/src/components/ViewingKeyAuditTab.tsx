@@ -25,6 +25,7 @@ import {
 } from '@noiryield/zcash-core';
 import { decodeEventLog } from 'viem';
 import { useNoirYield } from '@/lib/wallet-providers';
+import { PlainIntro } from '@/components/ui/primitives';
 import { BSC_TESTNET_CHAIN_ID, NOIR_YIELD_VAULT_ABI } from '@/lib/vault-config';
 import {
   createShieldedNote,
@@ -453,8 +454,14 @@ ${lastAuditReceipt.canonicalMessage}
               </h2>
               <span className="ny-badge ny-badge-verified">0B spendSecret DISCLOSED</span>
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Proves ownership of <code className="font-mono text-[var(--text-primary)]">(viewingKey, depositLeaf, nullifierHash, shares, DOMAIN)</code> in browser RAM in under a second so auditors can verify deposit-to-harvest continuity without spending authority.
+            <PlainIntro
+              what="Create a proof that one position is yours, safe to hand to an auditor. It reveals five values and nothing else. It cannot move money, like a read-only bank statement."
+              youDo="Pick a note and generate the proof. It takes under a second."
+              everyoneSees="Only the five disclosed values, if you share them."
+              onlyYouKnow="Your spending secret and all other notes."
+            />
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              Technical detail: proves ownership of <code className="font-mono text-[var(--text-primary)]">(viewingKey, depositLeaf, nullifierHash, shares, DOMAIN)</code> in browser RAM so auditors can verify deposit-to-harvest continuity without spending authority.
             </p>
           </div>
 
@@ -639,8 +646,14 @@ ${lastAuditReceipt.canonicalMessage}
                 {zcashAdapterKind === 'noir' ? 'NOIR WALLET' : 'SANDBOX SIGNER'}
               </span>
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Signs canonical JSON tax/compliance receipts using a privacy-preserving derived keypath (<code className="font-mono">m/44&apos;/133&apos;/2147483647&apos;/0/0</code>) verified by <code className="font-mono">@noir-wallet/sdk</code> <code className="font-mono">verifyMessageSignature</code>.
+            <PlainIntro
+              what="Sign a tax or compliance receipt with a derived key that cannot spend your shielded funds. Then try tampering with one byte and watch verification reject it."
+              youDo="Sign the receipt, then run the tamper test."
+              everyoneSees="The signed receipt you choose to share."
+              onlyYouKnow="Your main spending keys, which never sign this."
+            />
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              Technical detail: signs canonical JSON tax/compliance receipts using a privacy-preserving derived keypath (<code className="font-mono">m/44&apos;/133&apos;/2147483647&apos;/0/0</code>) verified by <code className="font-mono">@noir-wallet/sdk</code> <code className="font-mono">verifyMessageSignature</code>.
             </p>
           </div>
 
@@ -788,8 +801,14 @@ ${lastAuditReceipt.canonicalMessage}
             </h2>
             <span className="ny-badge ny-badge-amber">GET /api/zcash/tx</span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Classifies transparent vs Sapling/Orchard shielded pool exposure using live Zcash Mainnet explorers (Blockchair with ZcashExplorer failover).
+          <PlainIntro
+            what="Paste a Zcash transaction id and see how much of it was public versus shielded. A quick privacy check for any Zcash payment."
+            youDo="Paste a transaction id and inspect."
+            everyoneSees="Whatever that transaction already published."
+            onlyYouKnow="Nothing new: this reads public explorer data."
+          />
+          <p className="mt-3 text-xs text-[var(--text-secondary)]">
+            Technical detail: classifies transparent vs Sapling/Orchard shielded pool exposure using live Zcash Mainnet explorers (Blockchair with ZcashExplorer failover).
           </p>
 
           <div className="mt-3.5 flex gap-2">
@@ -923,8 +942,14 @@ ${lastAuditReceipt.canonicalMessage}
             </h2>
             <span className="ny-badge ny-badge-bnb">CHAIN 97 RPC</span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Inspects any BSC Testnet transaction receipt directly via Chain 97 RPC and decodes <code className="font-mono">NoirYieldVault</code> deposit/exit events.
+          <PlainIntro
+            what="Paste a BSC Testnet transaction hash and read its receipt in plain form, including decoded NoirYield deposit and exit events."
+            youDo="Paste a transaction hash and inspect."
+            everyoneSees="Whatever that transaction already published."
+            onlyYouKnow="Nothing new: this reads public Chain 97 data."
+          />
+          <p className="mt-3 text-xs text-[var(--text-secondary)]">
+            Technical detail: inspects any BSC Testnet transaction receipt directly via Chain 97 RPC and decodes <code className="font-mono">NoirYieldVault</code> deposit/exit events.
           </p>
 
           <div className="mt-3.5 flex gap-2">

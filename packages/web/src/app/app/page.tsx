@@ -20,15 +20,39 @@ import { BridgeScriptDesk } from '@/components/BridgeScriptDesk';
 import { ViewingKeyAuditTab } from '@/components/ViewingKeyAuditTab';
 import { AttackLabTab } from '@/components/AttackLabTab';
 import { useNoirYield } from '@/lib/wallet-providers';
+import { PlainIntro } from '@/components/ui/primitives';
 import { shortHex } from '@/lib/zk-prover';
 
 type TabId = 'vault' | 'bridge' | 'audit' | 'attack';
 
-const TAB_INTRO: Record<TabId, string> = {
-  vault: 'Try a testnet deposit, collect part of the yield, then withdraw the rest.',
-  bridge: 'Follow a transfer from the Zcash side of the bridge to BNB Smart Chain.',
-  audit: 'See which details a reviewer can read with a viewing key.',
-  attack: 'See what the vault rejects and why.',
+const TAB_INTRO: Record<
+  TabId,
+  { what: string; youDo: string; everyoneSees: string; onlyYouKnow: string }
+> = {
+  vault: {
+    what: 'This is the main room: a private savings account on testnet. The big button runs the whole journey for you. The panels below it let you do each step by hand.',
+    youDo: 'Press the 60 second flow, or deposit and harvest manually.',
+    everyoneSees: 'Vault totals, hashes, and payout addresses.',
+    onlyYouKnow: 'Which note is yours and what it is worth.',
+  },
+  bridge: {
+    what: 'This desk moves value between shielded Zcash and BNB Chain: live swap quotes, payment QR codes with encrypted memos, and timelocked atomic swaps.',
+    youDo: 'Fetch a quote, build a payment request, or compile a timelock script.',
+    everyoneSees: 'Quote prices and public lock hashes.',
+    onlyYouKnow: 'Your shielded address and the secret preimage.',
+  },
+  audit: {
+    what: 'Prove to an auditor or tax office that a position is yours, without giving them the power to spend it. Like showing a bank statement, not handing over your card and PIN.',
+    youDo: 'Pick a note and generate a viewing-key proof.',
+    everyoneSees: 'Only the five disclosed values you choose to share.',
+    onlyYouKnow: 'Your spending secret and every other note.',
+  },
+  attack: {
+    what: 'Try to cheat the vault three ways: redirect a payout, spend the same note twice, or invent a deposit that never happened. Watch each attack get rejected, and why.',
+    youDo: 'Run one attack, or all three.',
+    everyoneSees: 'That the attack failed, and the reason code.',
+    onlyYouKnow: 'Nothing extra: attacks use test proofs.',
+  },
 };
 
 const WORKSPACE_TABS: Array<{
@@ -59,7 +83,21 @@ const WORKSPACE_TABS: Array<{
 ];
 
 export default function StudioPage() {
-  return <><SiteNavbar /><Suspense fallback={<p>Opening Studio…</p>}><Studio /></Suspense></>;
+  return (
+    <>
+      <SiteNavbar />
+      <Suspense
+        fallback={
+          <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6" aria-label="Opening studio">
+            <div className="ny-skeleton" style={{ height: '5rem', marginBottom: '1rem' }} />
+            <div className="ny-skeleton" style={{ height: '16rem' }} />
+          </div>
+        }
+      >
+        <Studio />
+      </Suspense>
+    </>
+  );
 }
 
 function Studio() {
@@ -114,7 +152,7 @@ function Studio() {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`ny-btn px-3 py-2 text-xs sm:px-3.5 ${
+                  className={`ny-btn studio-tab px-3 py-2 text-xs sm:px-3.5 ${
                     isActive
                       ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
                       : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-white/[0.04] hover:text-[var(--text-primary)]'
@@ -130,9 +168,16 @@ function Studio() {
         </div>
 
         {/* Active Workspace View */}
-        <p className="mt-5 text-sm text-[var(--text-secondary)]">{TAB_INTRO[activeTab]}</p>
-        {query.get('demo') === '1' && activeTab === 'vault' && <aside className="mt-6 border-l-2 border-amber-400 pl-4">60-second walkthrough · No wallet required. Use the guided flow below to explore a deposit, harvest and audit on testnet.</aside>}
-        <div className="mt-6">
+        <PlainIntro {...TAB_INTRO[activeTab]} />
+        {query.get('demo') === '1' && activeTab === 'vault' && (
+          <aside className="ny-banner ny-banner-warn mt-5" role="status">
+            <span>
+              <strong>60 second walkthrough.</strong> No wallet required. Press the yellow button
+              in the panel below and watch each stage complete: deposit, earn, harvest, exit.
+            </span>
+          </aside>
+        )}
+        <div className="tab-panel mt-6" key={activeTab} role="tabpanel" aria-label={TAB_INTRO[activeTab].what}>
           {activeTab === 'vault' && <VaultWorkspace onJumpToTab={setActiveTab} />}
           {activeTab === 'bridge' && <BridgeScriptDesk onJumpToTab={setActiveTab} />}
           {activeTab === 'audit' && <ViewingKeyAuditTab />}
