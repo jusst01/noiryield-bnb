@@ -416,31 +416,58 @@ export async function fetchVaultMerkleTree(
         ? latestBlock - 25_000n
         : 0n;
 
-  const chunkSize = 4_500n;
+  // Public BSC testnet RPCs reject wide eth_getLogs ranges (-32005 limit
+  // exceeded); scan in <=500-block chunks and split adaptively on rejection.
+  const chunkSize = 500n;
   const depositLeaves: DepositLogLeaf[] = [];
   const exitLeaves: ExitLogChangeLeaf[] = [];
+  const depositEvent = NOIR_YIELD_VAULT_ABI.find(
+    (x) => x.type === 'event' && x.name === 'PrivateYieldDeposit',
+  )!;
+  const exitEvent = NOIR_YIELD_VAULT_ABI.find(
+    (x) => x.type === 'event' && x.name === 'PrivateYieldExit',
+  )!;
+
+  type AnyLog = { args: Record<string, unknown> };
+  const getLogsSplit = async (
+    event: typeof depositEvent | typeof exitEvent,
+    from: bigint,
+    to: bigint,
+    attempt = 0,
+  ): Promise<AnyLog[]> => {
+    try {
+      return (await publicClient.getLogs({
+        address: vaultAddress,
+        event: event as typeof depositEvent,
+        fromBlock: from,
+        toBlock: to,
+      })) as unknown as AnyLog[];
+    } catch (err) {
+      if (from < to) {
+        const mid = from + (to - from) / 2n;
+        const left = await getLogsSplit(event, from, mid, attempt);
+        const right = await getLogsSplit(event, mid + 1n, to, attempt);
+        return [...left, ...right];
+      }
+      if (attempt < 3) {
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+        return getLogsSplit(event, from, to, attempt + 1);
+      }
+      throw err;
+    }
+  };
 
   for (let from = startBlock; from <= latestBlock; from += chunkSize + 1n) {
     const to = from + chunkSize > latestBlock ? latestBlock : from + chunkSize;
     const [depLogs, exLogs] = await Promise.all([
-      publicClient.getLogs({
-        address: vaultAddress,
-        event: NOIR_YIELD_VAULT_ABI.find((x) => x.type === 'event' && x.name === 'PrivateYieldDeposit')!,
-        fromBlock: from,
-        toBlock: to,
-      }),
-      publicClient.getLogs({
-        address: vaultAddress,
-        event: NOIR_YIELD_VAULT_ABI.find((x) => x.type === 'event' && x.name === 'PrivateYieldExit')!,
-        fromBlock: from,
-        toBlock: to,
-      }),
+      getLogsSplit(depositEvent, from, to),
+      getLogsSplit(exitEvent, from, to),
     ]);
 
     for (const log of depLogs) {
       if (log.args.leaf !== undefined && log.args.leafIndex !== undefined) {
         depositLeaves.push({
-          leaf: log.args.leaf,
+          leaf: log.args.leaf as bigint,
           leafIndex: Number(log.args.leafIndex),
         });
       }
@@ -453,7 +480,7 @@ export async function fetchVaultMerkleTree(
       ) {
         exitLeaves.push({
           hasChangeNote: true,
-          newCommitment: log.args.newCommitment,
+          newCommitment: log.args.newCommitment as bigint,
           changeLeafIndex: Number(log.args.changeLeafIndex),
         });
       }

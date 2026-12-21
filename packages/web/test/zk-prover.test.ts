@@ -15,6 +15,7 @@ import {
   buildSpendCircuitInput,
   computeExtDataHash,
   createShieldedNote,
+  fetchVaultMerkleTree,
   formatGroth16Calldata,
   parseNoteBackup,
   reconstructMerkleTreeFromLogs,
@@ -411,4 +412,32 @@ describe('zk-prover: Depth-12 Merkle tree, extDataHash, note backup/restore & ci
       await (globalThis as any).curve_bn128?.terminate?.();
     }
   }, 30_000);
+});
+
+describe('fetchVaultMerkleTree getLogs chunking (RPC limit regression)', () => {
+  it('splits ranges when the RPC rejects wide eth_getLogs', async () => {
+    const ranges: Array<[bigint, bigint]> = [];
+    const mockClient = {
+      getBlockNumber: async () => 2_000n,
+      getLogs: async (args: { fromBlock: bigint; toBlock: bigint }) => {
+        ranges.push([args.fromBlock, args.toBlock]);
+        // Simulate data-seed style -32005 for ranges over 100 blocks.
+        if (args.toBlock - args.fromBlock > 100n) {
+          throw new Error('Request exceeds defined limit. Details: limit exceeded');
+        }
+        return [];
+      },
+      readContract: async () => 0n,
+    };
+    const result = await fetchVaultMerkleTree(
+      mockClient as never,
+      '0x62E08dE70C857E1A3033EF84fA91CFc2eb5E88ca',
+      1,
+    );
+    expect(result.scannedBlocks).toBe(1999);
+    // Every successful (leaf) range must be within the RPC limit; wide
+    // attempts only appear as parents that got split.
+    const leafRanges = ranges.filter(([f, t]) => t - f <= 100n);
+    expect(leafRanges.length).toBeGreaterThan(10);
+  });
 });

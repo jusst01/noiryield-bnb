@@ -42,6 +42,7 @@ import {
   createPublicClient,
   createWalletClient,
   custom,
+  fallback,
   hexToBytes,
   http,
   sha256,
@@ -52,6 +53,7 @@ import { generatePrivateKey, privateKeyToAccount, sign as signHash } from 'viem/
 import { bscTestnet } from 'viem/chains';
 import {
   BSC_TESTNET_CHAIN_ID,
+  BSC_TESTNET_RPC_FALLBACKS,
   BSC_TESTNET_VENUS_VBNB,
   NOIR_YIELD_VAULT_ABI,
   VENUS_VBNB_ABI,
@@ -390,7 +392,11 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
     () =>
       createPublicClient({
         chain: bscTestnet,
-        transport: http(vaultConfig.rpcUrl, { retryCount: 2, timeout: 10_000 }),
+        transport: fallback(
+          [vaultConfig.rpcUrl, ...BSC_TESTNET_RPC_FALLBACKS.filter((u) => u !== vaultConfig.rpcUrl)].map(
+            (url) => http(url, { retryCount: 1, timeout: 10_000 }),
+          ),
+        ),
       }),
     [vaultConfig.rpcUrl],
   );

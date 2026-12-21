@@ -3,7 +3,14 @@ import rawBscTestnetDeployment from '../../../contracts/deployments/bscTestnet.j
 
 export const BSC_TESTNET_CHAIN_ID = 97;
 export const BSC_TESTNET_VENUS_VBNB = '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c' as const;
-export const DEFAULT_BSC_TESTNET_RPC = 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
+// data-seed-prebsc rejects eth_getLogs with -32005 "limit exceeded" even for
+// 10-block ranges (verified live 2026-12-21); publicnode serves getLogs fine.
+export const DEFAULT_BSC_TESTNET_RPC = 'https://bsc-testnet-rpc.publicnode.com';
+export const BSC_TESTNET_RPC_FALLBACKS = [
+  'https://bsc-testnet-rpc.publicnode.com',
+  'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
+  'https://data-seed-prebsc-2-s1.bnbchain.org:8545',
+] as const;
 export const DEFAULT_BSC_TESTNET_EXPLORER = 'https://testnet.bscscan.com';
 export const ONECLICK_API_BASE = 'https://1click.chaindefuser.com/v0';
 
@@ -116,7 +123,8 @@ export function getVaultConfig(): VaultConfig {
     chainId: Number(deployment.chainId),
     network: deployment.network,
     status: deployment.status,
-    rpcUrl: rpcOverride || deployment.rpcUrl || DEFAULT_BSC_TESTNET_RPC,
+    // deployment.rpcUrl is the data-seed endpoint whose eth_getLogs is limit-blocked; prefer publicnode.
+    rpcUrl: rpcOverride || DEFAULT_BSC_TESTNET_RPC,
     explorerUrl: deployment.explorerUrl || DEFAULT_BSC_TESTNET_EXPLORER,
     deployBlock:
       envDeployBlock ??
