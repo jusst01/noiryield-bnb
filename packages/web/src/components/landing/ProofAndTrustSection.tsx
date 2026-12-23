@@ -3,14 +3,15 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
+import { getVaultConfig } from '@/lib/vault-config';
 import { Reveal } from '@/components/ui/primitives';
 
-/* Evidence ledger. Deployment facts corrected 21 Dec 2026: the patched
-   contracts are live on BSC Testnet Chain 97, Sourcify v2 6/6 exact_match,
-   verify:live 29/29 PASS. The old "pending deployment" copy was wrong. */
-export const venus = '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c';
-export const vault = '0x62E08dE70C857E1A3033EF84fA91CFc2eb5E88ca';
-export const adapter = '0x81D130e7395e8D74814056B3B346b35a616ba441';
+/* Evidence ledger reading live Chain 97 addresses directly from bscTestnet.json
+   via getVaultConfig() so UI never drifts from redeployments. */
+const _cfg = getVaultConfig();
+export const venus = _cfg.venusVbnb;
+export const vault = _cfg.vaultAddress ?? '';
+export const adapter = _cfg.adapterAddress ?? '';
 
 export function CopyValue({ value, label }: { value: string; label?: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
@@ -50,11 +51,11 @@ export function CopyValue({ value, label }: { value: string; label?: string }) {
 const cards = [
   {
     span: 7,
-    num: '01 · Live deployment, Chain 97',
-    title: 'The vault is deployed and source-verified',
-    body: 'Patched contracts were redeployed to BSC Testnet Chain 97 on 21 Dec 2026. Sourcify v2 reports 6/6 contracts exact_match (runtime and creation), and the zero-key live audit passes 29/29 checks. Inspect the vault yourself:',
+    num: '01 · Live V3 deployment, Chain 97',
+    title: 'Deployed, source-verified, and red-team hardened',
+    body: 'NoirYield V3 closes 1 HIGH, 3 MEDIUM (epoch rotation, residue quarantine, anti-squatting EIP-712 locks), and 1 LOW finding from BNB-2612-006. Sourcify v2 reports 6/6 exact_match (runtime + creation), and the zero-key live audit passes every check:',
     extra: 'vault' as const,
-    link: { href: `https://testnet.bscscan.com/address/${vault}`, text: 'Inspect the vault on BscScan' },
+    link: { href: '/proof', text: 'Open the full Proof Ledger (/proof)' },
   },
   {
     span: 5,
@@ -65,16 +66,16 @@ const cards = [
   },
   {
     span: 5,
-    num: '03 · Measured costs',
-    title: 'Gas and circuit size, measured',
-    body: '340,555 gas for a full exit; 871,150 for a partial harvest that writes a change-note. Spend and audit circuits measure 4,925 + 978 constraints.',
-    link: { href: '/docs#circuits', text: 'Read the circuit specifications' },
+    num: '03 · Formal Circuit Audit',
+    title: '4,925 + 978 constraints, 22 adversarial tests',
+    body: 'Line-by-line constraint audit of NoirYieldSpend, NoirYieldAudit, and DualMux Merkle proofs, backed by 22/22 witness and public-signal mutation tests.',
+    link: { href: '/proof#circuits', text: 'Inspect circuit audit & test matrix' },
   },
   {
     span: 7,
     num: '04 · Zero-key audit CLI',
-    title: 'Replay the public checks, no signer needed',
-    body: 'The documented suite passed 72/72 tests. One command replays the live checks against the deployed vault without any private key:',
+    title: 'Replay live Chain 97 & Mainnet leakage checks',
+    body: 'Zero private keys required. One command replays the live Chain 97 checks (including 50 bps relayer fee & active organic yield note), and another replays the BSC Mainnet leakage scan:',
     extra: 'cli' as const,
     link: { href: '/docs#quickstart', text: 'Verification guide' },
   },

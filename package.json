@@ -10,7 +10,9 @@
     "test": "pnpm -r --workspace-concurrency=1 test",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm -r build",
-    "verify:live": "node scripts/verify-live-bsc.mjs"
+    "verify:live": "node scripts/verify-live-bsc.mjs",
+    "measure:leakage": "node scripts/measure-bsc-leakage.mjs",
+    "record:accrual": "node scripts/record-venus-accrual.mjs"
   },
   "devDependencies": {
     "typescript": "^5.7.3",

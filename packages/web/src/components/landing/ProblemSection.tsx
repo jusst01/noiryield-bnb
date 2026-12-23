@@ -1,5 +1,7 @@
+import Link from 'next/link';
 import { Eye, EyeOff } from 'lucide-react';
 import { Reveal } from '@/components/ui/primitives';
+import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 
 /* Problem section, split composition: argument on the left, a concrete
    "what the explorer shows" ledger on the right. Ledger rows are an
@@ -83,6 +85,55 @@ export function ProblemSection() {
           </p>
         </Reveal>
       </div>
+
+      <Reveal delay={160}>
+        <div
+          className="proof-grid2"
+          style={{ marginTop: '2.2rem', gap: '1rem' }}
+          aria-label="Live BSC Mainnet empirical leakage study"
+        >
+          <article className="proof-card" style={{ gridColumn: 'span 4' }}>
+            <p className="num">BSC Mainnet · Venus vBNB</p>
+            <h3>{leakageData.venusVbnb.sameAddressRoundTripPct}% same-address round-trips</h3>
+            <p>
+              Across {leakageData.blockCount.toLocaleString('en-US')} blocks (~
+              {leakageData.windowHours}h rolling public RPC window):{' '}
+              <strong>{leakageData.venusVbnb.mintCount} Mint</strong> /{' '}
+              <strong>{leakageData.venusVbnb.redeemCount} Redeem</strong> events,{' '}
+              {leakageData.venusVbnb.sameAddressRoundTripCount}/
+              {leakageData.venusVbnb.uniqueRedeemers} redeemers reused their mint EOA, and{' '}
+              {leakageData.venusVbnb.repeatMinterPct}% repeated deposits. 100% EOA visibility.
+            </p>
+          </article>
+          <article className="proof-card" style={{ gridColumn: 'span 4' }}>
+            <p className="num">BSC Mainnet · Binance-Peg ZEC</p>
+            <h3>{leakageData.binancePegZec.transferCount.toLocaleString('en-US')} transfers in {leakageData.windowHours}h</h3>
+            <p>
+              <strong>{leakageData.binancePegZec.totalVolumeZec.toLocaleString('en-US')} ZEC</strong>{' '}
+              moved across {leakageData.binancePegZec.uniqueAddresses.toLocaleString('en-US')}{' '}
+              public addresses. Direct Venus overlap in this {leakageData.windowHours}h snapshot:{' '}
+              <strong>{leakageData.binancePegZec.overlapWithVenusAddressCount}</strong> (reported
+              honestly).
+            </p>
+          </article>
+          <article className="proof-card" style={{ gridColumn: 'span 4' }}>
+            <p className="num">Yield comparison · 90-day avg</p>
+            <h3>
+              {leakageData.yieldComparison.mainnetVenus90d?.avgApyPct.toFixed(4)}% vs 0% ZEC
+            </h3>
+            <p>
+              DeFiLlama 90-day average Venus vBNB APY (range{' '}
+              {leakageData.yieldComparison.mainnetVenus90d?.minApyPct.toFixed(4)}%–
+              {leakageData.yieldComparison.mainnetVenus90d?.maxApyPct.toFixed(4)}%) vs 0% on idle
+              shielded ZEC. Chain 97 Testnet rate:{' '}
+              {leakageData.yieldComparison.testnetVenusVbnb.supplyApyPct?.toFixed(2)}%.
+            </p>
+            <p style={{ marginBottom: 0 }}>
+              <Link href="/proof#leakage">Inspect snapshot &amp; replay command</Link>
+            </p>
+          </article>
+        </div>
+      </Reveal>
     </section>
   );
 }

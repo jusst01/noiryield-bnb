@@ -89,6 +89,14 @@ contract MockVenusVBNB is IVBNB {
         return _balances[owner];
     }
 
+    /// @notice Test helper simulating direct ERC-20 vBNB transfer (e.g. pre-bootstrap griefing).
+    function transfer(address to, uint256 amount) external returns (bool) {
+        require(_balances[msg.sender] >= amount, "MockVenusVBNB: insufficient balance");
+        _balances[msg.sender] -= amount;
+        _balances[to] += amount;
+        return true;
+    }
+
     function exchangeRateStored() external view override returns (uint256) {
         return exchangeRate;
     }

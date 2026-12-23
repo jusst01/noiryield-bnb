@@ -37,6 +37,13 @@ const LOG_SCAN_CHUNK_SIZE = 5000;
 const DEPOSIT_AMOUNT = ethers.parseEther('0.001');
 const DONATE_YIELD_AMOUNT = ethers.parseEther('0.0002');
 const ATOMIC_LOCK_AMOUNT = ethers.parseEther('0.0005');
+const ORGANIC_DEPOSIT_AMOUNT = ethers.parseEther('0.01');
+const PARTIAL_HARVEST_RELAYER_FEE_BPS = 50n; // 0.50% real on-chain relayer fee proof
+const ORGANIC_NOTE_PRIVATE_BACKUP_PATH = '/home/antigravity-orch/.noiryield-organic-note.json';
+const ORGANIC_ACCRUAL_EVIDENCE_PATH = path.resolve(
+  __dirname,
+  '../../../evidence/venus-organic-accrual.json',
+);
 
 interface WithdrawExtData {
   recipient: string;
@@ -297,6 +304,8 @@ async function main(): Promise<void> {
   const changeNoteSalt = randomFieldSecret();
   const atomicSpendSecret = randomFieldSecret();
   const atomicNoteSalt = randomFieldSecret();
+  const organicSpendSecret = randomFieldSecret();
+  const organicNoteSalt = randomFieldSecret();
   const secretGuardValues = [
     spendSecret1,
     noteSalt1,
@@ -304,6 +313,8 @@ async function main(): Promise<void> {
     changeNoteSalt,
     atomicSpendSecret,
     atomicNoteSalt,
+    organicSpendSecret,
+    organicNoteSalt,
   ].map((s) => s.toString());
 
   try {
@@ -343,8 +354,8 @@ async function main(): Promise<void> {
     const harvestRecipient = ethers.Wallet.createRandom().address;
     const ext1: WithdrawExtData = {
       recipient: harvestRecipient,
-      relayer: ethers.ZeroAddress,
-      relayerFeeBps: 0n,
+      relayer: signer.address,
+      relayerFeeBps: PARTIAL_HARVEST_RELAYER_FEE_BPS,
       exitMode: 0,
       zecMemoHash: ethers.ZeroHash,
     };
@@ -385,12 +396,20 @@ async function main(): Promise<void> {
     const harvestReceipt = await harvestTx.wait();
     const exit1Args = parseEventArgs(vault, harvestReceipt, 'PrivateYieldExit');
     const changeLeafIndex = Number(exit1Args.changeLeafIndex);
+    const harvestAssetsOut = BigInt(exit1Args.assetsOut);
+    const harvestRelayerFee = BigInt(exit1Args.relayerFee);
+    const expectedRelayerFee = (harvestAssetsOut * PARTIAL_HARVEST_RELAYER_FEE_BPS) / 10_000n;
+    if (harvestRelayerFee === 0n || harvestRelayerFee !== expectedRelayerFee) {
+      throw new Error(
+        `Relayer fee mismatch: got=${harvestRelayerFee} expected=${expectedRelayerFee} (assetsOut=${harvestAssetsOut})`,
+      );
+    }
     if (!exit1Args.hasChangeNote || BigInt(exit1Args.newCommitment) !== changeNote.leaf) {
       throw new Error('Change-note output missing or mismatched after partial harvest');
     }
     tree.insert(changeNote.leaf);
     console.log(
-      `[demo] 3/5 partialHarvest (~20%): tx=${harvestReceipt!.hash} recipient=${harvestRecipient} assetsOut=${exit1Args.assetsOut} changeLeafIndex=${changeLeafIndex} gas=${harvestReceipt!.gasUsed}`,
+      `[demo] 3/5 partialHarvest (~20%, 50bps fee): tx=${harvestReceipt!.hash} recipient=${harvestRecipient} assetsOut=${harvestAssetsOut} relayerFee=${harvestRelayerFee} changeLeafIndex=${changeLeafIndex} gas=${harvestReceipt!.gasUsed}`,
     );
 
     // 4. Full exit of change-note to brand-new random 0-history recipient address
@@ -437,7 +456,7 @@ async function main(): Promise<void> {
       `[demo] 4/5 fullExit (changeNote): tx=${fullExitReceipt!.hash} recipient=${fullExitRecipient} assetsOut=${exit2Args.assetsOut} gas=${fullExitReceipt!.gasUsed}`,
     );
 
-    // 5. createAtomicYieldLock (0.0005 tBNB, real sha256(preimage)) + settleAtomicLockToYield
+    // 5. EIP-712 authorized atomic lock (0.0005 tBNB, real sha256(preimage)) + settleAtomicLockToYield
     const preimage = ethers.hexlify(crypto.randomBytes(32));
     const hashlock = ethers.sha256(preimage);
     const latestBlock = await ethers.provider.getBlock('latest');
@@ -445,10 +464,40 @@ async function main(): Promise<void> {
     const timelock = BigInt(latestBlock.timestamp + 3600);
     const atomicPreNote = deriveNoteKeys(atomicSpendSecret, atomicNoteSalt, 0n, domain);
 
-    const lockCreateTx = await vault.createAtomicYieldLock(
+    const intentSignerWallet = ethers.Wallet.createRandom();
+    const intent = {
+      maker: signer.address,
       hashlock,
-      atomicPreNote.preCommitment,
+      preCommitment: atomicPreNote.preCommitment,
+      minAmount: ATOMIC_LOCK_AMOUNT,
+      minTimelock: timelock,
+      deadline: BigInt(latestBlock.timestamp + 1800),
+      nonce: BigInt(Date.now()),
+    };
+    const eip712Domain = {
+      name: 'NoirYieldVault',
+      version: '3',
+      chainId,
+      verifyingContract: vaultAddress,
+    };
+    const intentTypes = {
+      AtomicYieldIntent: [
+        { name: 'maker', type: 'address' },
+        { name: 'hashlock', type: 'bytes32' },
+        { name: 'preCommitment', type: 'uint256' },
+        { name: 'minAmount', type: 'uint256' },
+        { name: 'minTimelock', type: 'uint64' },
+        { name: 'deadline', type: 'uint64' },
+        { name: 'nonce', type: 'uint256' },
+      ],
+    };
+    const intentSignature = await intentSignerWallet.signTypedData(eip712Domain, intentTypes, intent);
+
+    const lockCreateTx = await vault.createAuthorizedAtomicYieldLock(
+      intent,
       timelock,
+      intentSignerWallet.address,
+      intentSignature,
       { value: ATOMIC_LOCK_AMOUNT },
     );
     const lockCreateReceipt = await lockCreateTx.wait();
@@ -500,6 +549,113 @@ async function main(): Promise<void> {
       throw new Error('Step 1 nullifier is unexpectedly unspent after partial harvest');
     }
 
+    // 7. Deposit active organic yield note (0.01 tBNB) for multi-week Venus accrual tracking (harvest Jan 12-13)
+    const organicPreNote = deriveNoteKeys(organicSpendSecret, organicNoteSalt, 0n, domain);
+    const orgTx = await vault.depositToPrivateYield(organicPreNote.preCommitment, {
+      value: ORGANIC_DEPOSIT_AMOUNT,
+    });
+    const orgReceipt = await orgTx.wait();
+    const orgArgs = parseEventArgs(vault, orgReceipt, 'PrivateYieldDeposit');
+    const orgLeaf = BigInt(orgArgs.leaf);
+    const orgLeafIndex = Number(orgArgs.leafIndex);
+    const orgShares = BigInt(orgArgs.shares);
+    const orgNote = deriveNoteKeys(organicSpendSecret, organicNoteSalt, orgShares, domain);
+    if (orgLeaf !== orgNote.leaf) {
+      throw new Error('Organic yield note leaf mismatch vs off-chain Poseidon derivation');
+    }
+    const orgBlock = await ethers.provider.getBlock(orgReceipt!.blockNumber);
+    const venusVbnbAddr: string = deployment.venusVbnb;
+    const vbnbRead = new ethers.Contract(
+      venusVbnbAddr,
+      [
+        'function exchangeRateStored() view returns (uint256)',
+        'function supplyRatePerBlock() view returns (uint256)',
+      ],
+      ethers.provider,
+    );
+    const [orgExRate, orgSupplyRate, orgSharePriceRay, orgTotalAssets, orgTotalShares] = await Promise.all([
+      vbnbRead.getFunction('exchangeRateStored')(),
+      vbnbRead.getFunction('supplyRatePerBlock')(),
+      vault.sharePriceRay(),
+      vault.totalManagedAssets(),
+      vault.totalShares(),
+    ]);
+    const nowIso = new Date().toISOString();
+
+    // Private backup saved strictly OUTSIDE git repo (chmod 600)
+    fs.writeFileSync(
+      ORGANIC_NOTE_PRIVATE_BACKUP_PATH,
+      `${JSON.stringify(
+        {
+          vaultAddress,
+          domain: domain.toString(),
+          leaf: orgLeaf.toString(),
+          leafIndex: orgLeafIndex,
+          shares: orgShares.toString(),
+          spendSecret: organicSpendSecret.toString(),
+          noteSalt: organicNoteSalt.toString(),
+          viewingKey: orgNote.viewingKey.toString(),
+          preCommitment: orgNote.preCommitment.toString(),
+          nullifierHash: orgNote.nullifierHash.toString(),
+          depositAssetsWei: ORGANIC_DEPOSIT_AMOUNT.toString(),
+          depositTxHash: orgReceipt!.hash,
+          depositedAt: nowIso,
+        },
+        null,
+        2,
+      )}\n`,
+      { mode: 0o600 },
+    );
+
+    // Public-only accrual tracking file (ZERO secrets!)
+    fs.mkdirSync(path.dirname(ORGANIC_ACCRUAL_EVIDENCE_PATH), { recursive: true });
+    const organicEvidence = {
+      schemaVersion: 1,
+      vaultAddress,
+      venusVbnb: venusVbnbAddr,
+      chainId,
+      targetHarvestWindow: '2027-01-12 to 2027-01-13 (pure organic Venus accrual, zero donateYield)',
+      active: true,
+      updatedAt: nowIso,
+      note: {
+        depositTxHash: orgReceipt!.hash,
+        blockNumber: orgReceipt!.blockNumber,
+        depositedAt: nowIso,
+        leaf: orgLeaf.toString(),
+        leafIndex: orgLeafIndex,
+        shares: orgShares.toString(),
+        nullifierHash: orgNote.nullifierHash.toString(),
+        depositAssetsWei: ORGANIC_DEPOSIT_AMOUNT.toString(),
+      },
+      snapshots: [
+        {
+          dateUtc: nowIso.slice(0, 10),
+          recordedAt: nowIso,
+          blockNumber: orgReceipt!.blockNumber,
+          blockTimestamp: orgBlock ? new Date(orgBlock.timestamp * 1000).toISOString() : nowIso,
+          exchangeRateStored: BigInt(orgExRate).toString(),
+          exchangeRateDelta: '0',
+          supplyRatePerBlock: BigInt(orgSupplyRate).toString(),
+          supplyApyPct: Number((((1 + (Number(orgSupplyRate) / 1e18) * 28800) ** 365 - 1) * 100).toFixed(4)),
+          sharePriceRay: orgSharePriceRay.toString(),
+          totalManagedAssetsWei: orgTotalAssets.toString(),
+          totalShares: orgTotalShares.toString(),
+          noteRedeemableWei: (await vault.previewRedeem(orgShares)).toString(),
+          accruedWei: '0',
+          leafExists: true,
+          nullifierSpent: false,
+        },
+      ],
+    };
+    const orgSerialized = JSON.stringify(organicEvidence, null, 2);
+    if (orgSerialized.includes('spendSecret') || orgSerialized.includes('noteSalt')) {
+      throw new Error('SECRET_LEAK_GUARD: Refusing to write secret fields to venus-organic-accrual.json');
+    }
+    writeJsonAtomic(ORGANIC_ACCRUAL_EVIDENCE_PATH, organicEvidence);
+    console.log(
+      `[demo] 7/7 organicNote (0.01 tBNB): tx=${orgReceipt!.hash} leafIndex=${orgLeafIndex} shares=${orgShares} privateBackup=${ORGANIC_NOTE_PRIVATE_BACKUP_PATH}`,
+    );
+
     const demoTxs = {
       executedAt: new Date().toISOString(),
       deposit: {
@@ -525,9 +681,13 @@ async function main(): Promise<void> {
         blockNumber: harvestReceipt!.blockNumber,
         gasUsed: harvestReceipt!.gasUsed.toString(),
         recipient: harvestRecipient,
+        relayer: signer.address,
+        relayerFeeBps: PARTIAL_HARVEST_RELAYER_FEE_BPS.toString(),
+        relayerFee: harvestRelayerFee.toString(),
+        recipientNet: (harvestAssetsOut - harvestRelayerFee).toString(),
         nullifierHash: note1.nullifierHash.toString(),
         withdrawnShares: withdrawnShares1.toString(),
-        assetsOut: BigInt(exit1Args.assetsOut).toString(),
+        assetsOut: harvestAssetsOut.toString(),
         newCommitment: changeNote.leaf.toString(),
         changeLeafIndex,
         newRoot: BigInt(exit1Args.newRoot).toString(),
@@ -550,6 +710,8 @@ async function main(): Promise<void> {
         hashlock,
         amount: ATOMIC_LOCK_AMOUNT.toString(),
         timelock: timelock.toString(),
+        authorizedIntent: true,
+        intentSigner: intentSignerWallet.address,
       },
       atomicLockSettle: {
         txHash: lockSettleReceipt!.hash,

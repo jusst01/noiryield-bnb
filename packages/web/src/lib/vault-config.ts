@@ -159,6 +159,58 @@ export function getVaultConfig(): VaultConfig {
 export const NOIR_YIELD_VAULT_ABI = [
   {
     type: 'function',
+    name: 'currentEpoch',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint32' }],
+  },
+  {
+    type: 'function',
+    name: 'protocolResidue',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'totalVaultBacking',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'EIP712_DOMAIN_SEPARATOR',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
+    name: 'createAuthorizedAtomicYieldLock',
+    stateMutability: 'payable',
+    inputs: [
+      {
+        name: 'intent',
+        type: 'tuple',
+        components: [
+          { name: 'maker', type: 'address' },
+          { name: 'hashlock', type: 'bytes32' },
+          { name: 'preCommitment', type: 'uint256' },
+          { name: 'minAmount', type: 'uint256' },
+          { name: 'minTimelock', type: 'uint64' },
+          { name: 'deadline', type: 'uint64' },
+          { name: 'nonce', type: 'uint256' },
+        ],
+      },
+      { name: 'timelock', type: 'uint64' },
+      { name: 'intentSigner', type: 'address' },
+      { name: 'signature', type: 'bytes' },
+    ],
+    outputs: [{ name: 'lockId', type: 'uint256' }],
+  },
+  {
+    type: 'function',
     name: 'depositToPrivateYield',
     stateMutability: 'payable',
     inputs: [{ name: 'preCommitment', type: 'uint256' }],
@@ -343,6 +395,24 @@ export const NOIR_YIELD_VAULT_ABI = [
       },
     ],
     outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'event',
+    name: 'MerkleTreeRotated',
+    inputs: [
+      { name: 'closedEpoch', type: 'uint32', indexed: true },
+      { name: 'newEpoch', type: 'uint32', indexed: true },
+      { name: 'archivedFinalRoot', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'UnownedResidueQuarantined',
+    inputs: [
+      { name: 'triggerNullifierHash', type: 'uint256', indexed: true },
+      { name: 'addedResidue', type: 'uint256', indexed: false },
+      { name: 'totalProtocolResidue', type: 'uint256', indexed: false },
+    ],
   },
   {
     type: 'event',

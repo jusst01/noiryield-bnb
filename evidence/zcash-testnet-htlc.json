@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "status": "awaiting_taz_funding",
+  "updatedAt": "2026-12-23T08:20:58.429Z",
+  "network": "zcash-testnet",
+  "consensusBranchId": "0x77190ad9",
+  "txVersion": "v5 (ZIP-225 / ZIP-244)",
+  "tipHeight": 4775749,
+  "fundingAddress": "tmHBWyLYPoDcYFE9Qg4MoCD7xL9BcDe43kt",
+  "balanceZat": "0",
+  "minimumRequiredZat": "50000",
+  "recommendedFundingTaz": "0.005",
+  "selfTestPassed": true,
+  "faucetComplianceNote": "Automated faucet claiming was intentionally skipped because public faucets enforce Turnstile CAPTCHA or Argon2id PoW gates. Fund the address manually via browser faucet/wallet, then run the replay command below.",
+  "p2shPreview": {
+    "p2shAddress": "t27zzafrFYAi6vGEwutPJZMTDtJ3Q2Uyqt4",
+    "scriptHashHex": "0febcb3674f3c42b495756d6e3d309f94acd4393",
+    "redeemScriptHex": "63a82040b9553d61147777d9d4206788781837cabdd6c67632ff3ea54af748a19a8e648876a91451ec28c05fa3f8b09e712ceb62c7b38200d5d07a88ac67048aa02b6bb17576a91451ec28c05fa3f8b09e712ceb62c7b38200d5d07a88ac68",
+    "hashlock": "0x40b9553d61147777d9d4206788781837cabdd6c67632ff3ea54af748a19a8e64",
+    "zip321Uri": "zcash:t27zzafrFYAi6vGEwutPJZMTDtJ3Q2Uyqt4"
+  },
+  "broadcastCommand": "node scripts/zcash-testnet-htlc.mjs --broadcast",
+  "explorerAddressUrl": "https://testnet.cipherscan.app/address/tmHBWyLYPoDcYFE9Qg4MoCD7xL9BcDe43kt",
+  "lockTx": null,
+  "claimTx": null
+}

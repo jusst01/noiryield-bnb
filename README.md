@@ -12,10 +12,10 @@ Holding shielded ZEC today forces an all-or-nothing trade-off:
 2. **Instant Doxxing on BNB Chain DeFi:** Even after routing shielded ZEC to BNB via 1Click or funding a NoirWallet EVM account, depositing into Venus or any BNB Chain money market from a public EOA permanently exposes your balance, deposit timing, compounding trajectory, and exit wallet on BscScan.
 3. **Fixed-Denomination Mixers Cannot Accrue Dynamic Yield:** Classic fixed-amount pools (`0.002 BNB` in → `0.002 BNB` out) cannot handle continuously growing ERC-4626/Venus share prices, partial yield harvests, or tax/compliance selective disclosure.
 
-### Competitive snapshot & security disclosure (20 Dec 2026)
+### Competitive snapshot & security disclosure (23 Dec 2026)
 
-- **HackQuest snapshot 20 Dec 2026:** 14 entries in Shielded Labs × NoirWallet (226 total hackathon entries) · **0 Yield Vaults**. The crowded slots are checkout (5 projects) and refuel/swap (6 projects); no other entry builds a shielded ZEC → private Venus yield vault.
-- **Security disclosure (honest status):** Testnet-only demo — do not use with real funds. Independent red-team audit (BNB-2612-006) found 1 HIGH / 3 MEDIUM / 1 LOW. The HIGH (HTLC settlement could fail when the note tree is full or Venus rejects the deposit, after the preimage is already public) and the LOW (shares minted from nominal BNB instead of measured Venus delta) were patched in BNB-2612-009 on 21 Dec 2026: settlement is now decoupled into an irrevocable escrow claim with permissionless retry conversion, and deposits mint from measured delta assets with a minShares guard — covered by adversarial tests (21/21 contract tests passing). The 3 MEDIUM findings remain open, the ZK circuits were not assessed by that red-team, and the patched contracts were redeployed to BSC Testnet Chain 97 on 21 Dec 2026 (Sourcify v2 6/6 exact_match, verify:live 29/29 PASS). Depth-12 capacity: 4,096 notes. Single-contributor Phase-2 beacon pending mainnet MPC ceremony. Relayer required for zero-ETH private gas.
+- **HackQuest live census 23 Dec 2026:** 324 total hackathon entries · 22 ZEC/NoirWallet entries · **0 Yield Vaults**. Crowded slots are refuel/swap (9 projects), checkout (4 projects), and lending (4 projects); no other entry builds a shielded ZEC → private Venus yield vault.
+- **Security disclosure (honest status — NoirYield V3):** Testnet-only demo — do not use with real funds. Independent red-team audit (`BNB-2612-006`) found 1 HIGH / 3 MEDIUM / 1 LOW. **All 5 findings are now patched in V3 (23 Dec 2026):** HIGH (decoupled irrevocable HTLC escrow + permissionless retry conversion), M1 (automatic Merkle epoch rotation after 4,096 leaves with archived final roots valid permanently & global nullifiers), M2 (explicit `protocolResidue` quarantine on 100% exit + clean `1.0x` re-bootstrap defending against direct `vBNB` transfer griefing), M3 (maker-scoped hashlock/preCommitment reservations + EIP-712 `AtomicYieldIntent` authorized locks), and LOW (delta-value share minting + `minShares` guard) — covered by **28/28 adversarial Hardhat tests**. Formal line-by-line ZK circuit audit is published in [`docs/CIRCUIT-AUDIT.md`](./docs/CIRCUIT-AUDIT.md) with **22/22 adversarial Groth16 tests**. Contracts were redeployed to BSC Testnet Chain 97 on 23 Dec 2026 (Sourcify v2 **6/6 `exact_match`**, `pnpm verify:live` **33/33 PASS**, 50 bps relayer fee verified on-chain, active organic yield note accruing daily). Final blind re-audit by Hermes #1 Astra (5-file Solidity + Circom scope) is queued prior to any mainnet micro-proof. Single-contributor Phase-2 beacon pending mainnet MPC ceremony. See [`JUDGES.md`](./JUDGES.md) for the complete claim-to-evidence map.
 
 **NoirYield closes that gap end-to-end:**
 - **Sticky DeFi TVL for BNB Chain:** Pooled deposits enter **real Venus Protocol `vBNB`** (`0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c` on BSC Testnet Chain ID 97 — live positive APY) via `VenusVBNBAdapter` with ERC-4626 virtual-share accounting.
@@ -46,19 +46,20 @@ For full cryptographic invariants, circuit wire specifications, Venus `2.2e26` e
 | Component | Metric / Proof | Status |
 |---|---|---|
 | `@noiryield/zcash-core` | Strict ZIP-321/302 (512B pass / 513B reject, transparent-memo `TransparentMemoNotAllowedError`), Zcash P2SH `OP_SHA256`+`OP_CLTV` (`t3`/`t2`, CScriptNum 32-bit locktime), Noir SDK `verifyMessageSignature` + 1-byte tamper reject | **12/12 Vitest PASS** |
-| `@noiryield/circuits` | `NoirYieldSpend(12)` (**4,925** `--O2` constraints), `NoirYieldAudit()` (**978** `--O2` constraints), PSE `ppot_0080_14.ptau` (`ZKey Ok!`), Circom `2.2.2`, pinned SHA-256 build script | **8/8 Groth16 PASS** |
-| `@noiryield/contracts` | `NoirYieldVault` + `VenusVBNBAdapter` + `NoirYieldSpendVerifier` + `NoirYieldAuditVerifier` + `PoseidonT3/T4` (Solidity `0.8.24`, `paris`, `viaIR: false`): full exit **340,555 gas**, partial harvest + change-note **871,150 gas**, deposit **790,353 gas**, atomic lock settle **783,209 gas** | **18/18 Adversarial Hardhat PASS** |
-| `@noiryield/web` | Next.js 15 App Router + `/api/oneclick/*` + `/api/zcash/tx` + nonce-safe `/api/judge-relay` + browser WASM provers + 4 workspaces + Attack Lab | **30/30 Vitest PASS**, `next build` exit 0 |
-| Localhost E2E Audit CLI | `deploy-bsc-testnet.ts` → `run-live-demo-txs.ts` → `scripts/verify-live-bsc.mjs` (0 private keys, 2-pass log resync + PC1/NC1a/NC1b/NC2a/NC2b) | **29/29 live checks PASS** (Chain 97, 21 Dec 2026) |
+| `@noiryield/circuits` | `NoirYieldSpend(12)` (**4,925** `--O2` constraints), `NoirYieldAudit()` (**978** `--O2` constraints), PSE `ppot_0080_14.ptau` (`ZKey Ok!`), Circom `2.2.2`, formal audit [`docs/CIRCUIT-AUDIT.md`](./docs/CIRCUIT-AUDIT.md) | **22/22 Groth16 PASS** |
+| `@noiryield/contracts` | `NoirYieldVault` V3 + `VenusVBNBAdapter` + verifiers + `PoseidonT3/T4` (Solidity `0.8.24`, `paris`, `viaIR: false`): closes HIGH, M1, M2, M3, LOW; full exit **370,528 gas**, partial harvest + change-note **876,152 gas**, deposit **801,240 gas**, atomic lock settle **850,143 gas** | **28/28 Adversarial Hardhat PASS** |
+| `@noiryield/web` | Next.js 15 App Router + `/proof` Proof Ledger + `/api/oneclick/*` + `/api/zcash/tx` + nonce-safe `/api/judge-relay` + browser WASM provers + Attack Lab | **31/31 Vitest PASS**, `next build` exit 0 |
+| Live E2E Audit CLI | `deploy-bsc-testnet.ts` → `run-live-demo-txs.ts` → `scripts/verify-live-bsc.mjs` (0 keys; includes 50 bps relayer fee, M2 residue check, organic yield note, leakage snapshot) | **33/33 live checks PASS** (Chain 97, 23 Dec 2026) |
+| BSC Mainnet Leakage Study | `pnpm measure:leakage` — read-only scan of Venus `vBNB` Mint/Redeem + Binance-Peg ZEC + 90-day DeFiLlama APY (`evidence/bsc-mainnet-leakage.json`, deterministic replay verified) | **VERIFIED** |
 
 ---
 
 ## Deployment Status & One-Command BSC Testnet Broadcast
 
 - **Current Manifest:** [`packages/contracts/deployments/bscTestnet.json`](./packages/contracts/deployments/bscTestnet.json) (`chainId: 97`, live Venus `vBNB`: `0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c`, status: `deployed`). Contract addresses, Sourcify `exact_match` status and demo transaction hashes are recorded in the manifest; the NoirYieldVault address is listed below after each redeploy.
-- **NoirYieldVault (Chain 97, redeployed 21 Dec 2026 WIB):** `0x62E08dE70C857E1A3033EF84fA91CFc2eb5E88ca`
-- **VenusVBNBAdapter (Chain 97):** `0x81D130e7395e8D74814056B3B346b35a616ba441`
-- **Sourcify v2:** 6/6 contracts `exact_match` (runtime + creation). **Live audit:** `pnpm verify:live` → ALL LIVE CHECKS PASS (29/29).
+- **NoirYieldVault (Chain 97, V3 redeployed 23 Dec 2026):** `0x0699bFabDFdF6CAB53E621378dC41AC848D45256`
+- **VenusVBNBAdapter (Chain 97):** `0x4Da5e89Feb0466cE6A70b4bAB604704F7C286185`
+- **Sourcify v2:** 6/6 contracts `exact_match` (runtime + creation). **Live audit:** `pnpm verify:live` → ALL LIVE CHECKS PASS (33/33).
 - **Deploy, Verify Sourcify API v2 Exact-Match, Run Live Demo TXs & Audit (0 Mainnet Cost):**
 
 ```bash
@@ -84,14 +85,17 @@ pnpm install
 # 2. Build shared Zcash core package (runs automatically during @noiryield/web build on Vercel)
 pnpm --filter @noiryield/zcash-core build
 
-# 3. Run all 72 automated tests & strict TypeScript checks across all 4 packages
-pnpm -r test
-pnpm -r typecheck
+# 3. Run all 93 automated tests & strict TypeScript checks across all 4 packages
+pnpm test
+pnpm typecheck
 
-# 4. Verify Sourcify API v2 standard-JSON payload generation (6/6 contracts)
+# 4. Replay the BSC Mainnet leakage study snapshot (read-only, zero keys)
+pnpm measure:leakage -- --replay-from 140982169 --replay-to 140992168
+
+# 5. Verify Sourcify API v2 standard-JSON payload generation (6/6 contracts)
 node packages/contracts/scripts/verify-sourcify.mjs --dry-run
 
-# 5. Build and run the Next.js 15 Privacy DeFi Studio locally
+# 6. Build and run the Next.js 15 Privacy DeFi Studio locally
 pnpm --filter @noiryield/web build
 pnpm --filter @noiryield/web start -p 3000
 ```

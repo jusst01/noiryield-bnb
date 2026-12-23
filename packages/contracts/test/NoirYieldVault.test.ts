@@ -1229,45 +1229,58 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     expect(recBalAfter - recBalBefore).to.be.closeTo(ethers.parseEther('0.055'), 10n);
   });
 
-  it('10. Rejects duplicate hashlock (HashlockAlreadyUsed) and duplicate preCommitment (PreCommitmentAlreadyUsed)', async () => {
+  it('10. Maker-scoped reservations (M3): same maker duplicate reverts, unrelated callers/direct deposits unaffected pre-settlement, post-settlement globally closed', async () => {
     const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, bob] = await ethers.getSigners();
     const value = ethers.parseEther('0.001');
     const timelock = BigInt((await time.latest()) + 3600);
 
-    const hashlock1 = ethers.sha256(ethers.toUtf8Bytes('dup-hashlock-1'));
+    const preimage1 = ethers.keccak256(ethers.toUtf8Bytes('dup-hashlock-1'));
+    const hashlock1 = ethers.sha256(preimage1);
     const hashlock2 = ethers.sha256(ethers.toUtf8Bytes('dup-hashlock-2'));
     const pre1 = deriveNoteKeys(1001n, 2001n, 0n, sys.domain).preCommitment;
     const pre2 = deriveNoteKeys(1002n, 2002n, 0n, sys.domain).preCommitment;
     const pre3 = deriveNoteKeys(1003n, 2003n, 0n, sys.domain).preCommitment;
 
-    // Create lock 0 with (hashlock1, pre1)
-    await sys.vault.createAtomicYieldLock(hashlock1, pre1, timelock, { value });
+    // Create lock 0 with (hashlock1, pre1) as Alice
+    await sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre1, timelock, { value });
 
-    // Duplicate hashlock with fresh preCommitment reverts HashlockAlreadyUsed
+    // Same maker (Alice) duplicate hashlock reverts HashlockAlreadyUsed
     await expect(
-      sys.vault.createAtomicYieldLock(hashlock1, pre2, timelock, { value }),
+      sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre2, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'HashlockAlreadyUsed');
 
-    // Duplicate preCommitment on another atomic lock reverts PreCommitmentAlreadyUsed
+    // Same maker (Alice) duplicate preCommitment on another atomic lock reverts PreCommitmentAlreadyUsed
     await expect(
-      sys.vault.createAtomicYieldLock(hashlock2, pre1, timelock, { value }),
+      sys.vault.connect(alice).createAtomicYieldLock(hashlock2, pre1, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'PreCommitmentAlreadyUsed');
 
-    // Duplicate preCommitment on direct deposit reverts PreCommitmentAlreadyUsed
-    await expect(sys.vault.depositToPrivateYield(pre1, { value })).to.be.revertedWithCustomError(
-      sys.vault,
-      'PreCommitmentAlreadyUsed',
-    );
+    // Unrelated maker (Bob) is NOT blocked by Alice's pending lock (anti-squatting M3)
+    await expect(
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, timelock, { value }),
+    ).to.not.be.reverted;
 
     // Direct deposit using pre3, then repeating pre3 on deposit and lock both revert PreCommitmentAlreadyUsed
-    await sys.vault.depositToPrivateYield(pre3, { value });
-    await expect(sys.vault.depositToPrivateYield(pre3, { value })).to.be.revertedWithCustomError(
+    await sys.vault.connect(alice).depositToPrivateYield(pre3, { value });
+    await expect(sys.vault.connect(alice).depositToPrivateYield(pre3, { value })).to.be.revertedWithCustomError(
       sys.vault,
       'PreCommitmentAlreadyUsed',
     );
     await expect(
-      sys.vault.createAtomicYieldLock(hashlock2, pre3, timelock, { value }),
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock2, pre3, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'PreCommitmentAlreadyUsed');
+
+    // Once Alice settles lock 0, hashlock1 & pre1 are permanently closed globally
+    await sys.vault.connect(bob).settleAtomicLockToYield(0n, preimage1);
+    expect(await sys.vault.hashlockSettled(hashlock1)).to.equal(true);
+    expect(await sys.vault.hashlockUsed(hashlock1)).to.equal(true);
+    await expect(sys.vault.connect(bob).depositToPrivateYield(pre1, { value })).to.be.revertedWithCustomError(
+      sys.vault,
+      'PreCommitmentAlreadyUsed',
+    );
+    await expect(
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, timelock, { value }),
+    ).to.be.revertedWithCustomError(sys.vault, 'HashlockAlreadyUsed');
   });
 
   it('11. RevertingMaker on expired lock: expireAtomicLock succeeds (credits claimableRefunds) and claimRefund recovers via pull pattern', async () => {
@@ -1929,8 +1942,8 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       })
     ).wait();
 
-    // Simulate the tree filling up between lock creation and settlement:
-    // slot 280 packs currentRootIndex (low uint32) + nextLeafIndex (high uint32).
+    // Simulate max epoch + full Merkle tree (exhausted uint32 epoch counter):
+    // slot 280 packs currentRootIndex (0..31) | nextLeafIndex (32..63) | currentEpoch (64..95).
     const vaultAddress = await sys.vault.getAddress();
     const packedSlot = 280n;
     const original = BigInt(await ethers.provider.getStorage(vaultAddress, packedSlot));
@@ -1938,9 +1951,10 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     await ethers.provider.send('hardhat_setStorageAt', [
       vaultAddress,
       ethers.toBeHex(packedSlot, 32),
-      ethers.toBeHex((4096n << 32n) | currentRootIndex, 32),
+      ethers.toBeHex((0xffffffffn << 64n) | (4096n << 32n) | currentRootIndex, 32),
     ]);
     expect(await sys.vault.nextLeafIndex()).to.equal(4096n);
+    expect(await sys.vault.currentEpoch()).to.equal(0xffffffffn);
 
     const settleTx = await sys.vault.connect(settler).settleAtomicLockToYield(0n, preimage);
     await expect(settleTx).to.emit(sys.vault, 'AtomicLockSettledToEscrow');
@@ -1996,6 +2010,686 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const dep = getDepositEventArgs(sys.vault, receipt);
     expect(dep.shares).to.equal(previewDelta);
     expect(await sys.vault.totalManagedAssets()).to.equal(expectedDelta);
+  });
+
+  it('21. M1 epoch rotation at 4,096 leaves: old epoch final root stays valid past 256-root ring eviction, partial harvest inserts change-note into new epoch, nullifier stays global', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, bob, recipient] = await ethers.getSigners();
+    const vaultAddress = await sys.vault.getAddress();
+    const packedSlot = 280n;
+    const minDeposit = ethers.parseEther('0.0005');
+
+    // Deposit Alice's note in Epoch 0 (leaf index 0)
+    const spendSecret = 210121012101n;
+    const noteSalt = 210221022102n;
+    const preA = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain).preCommitment;
+    const depAReceipt = await (
+      await sys.vault.connect(alice).depositToPrivateYield(preA, { value: ethers.parseEther('0.01') })
+    ).wait();
+    const depA = getDepositEventArgs(sys.vault, depAReceipt);
+    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sys.domain);
+    sys.tree.insert(depA.leaf);
+
+    const epoch0Root = await sys.vault.getLastRoot();
+    const epoch0Merkle = sys.tree.getProof(0);
+    expect(epoch0Merkle.root).to.equal(epoch0Root);
+
+    // Fast-forward nextLeafIndex to 4096 while keeping currentRootIndex & epoch0Root untouched
+    const original = BigInt(await ethers.provider.getStorage(vaultAddress, packedSlot));
+    const currentRootIndex = original & 0xffffffffn;
+    await ethers.provider.send('hardhat_setStorageAt', [
+      vaultAddress,
+      ethers.toBeHex(packedSlot, 32),
+      ethers.toBeHex((4096n << 32n) | currentRootIndex, 32),
+    ]);
+    expect(await sys.vault.nextLeafIndex()).to.equal(4096n);
+    expect(await sys.vault.currentEpoch()).to.equal(0n);
+
+    // Next deposit triggers automatic epoch rotation (Epoch 0 -> Epoch 1)
+    const preB = deriveNoteKeys(2103n, 2104n, 0n, sys.domain).preCommitment;
+    const rotTx = await sys.vault.connect(bob).depositToPrivateYield(preB, { value: minDeposit });
+    await expect(rotTx)
+      .to.emit(sys.vault, 'MerkleTreeRotated')
+      .withArgs(0n, 1n, epoch0Root);
+    const rotReceipt = await rotTx.wait();
+    const depB = getDepositEventArgs(sys.vault, rotReceipt);
+
+    expect(depB.leafIndex).to.equal(0);
+    expect(await sys.vault.currentEpoch()).to.equal(1n);
+    expect(await sys.vault.nextLeafIndex()).to.equal(1n);
+    expect(await sys.vault.archivedEpochFinalRoot(0n)).to.equal(epoch0Root);
+    expect(await sys.vault.archivedRoots(epoch0Root)).to.equal(true);
+
+    // Evict epoch0Root from the 256-slot circular ring buffer by making 260 more deposits in Epoch 1
+    const epoch1Tree = new PoseidonMerkleTree(TREE_DEPTH);
+    epoch1Tree.insert(depB.leaf);
+    for (let i = 1; i <= 260; i += 1) {
+      const preI = poseidon2([21_000_000n + BigInt(i), DOMAIN_VK]);
+      const rec = await (
+        await sys.vault.connect(bob).depositToPrivateYield(preI, { value: minDeposit })
+      ).wait();
+      epoch1Tree.insert(getDepositEventArgs(sys.vault, rec).leaf);
+    }
+    expect(await sys.vault.getLastRoot()).to.equal(epoch1Tree.getRoot());
+    expect(await sys.vault.isKnownRoot(epoch0Root)).to.equal(true);
+
+    // Partial harvest of Epoch 0 note using archived epoch0Root inserts change-note into Epoch 1
+    const withdrawnShares = depA.shares / 2n;
+    const changeShares = depA.shares - withdrawnShares;
+    const changeSecret = 210521052105n;
+    const changeSalt = 210621062106n;
+    const changeNote = deriveNoteKeys(changeSecret, changeSalt, changeShares, sys.domain);
+
+    const ext: WithdrawExtData = {
+      recipient: recipient!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const proof = await proveSpend({
+      root: epoch0Root,
+      nullifierHash: noteA.nullifierHash,
+      withdrawnShares,
+      newCommitment: changeNote.leaf,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret,
+      noteSalt,
+      oldShares: depA.shares,
+      pathElements: epoch0Merkle.pathElements,
+      pathIndices: epoch0Merkle.pathIndices,
+      newSpendSecret: changeSecret,
+      newNoteSalt: changeSalt,
+      changeShares,
+    });
+
+    const harvestReceipt = await (
+      await sys.vault.privateWithdrawOrHarvest(
+        proof.a,
+        proof.b,
+        proof.c,
+        epoch0Root,
+        noteA.nullifierHash,
+        withdrawnShares,
+        changeNote.leaf,
+        ext,
+      )
+    ).wait();
+    const exitEv = getExitEventArgs(sys.vault, harvestReceipt);
+    expect(exitEv.changeLeafIndex).to.equal(261);
+    expect(await sys.vault.nullifierSpent(noteA.nullifierHash)).to.equal(true);
+
+    // Global nullifier blocks replay across epochs
+    await expect(
+      sys.vault.privateWithdrawOrHarvest(
+        proof.a,
+        proof.b,
+        proof.c,
+        epoch0Root,
+        noteA.nullifierHash,
+        withdrawnShares,
+        changeNote.leaf,
+        ext,
+      ),
+    ).to.be.revertedWithCustomError(sys.vault, 'NullifierAlreadySpent');
+  });
+
+  it('22. M1 partial harvest change-note triggers auto-rotation when nextLeafIndex == 4096, and new change-note exits cleanly from Epoch 1', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, recipient1, recipient2] = await ethers.getSigners();
+    const vaultAddress = await sys.vault.getAddress();
+    const packedSlot = 280n;
+
+    const spendSecret = 220122012201n;
+    const noteSalt = 220222022202n;
+    const preA = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain).preCommitment;
+    const depAReceipt = await (
+      await sys.vault.connect(alice).depositToPrivateYield(preA, { value: ethers.parseEther('0.01') })
+    ).wait();
+    const depA = getDepositEventArgs(sys.vault, depAReceipt);
+    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sys.domain);
+    sys.tree.insert(depA.leaf);
+
+    const epoch0Root = await sys.vault.getLastRoot();
+    const epoch0Merkle = sys.tree.getProof(0);
+
+    // Set nextLeafIndex = 4096 right before Alice's partial harvest
+    const original = BigInt(await ethers.provider.getStorage(vaultAddress, packedSlot));
+    const currentRootIndex = original & 0xffffffffn;
+    await ethers.provider.send('hardhat_setStorageAt', [
+      vaultAddress,
+      ethers.toBeHex(packedSlot, 32),
+      ethers.toBeHex((4096n << 32n) | currentRootIndex, 32),
+    ]);
+
+    const withdrawn1 = depA.shares / 4n;
+    const changeShares = depA.shares - withdrawn1;
+    const changeSecret = 220322032203n;
+    const changeSalt = 220422042204n;
+    const changeNote = deriveNoteKeys(changeSecret, changeSalt, changeShares, sys.domain);
+
+    const ext1: WithdrawExtData = {
+      recipient: recipient1!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const proof1 = await proveSpend({
+      root: epoch0Root,
+      nullifierHash: noteA.nullifierHash,
+      withdrawnShares: withdrawn1,
+      newCommitment: changeNote.leaf,
+      extDataHash: computeExtDataHashOffchain(ext1),
+      domain: sys.domain,
+      spendSecret,
+      noteSalt,
+      oldShares: depA.shares,
+      pathElements: epoch0Merkle.pathElements,
+      pathIndices: epoch0Merkle.pathIndices,
+      newSpendSecret: changeSecret,
+      newNoteSalt: changeSalt,
+      changeShares,
+    });
+
+    const tx1 = await sys.vault.privateWithdrawOrHarvest(
+      proof1.a,
+      proof1.b,
+      proof1.c,
+      epoch0Root,
+      noteA.nullifierHash,
+      withdrawn1,
+      changeNote.leaf,
+      ext1,
+    );
+    await expect(tx1).to.emit(sys.vault, 'MerkleTreeRotated').withArgs(0n, 1n, epoch0Root);
+    const receipt1 = await tx1.wait();
+    const exit1 = getExitEventArgs(sys.vault, receipt1);
+
+    expect(exit1.changeLeafIndex).to.equal(0);
+    expect(await sys.vault.currentEpoch()).to.equal(1n);
+    expect(await sys.vault.nextLeafIndex()).to.equal(1n);
+
+    // Build fresh Epoch 1 Merkle tree with changeNote at leaf 0 and exit 100%
+    const epoch1Tree = new PoseidonMerkleTree(TREE_DEPTH);
+    epoch1Tree.insert(changeNote.leaf);
+    const epoch1Merkle = epoch1Tree.getProof(0);
+    expect(epoch1Merkle.root).to.equal(await sys.vault.getLastRoot());
+
+    const ext2: WithdrawExtData = {
+      recipient: recipient2!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const proof2 = await proveSpend({
+      root: epoch1Merkle.root,
+      nullifierHash: changeNote.nullifierHash,
+      withdrawnShares: changeShares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext2),
+      domain: sys.domain,
+      spendSecret: changeSecret,
+      noteSalt: changeSalt,
+      oldShares: changeShares,
+      pathElements: epoch1Merkle.pathElements,
+      pathIndices: epoch1Merkle.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+
+    await expect(
+      sys.vault.privateWithdrawOrHarvest(
+        proof2.a,
+        proof2.b,
+        proof2.c,
+        epoch1Merkle.root,
+        changeNote.nullifierHash,
+        changeShares,
+        0n,
+        ext2,
+      ),
+    ).to.not.be.reverted;
+    expect(await sys.vault.totalShares()).to.equal(0n);
+  });
+
+  it('23. M2 explicit residue quarantine on 100% exit: unowned virtual-share donation is quarantined, totalManagedAssets resets to 0 and sharePriceRay resets to 1e27', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, donor, recipient] = await ethers.getSigners();
+
+    const depositAmount = ethers.parseEther('0.001');
+    const donation = ethers.parseEther('1.0');
+    const spendSecret = 230123012301n;
+    const noteSalt = 230223022302n;
+    const pre = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain).preCommitment;
+    const depReceipt = await (
+      await sys.vault.connect(alice).depositToPrivateYield(pre, { value: depositAmount })
+    ).wait();
+    const dep = getDepositEventArgs(sys.vault, depReceipt);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    sys.tree.insert(dep.leaf);
+
+    await sys.vault.connect(donor).donateYield({ value: donation });
+
+    const ext: WithdrawExtData = {
+      recipient: recipient!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const merkle = sys.tree.getProof(0);
+    const proof = await proveSpend({
+      root: merkle.root,
+      nullifierHash: note.nullifierHash,
+      withdrawnShares: dep.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret,
+      noteSalt,
+      oldShares: dep.shares,
+      pathElements: merkle.pathElements,
+      pathIndices: merkle.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+
+    const tx = await sys.vault.privateWithdrawOrHarvest(
+      proof.a,
+      proof.b,
+      proof.c,
+      merkle.root,
+      note.nullifierHash,
+      dep.shares,
+      0n,
+      ext,
+    );
+    await expect(tx).to.emit(sys.vault, 'UnownedResidueQuarantined');
+    const receipt = await tx.wait();
+    const exitEv = getExitEventArgs(sys.vault, receipt);
+
+    expect(await sys.vault.totalShares()).to.equal(0n);
+    const residue = await sys.vault.protocolResidue();
+    const backing = await sys.vault.totalVaultBacking();
+    expect(residue).to.be.gt(0n);
+    expect(residue).to.equal(backing);
+    expect(await sys.vault.totalManagedAssets()).to.equal(0n);
+    expect(await sys.vault.sharePriceRay()).to.equal(10n ** 27n);
+    expect(exitEv.assetsOut).to.equal(depositAmount + donation - residue);
+  });
+
+  it('24. M2 anti-inflation re-bootstrap after 100% exit with non-zero protocolResidue', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, attacker, victim, recipient1, recipient2] = await ethers.getSigners();
+
+    const s1 = 24012401n;
+    const salt1 = 24022402n;
+    const pre1 = deriveNoteKeys(s1, salt1, 0n, sys.domain).preCommitment;
+    const dep1 = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(alice).depositToPrivateYield(pre1, { value: ethers.parseEther('0.001') })).wait(),
+    );
+    const note1 = deriveNoteKeys(s1, salt1, dep1.shares, sys.domain);
+    sys.tree.insert(dep1.leaf);
+    await sys.vault.connect(alice).donateYield({ value: ethers.parseEther('0.5') });
+
+    const ext1: WithdrawExtData = {
+      recipient: recipient1!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const m1 = sys.tree.getProof(0);
+    const p1 = await proveSpend({
+      root: m1.root,
+      nullifierHash: note1.nullifierHash,
+      withdrawnShares: dep1.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext1),
+      domain: sys.domain,
+      spendSecret: s1,
+      noteSalt: salt1,
+      oldShares: dep1.shares,
+      pathElements: m1.pathElements,
+      pathIndices: m1.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+    await sys.vault.privateWithdrawOrHarvest(p1.a, p1.b, p1.c, m1.root, note1.nullifierHash, dep1.shares, 0n, ext1);
+    expect(await sys.vault.totalShares()).to.equal(0n);
+    expect(await sys.vault.protocolResidue()).to.be.gt(0n);
+    expect(await sys.vault.totalManagedAssets()).to.equal(0n);
+
+    const attPre = deriveNoteKeys(2403n, 2404n, 0n, sys.domain).preCommitment;
+    const attDep = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(attacker).depositToPrivateYield(attPre, { value: ethers.parseEther('0.0005') })).wait(),
+    );
+    sys.tree.insert(attDep.leaf);
+    await sys.vault.connect(attacker).donateYield({ value: ethers.parseEther('1.0') });
+
+    const victimAmount = ethers.parseEther('0.001');
+    const vs = 24052405n;
+    const vsalt = 24062406n;
+    const vPre = deriveNoteKeys(vs, vsalt, 0n, sys.domain).preCommitment;
+    const vDep = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(victim).depositToPrivateYield(vPre, { value: victimAmount })).wait(),
+    );
+    const vNote = deriveNoteKeys(vs, vsalt, vDep.shares, sys.domain);
+    sys.tree.insert(vDep.leaf);
+
+    expect(vDep.shares).to.be.gt(400_000_000_000_000n);
+    const ext2: WithdrawExtData = {
+      recipient: recipient2!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const m2 = sys.tree.getProof(vDep.leafIndex);
+    const p2 = await proveSpend({
+      root: m2.root,
+      nullifierHash: vNote.nullifierHash,
+      withdrawnShares: vDep.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext2),
+      domain: sys.domain,
+      spendSecret: vs,
+      noteSalt: vsalt,
+      oldShares: vDep.shares,
+      pathElements: m2.pathElements,
+      pathIndices: m2.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+    const balBefore = await ethers.provider.getBalance(recipient2!.address);
+    await sys.vault.privateWithdrawOrHarvest(p2.a, p2.b, p2.c, m2.root, vNote.nullifierHash, vDep.shares, 0n, ext2);
+    expect((await ethers.provider.getBalance(recipient2!.address)) - balBefore).to.be.gte(victimAmount - 10n);
+  });
+
+  it('25. M2 direct vBNB transfer pre-bootstrap griefing defense: unowned vBNB is quarantined on first deposit and victim mints at clean 1.0x', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [attacker, victim, exitAddr] = await ethers.getSigners();
+    const adapterAddr = await sys.adapter.getAddress();
+
+    const griefAmount = ethers.parseEther('1.0');
+    await sys.mockVBNB.connect(attacker).mint({ value: griefAmount });
+    const attVBal = await sys.mockVBNB.balanceOf(attacker!.address);
+    await sys.mockVBNB.connect(attacker).transfer(adapterAddr, attVBal);
+
+    expect(await sys.vault.totalShares()).to.equal(0n);
+    expect(await sys.vault.sharePriceRay()).to.equal(10n ** 27n);
+    expect(await sys.vault.totalVaultBacking()).to.equal(griefAmount);
+
+    const victimAmount = ethers.parseEther('0.0005');
+    const vs = 25012501n;
+    const vsalt = 25022502n;
+    const vPre = deriveNoteKeys(vs, vsalt, 0n, sys.domain).preCommitment;
+    const depTx = await sys.vault.connect(victim).depositToPrivateYield(vPre, { value: victimAmount });
+    await expect(depTx)
+      .to.emit(sys.vault, 'UnownedResidueQuarantined')
+      .withArgs(0n, griefAmount, griefAmount);
+    const vDep = getDepositEventArgs(sys.vault, await depTx.wait());
+    const vNote = deriveNoteKeys(vs, vsalt, vDep.shares, sys.domain);
+    sys.tree.insert(vDep.leaf);
+
+    expect(vDep.shares).to.equal(victimAmount * 1000n);
+    expect(await sys.vault.protocolResidue()).to.equal(griefAmount);
+    expect(await sys.vault.totalManagedAssets()).to.equal(victimAmount);
+
+    const ext: WithdrawExtData = {
+      recipient: exitAddr!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const m = sys.tree.getProof(0);
+    const p = await proveSpend({
+      root: m.root,
+      nullifierHash: vNote.nullifierHash,
+      withdrawnShares: vDep.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret: vs,
+      noteSalt: vsalt,
+      oldShares: vDep.shares,
+      pathElements: m.pathElements,
+      pathIndices: m.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+    const balBefore = await ethers.provider.getBalance(exitAddr!.address);
+    await sys.vault.privateWithdrawOrHarvest(p.a, p.b, p.c, m.root, vNote.nullifierHash, vDep.shares, 0n, ext);
+    expect((await ethers.provider.getBalance(exitAddr!.address)) - balBefore).to.be.gte(victimAmount - 10n);
+  });
+
+  it('26. M3 anti-squatting + anti-dummy-lock settlement front-run via maker-scoped reservations and EIP-712 authorized locks', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [squatter, maker, taker, exitAddr] = await ethers.getSigners();
+    const { chainId } = await ethers.provider.getNetwork();
+    const vaultAddr = await sys.vault.getAddress();
+
+    const preimage = ethers.keccak256(ethers.toUtf8Bytes('m3-legit-atomic-preimage'));
+    const hashlock = ethers.sha256(preimage);
+    const spendSecret = 260126012601n;
+    const noteSalt = 260226022602n;
+    const pre1 = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain).preCommitment;
+    const pre2 = deriveNoteKeys(26032603n, 26042604n, 0n, sys.domain).preCommitment;
+    const nowTs = await time.latest();
+    const timelock = BigInt(nowTs + 3600);
+
+    await sys.vault
+      .connect(squatter)
+      .createAtomicYieldLock(hashlock, pre1, timelock, { value: ethers.parseEther('0.0005') });
+    await sys.vault
+      .connect(squatter)
+      .createAtomicYieldLock(ethers.sha256(ethers.toUtf8Bytes('dummy-2')), pre2, timelock, {
+        value: ethers.parseEther('0.0005'),
+      });
+
+    // (a) Direct deposit with pre2 is NOT blocked by squatter's pending lock
+    const directDep = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(taker).depositToPrivateYield(pre2, { value: ethers.parseEther('0.001') })).wait(),
+    );
+    sys.tree.insert(directDep.leaf);
+
+    // (b) Legitimate Maker creates EIP-712 authorized atomic lock (0.05 ether) signed by Taker
+    const intent = {
+      maker: maker!.address,
+      hashlock,
+      preCommitment: pre1,
+      minAmount: ethers.parseEther('0.05'),
+      minTimelock: timelock,
+      deadline: BigInt(nowTs + 1800),
+      nonce: 1n,
+    };
+    const eip712Domain = {
+      name: 'NoirYieldVault',
+      version: '3',
+      chainId,
+      verifyingContract: vaultAddr,
+    };
+    const types = {
+      AtomicYieldIntent: [
+        { name: 'maker', type: 'address' },
+        { name: 'hashlock', type: 'bytes32' },
+        { name: 'preCommitment', type: 'uint256' },
+        { name: 'minAmount', type: 'uint256' },
+        { name: 'minTimelock', type: 'uint64' },
+        { name: 'deadline', type: 'uint64' },
+        { name: 'nonce', type: 'uint256' },
+      ],
+    };
+    const sig = await taker!.signTypedData(eip712Domain, types, intent);
+
+    const authTx = await sys.vault
+      .connect(maker)
+      .createAuthorizedAtomicYieldLock(intent, timelock, taker!.address, sig, {
+        value: ethers.parseEther('0.05'),
+      });
+    await expect(authTx).to.emit(sys.vault, 'AtomicYieldLockAuthorized');
+
+    // (c) Squatter front-runs settlement on their dummy lock (lockId 0) FIRST
+    const squatterSettle = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(squatter).settleAtomicLockToYield(0n, preimage)).wait(),
+    );
+    sys.tree.insert(squatterSettle.leaf);
+
+    // Maker's legitimate lock (lockId 2, 0.05 ether) STILL settles into its own distinct leaf!
+    const makerSettle = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(taker).settleAtomicLockToYield(2n, preimage)).wait(),
+    );
+    sys.tree.insert(makerSettle.leaf);
+    expect(makerSettle.leaf).to.not.equal(squatterSettle.leaf);
+
+    // Taker withdraws the 0.05 ether note via Groth16
+    const takerNote = deriveNoteKeys(spendSecret, noteSalt, makerSettle.shares, sys.domain);
+    const ext: WithdrawExtData = {
+      recipient: exitAddr!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const m = sys.tree.getProof(makerSettle.leafIndex);
+    const p = await proveSpend({
+      root: m.root,
+      nullifierHash: takerNote.nullifierHash,
+      withdrawnShares: makerSettle.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret,
+      noteSalt,
+      oldShares: makerSettle.shares,
+      pathElements: m.pathElements,
+      pathIndices: m.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+    const balBefore = await ethers.provider.getBalance(exitAddr!.address);
+    await sys.vault.privateWithdrawOrHarvest(p.a, p.b, p.c, m.root, takerNote.nullifierHash, makerSettle.shares, 0n, ext);
+    expect((await ethers.provider.getBalance(exitAddr!.address)) - balBefore).to.be.closeTo(
+      ethers.parseEther('0.05'),
+      10n,
+    );
+
+    // (d) Post-settlement: hashlockSettled permanently prevents ANY maker from reopening hashlock
+    expect(await sys.vault.hashlockSettled(hashlock)).to.equal(true);
+    await expect(
+      sys.vault.connect(exitAddr).createAtomicYieldLock(
+        hashlock,
+        deriveNoteKeys(99n, 100n, 0n, sys.domain).preCommitment,
+        timelock,
+        { value: ethers.parseEther('0.001') },
+      ),
+    ).to.be.revertedWithCustomError(sys.vault, 'HashlockAlreadyUsed');
+  });
+
+  it('27. M3 EIP-712 intent negative controls: reverts on UnauthorizedMaker, InsufficientLockAmount, InvalidTimelock, IntentExpired, InvalidIntentSignature, IntentAlreadyUsed', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [maker, signer, wrongSigner, interloper] = await ethers.getSigners();
+    const { chainId } = await ethers.provider.getNetwork();
+    const vaultAddr = await sys.vault.getAddress();
+
+    const nowTs = await time.latest();
+    const timelock = BigInt(nowTs + 3600);
+    const minAmount = ethers.parseEther('0.01');
+    const hashlock = ethers.sha256(ethers.toUtf8Bytes('intent-neg-ctrl'));
+    const pre = deriveNoteKeys(2701n, 2702n, 0n, sys.domain).preCommitment;
+
+    const eip712Domain = {
+      name: 'NoirYieldVault',
+      version: '3',
+      chainId,
+      verifyingContract: vaultAddr,
+    };
+    const types = {
+      AtomicYieldIntent: [
+        { name: 'maker', type: 'address' },
+        { name: 'hashlock', type: 'bytes32' },
+        { name: 'preCommitment', type: 'uint256' },
+        { name: 'minAmount', type: 'uint256' },
+        { name: 'minTimelock', type: 'uint64' },
+        { name: 'deadline', type: 'uint64' },
+        { name: 'nonce', type: 'uint256' },
+      ],
+    };
+
+    const intent = {
+      maker: maker!.address,
+      hashlock,
+      preCommitment: pre,
+      minAmount,
+      minTimelock: timelock,
+      deadline: BigInt(nowTs + 600),
+      nonce: 77n,
+    };
+    const validSig = await signer!.signTypedData(eip712Domain, types, intent);
+    const wrongSig = await wrongSigner!.signTypedData(eip712Domain, types, intent);
+
+    await expect(
+      sys.vault
+        .connect(interloper)
+        .createAuthorizedAtomicYieldLock(intent, timelock, signer!.address, validSig, { value: minAmount }),
+    ).to.be.revertedWithCustomError(sys.vault, 'UnauthorizedMaker');
+
+    await expect(
+      sys.vault
+        .connect(maker)
+        .createAuthorizedAtomicYieldLock(intent, timelock, signer!.address, validSig, {
+          value: minAmount - 1n,
+        }),
+    ).to.be.revertedWithCustomError(sys.vault, 'InsufficientLockAmount');
+
+    await expect(
+      sys.vault
+        .connect(maker)
+        .createAuthorizedAtomicYieldLock(intent, timelock - 1n, signer!.address, validSig, { value: minAmount }),
+    ).to.be.revertedWithCustomError(sys.vault, 'InvalidTimelock');
+
+    await expect(
+      sys.vault
+        .connect(maker)
+        .createAuthorizedAtomicYieldLock(intent, timelock, signer!.address, wrongSig, { value: minAmount }),
+    ).to.be.revertedWithCustomError(sys.vault, 'InvalidIntentSignature');
+
+    await expect(
+      sys.vault
+        .connect(maker)
+        .createAuthorizedAtomicYieldLock(intent, timelock, signer!.address, validSig, { value: minAmount }),
+    ).to.not.be.reverted;
+
+    await expect(
+      sys.vault
+        .connect(maker)
+        .createAuthorizedAtomicYieldLock(intent, timelock, signer!.address, validSig, { value: minAmount }),
+    ).to.be.revertedWithCustomError(sys.vault, 'IntentAlreadyUsed');
+
+    const expIntent = { ...intent, nonce: 78n, deadline: BigInt(nowTs + 10) };
+    const expSig = await signer!.signTypedData(eip712Domain, types, expIntent);
+    await time.increaseTo(BigInt(nowTs + 20));
+    await expect(
+      sys.vault
+        .connect(maker)
+        .createAuthorizedAtomicYieldLock(expIntent, timelock, signer!.address, expSig, { value: minAmount }),
+    ).to.be.revertedWithCustomError(sys.vault, 'IntentExpired');
   });
 
 });

@@ -11,6 +11,7 @@ const links = [
   ['Overview', '/'],
   ['How It Works', '/#how-it-works'],
   ['Compare', '/#compare'],
+  ['Proof Ledger', '/proof'],
   ['Docs & Whitepaper', '/docs'],
 ] as const;
 
@@ -49,7 +50,13 @@ export function SiteNavbar() {
         <nav id="site-links" aria-label="Primary" data-open={open ? 'true' : 'false'}>
           {links.map(([label, href]) => {
             const active =
-              href === '/' ? pathname === '/' : href === '/docs' ? pathname === '/docs' : false;
+              href === '/'
+                ? pathname === '/'
+                : href === '/docs'
+                  ? pathname === '/docs'
+                  : href === '/proof'
+                    ? pathname === '/proof'
+                    : false;
             return (
               <Link
                 key={href}

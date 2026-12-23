@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Check, ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { getVaultConfig } from '@/lib/vault-config';
 import { CopyValue } from '@/components/landing/ProofAndTrustSection';
 import { DocsToc, LiveApyStat } from './DocsChrome';
 
@@ -261,16 +262,20 @@ function GasBars() {
 }
 
 function ChapterVisual({ id }: { id: string }) {
+  const cfg = getVaultConfig();
+  const vaultAddr = cfg.vaultAddress ?? 'pending';
+  const adapterAddr = cfg.adapterAddress ?? 'pending';
+  const exactCount = Object.values(cfg.sourcify ?? {}).filter((s) => s.match === 'exact_match').length;
   if (id === 'purpose')
     return (
       <div className="callout" data-tone="warn" role="note">
-        <h3>Read this first: honest status</h3>
+        <h3>Read this first: honest status (V3)</h3>
         <p>
-          Testnet-only demo, do not use with real funds. A red-team audit found 1 HIGH / 3 MEDIUM
-          / 1 LOW. The HIGH and LOW were patched on 21 Dec 2026 and redeployed; the{' '}
-          <strong>3 MEDIUM findings remain open</strong> and the{' '}
-          <strong>ZK circuits were not assessed</strong> by that audit. Full disclosure text is in
-          this chapter below, unabridged.
+          Testnet-only demo, do not use with real funds. All findings from red-team audit
+          BNB-2612-006 (<strong>1 HIGH, 3 MEDIUM, 1 LOW</strong>) are now patched in NoirYield V3
+          with 28/28 Hardhat tests, a line-by-line formal circuit audit (
+          <code>docs/CIRCUIT-AUDIT.md</code>), and 22/22 adversarial Groth16 circuit tests. An
+          independent blind re-audit by Hermes #1 Astra is queued before any mainnet micro-proof.
         </p>
       </div>
     );
@@ -307,30 +312,33 @@ function ChapterVisual({ id }: { id: string }) {
       <>
         <div className="doc-cards">
           <article className="doc-card">
-            <h3 style={{ marginTop: 0 }}>Live on BSC Testnet Chain 97</h3>
-            <p>Redeployed 21 Dec 2026 with the HIGH/LOW patch included.</p>
-            <CopyValue value="0x62E08dE70C857E1A3033EF84fA91CFc2eb5E88ca" label="vault address" />
+            <h3 style={{ marginTop: 0 }}>Live V3 on BSC Testnet Chain 97</h3>
+            <p>Includes HIGH, LOW, and all 3 MEDIUM (M1/M2/M3) patches + 50 bps relayer fee.</p>
+            <CopyValue value={vaultAddr} label="vault address" />
           </article>
           <article className="doc-card">
             <h3 style={{ marginTop: 0 }}>VenusVBNBAdapter</h3>
             <p>Supplies the pooled vault balance to the real Venus vBNB market.</p>
-            <CopyValue value="0x81D130e7395e8D74814056B3B346b35a616ba441" label="adapter address" />
+            <CopyValue value={adapterAddr} label="adapter address" />
           </article>
           <article className="doc-card">
             <h3 style={{ marginTop: 0 }}>Verification</h3>
             <p>
-              Sourcify v2: <strong>6/6 exact_match</strong>. Zero-key live audit:{' '}
-              <strong>verify:live 29/29 PASS</strong> (21 Dec 2026).
+              Sourcify v2: <strong>{exactCount}/6 exact_match</strong>. Zero-key live audit:{' '}
+              <strong>verify:live 33/33 PASS</strong>.
+            </p>
+            <p style={{ marginBottom: 0 }}>
+              <Link href="/proof">Open Proof Ledger (/proof)</Link>
             </p>
           </article>
         </div>
         <div className="callout" data-tone="warn" role="note">
           <h3>Security disclosure for this deployment</h3>
           <p>
-            Testnet demo only. Red-team found 1 HIGH / 3 MEDIUM / 1 LOW; HIGH and LOW patched in
-            BNB-2612-009 (21 Dec 2026, adversarial tests passing),{' '}
-            <strong>3 MEDIUM remain open, ZK circuits were not assessed</strong> by that audit,
-            and this live deployment includes the patch.
+            Testnet demo only. All BNB-2612-006 findings (1 HIGH / 3 MEDIUM / 1 LOW) are patched in
+            V3 and covered by adversarial contract (28/28) and circuit (22/22) tests; formal blind
+            re-audit (Hermes #1 Astra) and mainnet Phase-2 MPC remain required before real user
+            funds.
           </p>
         </div>
       </>
@@ -449,8 +457,8 @@ export function WhitepaperView() {
           </div>
           <div className="paper-stat">
             <small>Live verification</small>
-            <strong>29/29 checks</strong>
-            <small>Sourcify 6/6 exact_match, 21 Dec 2026.</small>
+            <strong>33/33 checks</strong>
+            <small>Sourcify 6/6 exact_match · V3 Chain 97.</small>
           </div>
         </dl>
       </header>
@@ -484,7 +492,7 @@ export function WhitepaperView() {
               {id === 'venus-adapter' && (
                 <>
                   <p>Venus vBNB market on Chain 97:</p>
-                  <CopyValue value="0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c" label="Venus vBNB address" />
+                  <CopyValue value={getVaultConfig().venusVbnb} label="Venus vBNB address" />
                 </>
               )}
             </section>

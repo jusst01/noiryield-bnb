@@ -57,7 +57,7 @@ export function HeroSection() {
         </div>
         <div>
           <dt>Verified tests</dt>
-          <dd>72 / 72</dd>
+          <dd>93 / 93</dd>
         </div>
         <div>
           <dt>Testnet vault · Sourcify 6/6</dt>

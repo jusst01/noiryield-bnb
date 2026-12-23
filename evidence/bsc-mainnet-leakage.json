@@ -1,0 +1,502 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-12-23T08:23:56.862Z",
+  "chainId": 56,
+  "rpcUrl": "https://bsc-rpc.publicnode.com",
+  "fromBlock": 140982169,
+  "toBlock": 140992168,
+  "blockCount": 10000,
+  "fromTimestamp": "2026-12-23T07:08:46.000Z",
+  "toTimestamp": "2026-12-23T08:23:49.000Z",
+  "windowHours": 1.25,
+  "secondsPerBlock": 0.4503,
+  "replayCommand": "pnpm measure:leakage -- --replay-from 140982169 --replay-to 140992168",
+  "venusVbnb": {
+    "contract": "0xA07c5b74C9B40447a954e1466938b865b6BBea36",
+    "mintCount": 20,
+    "redeemCount": 3,
+    "totalMintedBnb": "0.5229",
+    "totalRedeemedBnb": "0.0001",
+    "uniqueMinters": 4,
+    "uniqueRedeemers": 3,
+    "uniqueParticipants": 5,
+    "sameAddressRoundTripCount": 2,
+    "sameAddressRoundTripPct": 66.67,
+    "repeatMinterCount": 2,
+    "repeatMinterPct": 50,
+    "publicEoaVisibilityPct": 100,
+    "liveSupplyRatePerBlock": "1003157",
+    "liveExchangeRateStored": "249475817734698708230395274",
+    "liveSupplyApyPct": 0.007,
+    "sampleMintTxs": [
+      {
+        "txHash": "0xef945fe47949ffbc19a97fba1a6713e587aae3e5f966def38093fba40c07a106",
+        "blockNumber": 140982515,
+        "minter": "0xfBe7…F6B4",
+        "amountBnb": "0.059000",
+        "explorerUrl": "https://bscscan.com/tx/0xef945fe47949ffbc19a97fba1a6713e587aae3e5f966def38093fba40c07a106"
+      },
+      {
+        "txHash": "0xce2d7afc7a532ef139ac2da1abe07e21ad44a438faa6f885647c7d4a7f03207d",
+        "blockNumber": 140982966,
+        "minter": "0xfBe7…F6B4",
+        "amountBnb": "0.030000",
+        "explorerUrl": "https://bscscan.com/tx/0xce2d7afc7a532ef139ac2da1abe07e21ad44a438faa6f885647c7d4a7f03207d"
+      },
+      {
+        "txHash": "0xd3779629849ddc170bee3f6248d3c9666c42e25fae36add20e37b682c9463a54",
+        "blockNumber": 140983662,
+        "minter": "0xfBe7…F6B4",
+        "amountBnb": "0.030000",
+        "explorerUrl": "https://bscscan.com/tx/0xd3779629849ddc170bee3f6248d3c9666c42e25fae36add20e37b682c9463a54"
+      }
+    ],
+    "sampleRedeemTxs": [
+      {
+        "txHash": "0xc298fa37a68bea50bf72088f0b033043ef51aa35bfc171eb242104175348127e",
+        "blockNumber": 140988736,
+        "redeemer": "0x8D0F…52B1",
+        "amountBnb": "0.000001",
+        "explorerUrl": "https://bscscan.com/tx/0xc298fa37a68bea50bf72088f0b033043ef51aa35bfc171eb242104175348127e"
+      },
+      {
+        "txHash": "0x044adaf693952877abc1a577bd3f6df1435018b155e93c3bb9854e5c65f0e366",
+        "blockNumber": 140990274,
+        "redeemer": "0x3Fb9…2e31",
+        "amountBnb": "0.000030",
+        "explorerUrl": "https://bscscan.com/tx/0x044adaf693952877abc1a577bd3f6df1435018b155e93c3bb9854e5c65f0e366"
+      },
+      {
+        "txHash": "0xe768de96b7f9cfc5a30efcfa0eb024d01fe03af0dc59dac0d88b81275485a6ba",
+        "blockNumber": 140991661,
+        "redeemer": "0xDD4D…bC88",
+        "amountBnb": "0.000023",
+        "explorerUrl": "https://bscscan.com/tx/0xe768de96b7f9cfc5a30efcfa0eb024d01fe03af0dc59dac0d88b81275485a6ba"
+      }
+    ]
+  },
+  "binancePegZec": {
+    "contract": "0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb",
+    "symbol": "ZEC",
+    "decimals": 18,
+    "transferCount": 5329,
+    "totalVolumeZec": 1460.6115,
+    "uniqueAddresses": 733,
+    "overlapWithVenusAddressCount": 0,
+    "overlapWithVenusAddressesTruncated": [],
+    "sampleTransferTxs": [
+      {
+        "txHash": "0x0b5edd87181850bc692c0ec65738f96e340984d593720c9f268a7ebf1e900a81",
+        "blockNumber": 140982174,
+        "from": "0x6701…e310",
+        "to": "0x1E12…E958",
+        "amountZec": "0.0344",
+        "explorerUrl": "https://bscscan.com/tx/0x0b5edd87181850bc692c0ec65738f96e340984d593720c9f268a7ebf1e900a81"
+      },
+      {
+        "txHash": "0x35f90cb0eb27bf8211016da56dc00f8895b07e430b02498c19b58e8de18f23d2",
+        "blockNumber": 140982175,
+        "from": "0x9e22…77ED",
+        "to": "0xD8E6…8463",
+        "amountZec": "0.0718",
+        "explorerUrl": "https://bscscan.com/tx/0x35f90cb0eb27bf8211016da56dc00f8895b07e430b02498c19b58e8de18f23d2"
+      },
+      {
+        "txHash": "0x8939b38a36c381927c41f02a4eabde965132c5c75350d7ae6bd1e668da9ba32a",
+        "blockNumber": 140982181,
+        "from": "0x6701…e310",
+        "to": "0x1E12…E958",
+        "amountZec": "0.1221",
+        "explorerUrl": "https://bscscan.com/tx/0x8939b38a36c381927c41f02a4eabde965132c5c75350d7ae6bd1e668da9ba32a"
+      }
+    ]
+  },
+  "yieldComparison": {
+    "idleShieldedZecApyPct": 0,
+    "mainnetVenus90d": {
+      "source": "DeFiLlama yields.llama.fi (venus-core-pool WBNB/vBNB)",
+      "poolId": "747b58ab-aefd-42e1-a312-01ad5a0ab7f5",
+      "points": 90,
+      "fromDate": "2026-09-25",
+      "toDate": "2026-12-23",
+      "avgApyPct": 0.0191,
+      "avgBaseApyPct": 0.0191,
+      "minApyPct": 0.0067,
+      "maxApyPct": 0.0391,
+      "latestApyPct": 0.007,
+      "dailySeries": [
+        {
+          "date": "2026-09-25",
+          "apyPct": 0.0363
+        },
+        {
+          "date": "2026-09-26",
+          "apyPct": 0.0363
+        },
+        {
+          "date": "2026-09-27",
+          "apyPct": 0.0363
+        },
+        {
+          "date": "2026-09-28",
+          "apyPct": 0.0344
+        },
+        {
+          "date": "2026-09-29",
+          "apyPct": 0.0339
+        },
+        {
+          "date": "2026-09-30",
+          "apyPct": 0.0357
+        },
+        {
+          "date": "2026-10-01",
+          "apyPct": 0.0378
+        },
+        {
+          "date": "2026-10-02",
+          "apyPct": 0.0343
+        },
+        {
+          "date": "2026-10-03",
+          "apyPct": 0.0391
+        },
+        {
+          "date": "2026-10-04",
+          "apyPct": 0.0348
+        },
+        {
+          "date": "2026-10-05",
+          "apyPct": 0.0347
+        },
+        {
+          "date": "2026-10-06",
+          "apyPct": 0.0334
+        },
+        {
+          "date": "2026-10-07",
+          "apyPct": 0.0324
+        },
+        {
+          "date": "2026-10-08",
+          "apyPct": 0.0336
+        },
+        {
+          "date": "2026-10-09",
+          "apyPct": 0.0227
+        },
+        {
+          "date": "2026-10-10",
+          "apyPct": 0.0227
+        },
+        {
+          "date": "2026-10-11",
+          "apyPct": 0.0226
+        },
+        {
+          "date": "2026-10-12",
+          "apyPct": 0.0226
+        },
+        {
+          "date": "2026-10-13",
+          "apyPct": 0.0226
+        },
+        {
+          "date": "2026-10-14",
+          "apyPct": 0.023
+        },
+        {
+          "date": "2026-10-15",
+          "apyPct": 0.0234
+        },
+        {
+          "date": "2026-10-16",
+          "apyPct": 0.0233
+        },
+        {
+          "date": "2026-10-17",
+          "apyPct": 0.0233
+        },
+        {
+          "date": "2026-10-18",
+          "apyPct": 0.023
+        },
+        {
+          "date": "2026-10-19",
+          "apyPct": 0.018
+        },
+        {
+          "date": "2026-10-20",
+          "apyPct": 0.018
+        },
+        {
+          "date": "2026-10-21",
+          "apyPct": 0.018
+        },
+        {
+          "date": "2026-10-22",
+          "apyPct": 0.018
+        },
+        {
+          "date": "2026-10-23",
+          "apyPct": 0.018
+        },
+        {
+          "date": "2026-10-24",
+          "apyPct": 0.0181
+        },
+        {
+          "date": "2026-10-25",
+          "apyPct": 0.0181
+        },
+        {
+          "date": "2026-10-26",
+          "apyPct": 0.0162
+        },
+        {
+          "date": "2026-10-27",
+          "apyPct": 0.0197
+        },
+        {
+          "date": "2026-10-28",
+          "apyPct": 0.0174
+        },
+        {
+          "date": "2026-10-29",
+          "apyPct": 0.0173
+        },
+        {
+          "date": "2026-10-30",
+          "apyPct": 0.014
+        },
+        {
+          "date": "2026-10-31",
+          "apyPct": 0.014
+        },
+        {
+          "date": "2026-11-01",
+          "apyPct": 0.0139
+        },
+        {
+          "date": "2026-11-02",
+          "apyPct": 0.0139
+        },
+        {
+          "date": "2026-11-03",
+          "apyPct": 0.0118
+        },
+        {
+          "date": "2026-11-04",
+          "apyPct": 0.0146
+        },
+        {
+          "date": "2026-11-05",
+          "apyPct": 0.0147
+        },
+        {
+          "date": "2026-11-06",
+          "apyPct": 0.0182
+        },
+        {
+          "date": "2026-11-07",
+          "apyPct": 0.0181
+        },
+        {
+          "date": "2026-11-08",
+          "apyPct": 0.0185
+        },
+        {
+          "date": "2026-11-09",
+          "apyPct": 0.0185
+        },
+        {
+          "date": "2026-11-10",
+          "apyPct": 0.02
+        },
+        {
+          "date": "2026-11-11",
+          "apyPct": 0.0196
+        },
+        {
+          "date": "2026-11-12",
+          "apyPct": 0.0182
+        },
+        {
+          "date": "2026-11-13",
+          "apyPct": 0.0187
+        },
+        {
+          "date": "2026-11-14",
+          "apyPct": 0.0189
+        },
+        {
+          "date": "2026-11-15",
+          "apyPct": 0.0185
+        },
+        {
+          "date": "2026-11-16",
+          "apyPct": 0.0186
+        },
+        {
+          "date": "2026-11-17",
+          "apyPct": 0.0156
+        },
+        {
+          "date": "2026-11-18",
+          "apyPct": 0.0149
+        },
+        {
+          "date": "2026-11-19",
+          "apyPct": 0.0156
+        },
+        {
+          "date": "2026-11-20",
+          "apyPct": 0.0176
+        },
+        {
+          "date": "2026-11-21",
+          "apyPct": 0.0165
+        },
+        {
+          "date": "2026-11-22",
+          "apyPct": 0.0166
+        },
+        {
+          "date": "2026-11-23",
+          "apyPct": 0.0166
+        },
+        {
+          "date": "2026-11-24",
+          "apyPct": 0.016
+        },
+        {
+          "date": "2026-11-25",
+          "apyPct": 0.0159
+        },
+        {
+          "date": "2026-11-26",
+          "apyPct": 0.0159
+        },
+        {
+          "date": "2026-11-27",
+          "apyPct": 0.0161
+        },
+        {
+          "date": "2026-11-28",
+          "apyPct": 0.0162
+        },
+        {
+          "date": "2026-11-29",
+          "apyPct": 0.016
+        },
+        {
+          "date": "2026-11-30",
+          "apyPct": 0.0176
+        },
+        {
+          "date": "2026-12-01",
+          "apyPct": 0.0181
+        },
+        {
+          "date": "2026-12-02",
+          "apyPct": 0.0177
+        },
+        {
+          "date": "2026-12-03",
+          "apyPct": 0.0154
+        },
+        {
+          "date": "2026-12-04",
+          "apyPct": 0.0142
+        },
+        {
+          "date": "2026-12-05",
+          "apyPct": 0.0156
+        },
+        {
+          "date": "2026-12-06",
+          "apyPct": 0.0158
+        },
+        {
+          "date": "2026-12-07",
+          "apyPct": 0.0129
+        },
+        {
+          "date": "2026-12-08",
+          "apyPct": 0.013
+        },
+        {
+          "date": "2026-12-09",
+          "apyPct": 0.0127
+        },
+        {
+          "date": "2026-12-10",
+          "apyPct": 0.0127
+        },
+        {
+          "date": "2026-12-11",
+          "apyPct": 0.0127
+        },
+        {
+          "date": "2026-12-12",
+          "apyPct": 0.0121
+        },
+        {
+          "date": "2026-12-13",
+          "apyPct": 0.0119
+        },
+        {
+          "date": "2026-12-14",
+          "apyPct": 0.0119
+        },
+        {
+          "date": "2026-12-15",
+          "apyPct": 0.0119
+        },
+        {
+          "date": "2026-12-16",
+          "apyPct": 0.0118
+        },
+        {
+          "date": "2026-12-17",
+          "apyPct": 0.0101
+        },
+        {
+          "date": "2026-12-18",
+          "apyPct": 0.0068
+        },
+        {
+          "date": "2026-12-19",
+          "apyPct": 0.0067
+        },
+        {
+          "date": "2026-12-20",
+          "apyPct": 0.0068
+        },
+        {
+          "date": "2026-12-21",
+          "apyPct": 0.0068
+        },
+        {
+          "date": "2026-12-22",
+          "apyPct": 0.0069
+        },
+        {
+          "date": "2026-12-23",
+          "apyPct": 0.007
+        }
+      ]
+    },
+    "mainnetVenusApi": {
+      "supplyApyPct": 0.007,
+      "liquidityUsd": 217191642,
+      "exchangeRateMantissa": "249475817772738770752915766"
+    },
+    "testnetVenusVbnb": {
+      "contract": "0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c",
+      "supplyRatePerBlock": "5024257989",
+      "supplyApyPct": 5.4231,
+      "note": "BSC Testnet (~3s block time) vs BSC Mainnet (~0.45s block time after Lorentz/Maxwell upgrades)."
+    }
+  }
+}

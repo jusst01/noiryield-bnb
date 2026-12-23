@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {PoseidonT3} from "poseidon-solidity/PoseidonT3.sol";
 import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
@@ -27,7 +28,15 @@ contract NoirYieldVault is ReentrancyGuard {
     uint256 public constant MAX_SHARES_96 = (uint256(1) << 96) - 1;
     uint256 public constant RAY = 1e27;
 
+    bytes32 private constant EIP712_DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 public constant ATOMIC_INTENT_TYPEHASH =
+        keccak256(
+            "AtomicYieldIntent(address maker,bytes32 hashlock,uint256 preCommitment,uint256 minAmount,uint64 minTimelock,uint64 deadline,uint256 nonce)"
+        );
+
     uint256 public immutable DOMAIN;
+    bytes32 public immutable EIP712_DOMAIN_SEPARATOR;
     INoirYieldSpendVerifier public immutable spendVerifier;
     INoirYieldAuditVerifier public immutable auditVerifier;
     IVenusYieldAdapter public immutable yieldAdapter;
@@ -58,6 +67,16 @@ contract NoirYieldVault is ReentrancyGuard {
         bool active;
     }
 
+    struct AtomicYieldIntent {
+        address maker;
+        bytes32 hashlock;
+        uint256 preCommitment;
+        uint256 minAmount;
+        uint64 minTimelock;
+        uint64 deadline;
+        uint256 nonce;
+    }
+
     struct WithdrawExtData {
         address recipient;
         address relayer;
@@ -66,22 +85,29 @@ contract NoirYieldVault is ReentrancyGuard {
         bytes32 zecMemoHash;
     }
 
-    // Incremental Poseidon Depth-12 Merkle tree state
+    // Incremental Poseidon Depth-12 Merkle tree state (with epoch rotation at 4,096 leaves)
     uint256[TREE_DEPTH] public zeros;
     uint256[TREE_DEPTH] public filledSubtrees;
     uint256[ROOT_HISTORY_SIZE] public roots;
     uint32 public currentRootIndex;
     uint32 public nextLeafIndex;
+    uint32 public currentEpoch;
+    mapping(uint32 => uint256) public archivedEpochFinalRoot;
+    mapping(uint256 => bool) public archivedRoots;
 
-    // Vault share accounting & replay protection
+    // Vault share accounting, explicit residue quarantine & global replay protection
     uint256 public totalShares;
+    uint256 public protocolResidue;
     mapping(uint256 => bool) public nullifierSpent;
     mapping(uint256 => bool) public preCommitmentUsed;
     mapping(uint256 => bool) public leafExists;
 
-    // Atomic Zcash OP_SHA256 lock state & pull-over-push refunds
+    // Atomic Zcash OP_SHA256 lock state & maker/intent-bound anti-squatting reservations
     uint256 public nextLockId;
-    mapping(bytes32 => bool) public hashlockUsed;
+    mapping(bytes32 => bool) public hashlockSettled;
+    mapping(bytes32 => bool) public makerHashlockReserved;
+    mapping(bytes32 => bool) public makerPreCommitmentReserved;
+    mapping(bytes32 => bool) public intentDigestUsed;
     mapping(uint256 => AtomicYieldLock) public atomicLocks;
     mapping(address => uint256) public claimableRefunds;
     mapping(uint256 => SettledEscrow) public settledEscrow;
@@ -121,8 +147,24 @@ contract NoirYieldVault is ReentrancyGuard {
     error SlippageTooHigh();
     error NoSettledEscrow();
     error OnlySelf();
+    error UnauthorizedMaker();
+    error InsufficientLockAmount();
+    error IntentExpired();
+    error IntentAlreadyUsed();
+    error InvalidIntentSignature();
 
     // Events
+    event MerkleTreeRotated(uint32 indexed closedEpoch, uint32 indexed newEpoch, uint256 archivedFinalRoot);
+    event UnownedResidueQuarantined(
+        uint256 indexed triggerNullifierHash,
+        uint256 addedResidue,
+        uint256 totalProtocolResidue
+    );
+    event AtomicYieldLockAuthorized(
+        uint256 indexed lockId,
+        address indexed intentSigner,
+        bytes32 indexed intentDigest
+    );
     event PrivateYieldDeposit(
         uint256 indexed leaf,
         uint256 indexed preCommitment,
@@ -184,6 +226,15 @@ contract NoirYieldVault is ReentrancyGuard {
         yieldAdapter = IVenusYieldAdapter(yieldAdapter_);
 
         DOMAIN = PoseidonT3.hash([block.chainid, uint256(uint160(address(this)))]);
+        EIP712_DOMAIN_SEPARATOR = keccak256(
+            abi.encode(
+                EIP712_DOMAIN_TYPEHASH,
+                keccak256("NoirYieldVault"),
+                keccak256("3"),
+                block.chainid,
+                address(this)
+            )
+        );
 
         zeros[0] = 0;
         filledSubtrees[0] = 0;
@@ -235,22 +286,74 @@ contract NoirYieldVault is ReentrancyGuard {
         return _depositToPool(preCommitment, msg.value, minShares);
     }
 
-    /// @notice Creates an OP_SHA256-compatible atomic lock that settles directly into a shielded yield leaf.
+    /// @notice Backward-compatible view returning whether a hashlock has been permanently settled.
+    function hashlockUsed(bytes32 hashlock) external view returns (bool) {
+        return hashlockSettled[hashlock];
+    }
+
+    /// @notice Creates an OP_SHA256-compatible atomic lock scoped to `(msg.sender, hashlock)` and
+    ///         `(msg.sender, preCommitment)` so unrelated callers cannot squat/front-run reservations.
     function createAtomicYieldLock(
         bytes32 hashlock,
         uint256 preCommitment,
         uint64 timelock
     ) external payable nonReentrant returns (uint256 lockId) {
-        if (nextLeafIndex >= MAX_LEAVES) revert MerkleTreeFull();
+        return _createAtomicLock(hashlock, preCommitment, timelock);
+    }
+
+    /// @notice Creates an atomic lock authorized by an EIP-712 `AtomicYieldIntent` signed by the counterparty.
+    function createAuthorizedAtomicYieldLock(
+        AtomicYieldIntent calldata intent,
+        uint64 timelock,
+        address intentSigner,
+        bytes calldata signature
+    ) external payable nonReentrant returns (uint256 lockId) {
+        if (intentSigner == address(0)) revert ZeroAddress();
+        if (msg.sender != intent.maker) revert UnauthorizedMaker();
+        if (block.timestamp > intent.deadline) revert IntentExpired();
+        if (msg.value < intent.minAmount) revert InsufficientLockAmount();
+        if (timelock < intent.minTimelock) revert InvalidTimelock();
+
+        bytes32 structHash = keccak256(
+            abi.encode(
+                ATOMIC_INTENT_TYPEHASH,
+                intent.maker,
+                intent.hashlock,
+                intent.preCommitment,
+                intent.minAmount,
+                intent.minTimelock,
+                intent.deadline,
+                intent.nonce
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", EIP712_DOMAIN_SEPARATOR, structHash));
+        if (intentDigestUsed[digest]) revert IntentAlreadyUsed();
+        if (ECDSA.recover(digest, signature) != intentSigner) revert InvalidIntentSignature();
+        intentDigestUsed[digest] = true;
+
+        lockId = _createAtomicLock(intent.hashlock, intent.preCommitment, timelock);
+        emit AtomicYieldLockAuthorized(lockId, intentSigner, digest);
+    }
+
+    function _createAtomicLock(
+        bytes32 hashlock,
+        uint256 preCommitment,
+        uint64 timelock
+    ) internal returns (uint256 lockId) {
         if (msg.value < MIN_DEPOSIT) revert DepositTooSmall();
         if (hashlock == bytes32(0)) revert InvalidHashlock();
-        if (hashlockUsed[hashlock]) revert HashlockAlreadyUsed();
+        if (hashlockSettled[hashlock]) revert HashlockAlreadyUsed();
         if (preCommitment == 0 || preCommitment >= BN254_R) revert InvalidFieldElement();
         if (preCommitmentUsed[preCommitment]) revert PreCommitmentAlreadyUsed();
         if (timelock <= block.timestamp) revert InvalidTimelock();
 
-        hashlockUsed[hashlock] = true;
-        preCommitmentUsed[preCommitment] = true;
+        bytes32 makerHashKey = keccak256(abi.encode(msg.sender, hashlock));
+        bytes32 makerPreKey = keccak256(abi.encode(msg.sender, preCommitment));
+        if (makerHashlockReserved[makerHashKey]) revert HashlockAlreadyUsed();
+        if (makerPreCommitmentReserved[makerPreKey]) revert PreCommitmentAlreadyUsed();
+
+        makerHashlockReserved[makerHashKey] = true;
+        makerPreCommitmentReserved[makerPreKey] = true;
 
         lockId = nextLockId;
         unchecked {
@@ -282,7 +385,11 @@ contract NoirYieldVault is ReentrancyGuard {
 
         // Irrevocable from this point: preimage disclosure can never be undone by a
         // downstream Venus revert or a full Merkle tree (BNB-2612-006 HIGH).
+        // Permanently mark hashlockSettled & preCommitmentUsed only on settlement,
+        // without blocking another already-pending legitimate lock from settling.
         lock.status = LockStatus.Settled;
+        hashlockSettled[lock.hashlock] = true;
+        preCommitmentUsed[lock.preCommitment] = true;
         settledEscrow[lockId] = SettledEscrow({
             amount: lock.amount,
             preCommitment: lock.preCommitment,
@@ -390,6 +497,10 @@ contract NoirYieldVault is ReentrancyGuard {
 
         (uint256 actualOut, uint256 relayerFee) = _executePayout(assetsOwed, ext);
 
+        if (totalShares == 0) {
+            _quarantineUnownedResidue(nullifierHash);
+        }
+
         emit PrivateYieldExit(
             nullifierHash,
             ext.recipient,
@@ -441,17 +552,26 @@ contract NoirYieldVault is ReentrancyGuard {
             ) % BN254_R;
     }
 
-    function totalManagedAssets() public view returns (uint256) {
+    /// @notice Total raw underlying held by the Venus adapter, including quarantined `protocolResidue`.
+    function totalVaultBacking() public view returns (uint256) {
         return yieldAdapter.totalUnderlying();
     }
 
-    /// @notice Vault index price scaled by RAY (1e27), starting at 1e27 (1.0x) and rising with Venus yield.
+    /// @notice Active shareholder-owned assets (excludes unowned `protocolResidue` quarantined at 0 shares).
+    function totalManagedAssets() public view returns (uint256) {
+        uint256 backing = yieldAdapter.totalUnderlying();
+        return backing > protocolResidue ? backing - protocolResidue : 0;
+    }
+
+    /// @notice Vault index price scaled by RAY (1e27), resetting to 1e27 (1.0x) whenever `totalShares == 0`.
     function sharePriceRay() public view returns (uint256) {
-        return Math.mulDiv(totalManagedAssets() + VIRTUAL_ASSETS, RAY * VIRTUAL_SHARES, totalShares + VIRTUAL_SHARES);
+        uint256 activeAssets = totalShares == 0 ? 0 : totalManagedAssets();
+        return Math.mulDiv(activeAssets + VIRTUAL_ASSETS, RAY * VIRTUAL_SHARES, totalShares + VIRTUAL_SHARES);
     }
 
     function previewDeposit(uint256 assets) public view returns (uint256) {
-        return Math.mulDiv(assets, totalShares + VIRTUAL_SHARES, totalManagedAssets() + VIRTUAL_ASSETS, Math.Rounding.Floor);
+        uint256 activeAssets = totalShares == 0 ? 0 : totalManagedAssets();
+        return Math.mulDiv(assets, totalShares + VIRTUAL_SHARES, activeAssets + VIRTUAL_ASSETS, Math.Rounding.Floor);
     }
 
     function previewRedeem(uint256 shares) public view returns (uint256) {
@@ -466,6 +586,7 @@ contract NoirYieldVault is ReentrancyGuard {
 
     function isKnownRoot(uint256 root) public view returns (bool) {
         if (root == 0) return false;
+        if (archivedRoots[root]) return true;
         uint32 i = currentRootIndex;
         do {
             if (roots[i] == root) return true;
@@ -484,12 +605,26 @@ contract NoirYieldVault is ReentrancyGuard {
         return roots[currentRootIndex];
     }
 
+    /// @notice Quarantines any unowned residual assets (e.g. ERC-4626 virtual-share leftovers
+    ///         or direct vBNB transfers while `totalShares == 0`) so re-bootstrap starts cleanly at 1.0x.
+    function _quarantineUnownedResidue(uint256 triggerNullifierHash) internal {
+        uint256 backing = yieldAdapter.totalUnderlying();
+        if (backing != protocolResidue) {
+            uint256 added = backing > protocolResidue ? backing - protocolResidue : 0;
+            protocolResidue = backing;
+            emit UnownedResidueQuarantined(triggerNullifierHash, added, protocolResidue);
+        }
+    }
+
     function _depositToPool(
         uint256 preCommitment,
         uint256 assets,
         uint256 minShares
     ) internal returns (uint256 leaf, uint32 leafIndex, uint256 shares) {
         yieldAdapter.accrueInterest();
+        if (totalShares == 0) {
+            _quarantineUnownedResidue(0);
+        }
 
         // Delta-value accounting (BNB-2612-006 LOW): mint shares from the value the
         // Venus position actually gained, not the nominal BNB sent, so vBNB mint
@@ -597,9 +732,31 @@ contract NoirYieldVault is ReentrancyGuard {
         }
     }
 
+    function _rotateEpoch() internal {
+        uint256 closingRoot = roots[currentRootIndex];
+        uint32 closedEpoch = currentEpoch;
+        archivedEpochFinalRoot[closedEpoch] = closingRoot;
+        archivedRoots[closingRoot] = true;
+        currentEpoch = closedEpoch + 1;
+        nextLeafIndex = 0;
+
+        for (uint32 i = 0; i < TREE_DEPTH; ) {
+            filledSubtrees[i] = zeros[i];
+            unchecked {
+                ++i;
+            }
+        }
+
+        emit MerkleTreeRotated(closedEpoch, closedEpoch + 1, closingRoot);
+    }
+
     function _insertLeaf(uint256 leaf) internal returns (uint32 index) {
         uint32 currentIndex = nextLeafIndex;
-        if (currentIndex >= MAX_LEAVES) revert MerkleTreeFull();
+        if (currentIndex >= MAX_LEAVES) {
+            if (currentEpoch == type(uint32).max) revert MerkleTreeFull();
+            _rotateEpoch();
+            currentIndex = 0;
+        }
         nextLeafIndex = currentIndex + 1;
 
         uint256 currentLevelHash = leaf;

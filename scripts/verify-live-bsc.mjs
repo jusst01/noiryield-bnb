@@ -47,6 +47,9 @@ const AUDIT_VERIFIER_ABI = [
 
 const VAULT_ABI = [
   'function DOMAIN() view returns (uint256)',
+  'function EIP712_DOMAIN_SEPARATOR() view returns (bytes32)',
+  'function currentEpoch() view returns (uint32)',
+  'function protocolResidue() view returns (uint256)',
   'function totalManagedAssets() view returns (uint256)',
   'function totalShares() view returns (uint256)',
   'function sharePriceRay() view returns (uint256)',
@@ -55,6 +58,7 @@ const VAULT_ABI = [
   'function nullifierSpent(uint256) view returns (bool)',
   'function leafExists(uint256) view returns (bool)',
   'function venusSupplyRatePerBlock() view returns (uint256)',
+  'event PrivateYieldExit(uint256 indexed nullifierHash, address indexed recipient, uint256 withdrawnShares, uint256 assetsOut, uint256 relayerFee, uint256 newCommitment, uint32 changeLeafIndex, bool hasChangeNote, uint8 exitMode, bytes32 zecMemoHash, uint256 newRoot)',
   'function computeExtDataHash(tuple(address recipient, address relayer, uint256 relayerFeeBps, uint8 exitMode, bytes32 zecMemoHash) ext) pure returns (uint256)',
   'function privateWithdrawOrHarvest(uint256[2] a, uint256[2][2] b, uint256[2] c, uint256 root, uint256 nullifierHash, uint256 withdrawnShares, uint256 newCommitment, tuple(address recipient, address relayer, uint256 relayerFeeBps, uint8 exitMode, bytes32 zecMemoHash) ext)',
   'function verifyAuditDisclosure(uint256[2] a, uint256[2][2] b, uint256[2] c, uint256 viewingKey, uint256 depositLeaf, uint256 nullifierHash, uint256 shares) view returns (bool)',
@@ -209,6 +213,9 @@ async function main() {
       adapterVault,
       adapterVbnb,
       domain,
+      eip712Domain,
+      currentEpoch,
+      protocolResidue,
       totalManagedAssets,
       totalShares,
       sharePriceRay,
@@ -220,6 +227,9 @@ async function main() {
       adapter.vault(),
       adapter.vbnb(),
       vault.DOMAIN(),
+      vault.EIP712_DOMAIN_SEPARATOR(),
+      vault.currentEpoch(),
+      vault.protocolResidue(),
       vault.totalManagedAssets(),
       vault.totalShares(),
       vault.sharePriceRay(),
@@ -245,6 +255,11 @@ async function main() {
         totalShares > 0n &&
         BigInt(nextLeafIndex) >= 3n,
       `assets=${totalManagedAssets}wei shares=${totalShares} priceRay=${sharePriceRay} leaves=${nextLeafIndex} root=${lastRoot.toString().slice(0, 14)}...`,
+    );
+    record(
+      'V3 Epoch & residue state',
+      Number(currentEpoch) >= 0 && protocolResidue >= 0n && eip712Domain !== ethers.ZeroHash,
+      `epoch=${currentEpoch} residue=${protocolResidue}wei eip712=${String(eip712Domain).slice(0, 12)}...`,
     );
 
     // 3. Recorded demo TX receipts (status === 1)
@@ -417,6 +432,85 @@ async function main() {
         ghostDisclosure === false && ghostVerifierResult === false,
         `vault=${ghostDisclosure} rawVerifier=${ghostVerifierResult}`,
       );
+    }
+
+    // 5b. V3 Relayer fee (50 bps) on partialHarvest receipt
+    try {
+      const phTxHash = deployment.demoTxs?.partialHarvest?.txHash;
+      const phReceipt = phTxHash ? await provider.getTransactionReceipt(phTxHash) : null;
+      let matchedFee = null;
+      let matchedOut = null;
+      for (const log of phReceipt?.logs ?? []) {
+        try {
+          const parsed = vault.interface.parseLog(log);
+          if (parsed && parsed.name === 'PrivateYieldExit') {
+            matchedOut = BigInt(parsed.args.assetsOut);
+            matchedFee = BigInt(parsed.args.relayerFee);
+          }
+        } catch {
+          // ignore other logs
+        }
+      }
+      const expectedFee = matchedOut !== null ? (matchedOut * 50n) / 10_000n : -1n;
+      const fixtureBps = String(deployment.spendProofFixture?.ext?.relayerFeeBps ?? '');
+      record(
+        'V3 Relayer fee (50 bps)',
+        matchedFee !== null && matchedFee > 0n && matchedFee === expectedFee && fixtureBps === '50',
+        `fee=${matchedFee}wei expected=${expectedFee}wei assetsOut=${matchedOut}wei fixtureBps=${fixtureBps}`,
+      );
+    } catch (err) {
+      record('V3 Relayer fee (50 bps)', false, err?.message || String(err));
+    }
+
+    // 5c. V3 Organic yield note active on-chain
+    try {
+      const orgPath = path.join(REPO_ROOT, 'evidence', 'venus-organic-accrual.json');
+      if (!fs.existsSync(orgPath)) {
+        record('V3 Organic note active', false, 'missing evidence/venus-organic-accrual.json');
+      } else {
+        const org = JSON.parse(fs.readFileSync(orgPath, 'utf8'));
+        const leaf = BigInt(org.note.leaf);
+        const nullifier = BigInt(org.note.nullifierHash);
+        const [leafOk, spent] = await Promise.all([
+          vault.leafExists(leaf),
+          vault.nullifierSpent(nullifier),
+        ]);
+        const snapCount = Array.isArray(org.snapshots) ? org.snapshots.length : 0;
+        const ok =
+          String(org.vaultAddress).toLowerCase() === addresses.NoirYieldVault.toLowerCase() &&
+          leafOk === true &&
+          spent === false &&
+          snapCount >= 1;
+        record(
+          'V3 Organic note active',
+          ok,
+          `leafExists=${leafOk} nullifierSpent=${spent} snapshots=${snapCount} leafIdx=${org.note.leafIndex}`,
+        );
+      }
+    } catch (err) {
+      record('V3 Organic note active', false, err?.message || String(err));
+    }
+
+    // 5d. V3 BSC Mainnet leakage study snapshot
+    try {
+      const leakPath = path.join(REPO_ROOT, 'evidence', 'bsc-mainnet-leakage.json');
+      if (!fs.existsSync(leakPath)) {
+        record('V3 Leakage evidence', false, 'missing evidence/bsc-mainnet-leakage.json');
+      } else {
+        const leak = JSON.parse(fs.readFileSync(leakPath, 'utf8'));
+        const ok =
+          Number(leak.fromBlock) > 0 &&
+          Number(leak.toBlock) > Number(leak.fromBlock) &&
+          Number(leak.venusVbnb?.mintCount) > 0 &&
+          Number(leak.binancePegZec?.transferCount) > 0;
+        record(
+          'V3 Leakage evidence',
+          ok,
+          `blocks=${leak.fromBlock}..${leak.toBlock} mints=${leak.venusVbnb?.mintCount} redeems=${leak.venusVbnb?.redeemCount} zecTx=${leak.binancePegZec?.transferCount}`,
+        );
+      }
+    } catch (err) {
+      record('V3 Leakage evidence', false, err?.message || String(err));
     }
 
     // 6. Sourcify API v2 exact-match check (only when not skipped and on Chain 97)

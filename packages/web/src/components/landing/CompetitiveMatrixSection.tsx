@@ -17,11 +17,11 @@ const rows: string[][] = [
   ['Sticky BNB Chain TVL', 'Shares stay supplied between harvests', 'One-shot gas top-up', 'Collateral, not lender liquidity', 'No vault', 'Supplied until redemption'],
   ['Dual NoirWallet SDKs (Zcash + BSC EVM)', 'Both official SDKs', u, u, u, 'Not part of a direct deposit'],
   ['Trust / attestor assumptions', 'Venus market and Groth16 setup', 'Maker-blind ZK-HTLC', 'Single zcashAttestor; fixed $42 oracle', u, 'Venus market; public EOA'],
-  ['Current limitations (short form)', 'Testnet-only demo. 3 MEDIUM red-team findings open; ZK circuits not assessed by that audit. Full text below.', 'Gas bootstrap, not a yield position', 'No liquidation', 'Refuel only', 'Wallet, timing and balance visible'],
+  ['Current limitations (short form)', 'Testnet-only demo. BNB-2612-006 (1H/3M/1L) patched in V3 + formal circuit audit (22/22 tests). Final blind re-audit queued. Full text below.', 'Gas bootstrap, not a yield position', 'No liquidation', 'Refuel only', 'Wallet, timing and balance visible'],
 ];
 
 export const SECURITY_DISCLOSURE =
-  'Testnet-only demo: do not use with real funds. Independent red-team audit (BNB-2612-006) found 1 HIGH / 3 MEDIUM / 1 LOW. The HIGH (HTLC settlement could fail when the note tree is full or Venus rejects the deposit, after the preimage is already public) and the LOW (shares minted from nominal BNB instead of measured Venus delta) were patched in BNB-2612-009 on 21 Dec 2026: settlement is now decoupled into an irrevocable escrow claim with permissionless retry conversion, and deposits mint from measured delta assets with a minShares guard, covered by adversarial tests (21/21 contract tests passing). The 3 MEDIUM findings remain open, the ZK circuits were not assessed by that red-team, and the patched contracts were redeployed to BSC Testnet Chain 97 on 21 Dec 2026 (Sourcify v2 6/6 exact_match, verify:live 29/29 PASS). Depth-12 capacity: 4,096 notes. Single-contributor Phase-2 beacon pending mainnet MPC ceremony. Relayer required for zero-ETH private gas.';
+  'Testnet-only demo: do not use with real funds. Independent red-team audit (BNB-2612-006) found 1 HIGH / 3 MEDIUM / 1 LOW. All 5 findings are now patched in NoirYield V3 (23 Dec 2026): HIGH (decoupled irrevocable HTLC escrow + permissionless retry conversion), M1 (automatic Merkle epoch rotation after 4,096 leaves with archived final roots valid permanently and global nullifiers), M2 (explicit protocolResidue quarantine on 100% exit + clean 1.0x re-bootstrap neutralizing pre-bootstrap direct vBNB transfers), M3 (maker-scoped hashlock/preCommitment reservations + EIP-712 AtomicYieldIntent authorized locks), and LOW (delta-value share minting + minShares slippage guard). Formal line-by-line circuit audit is published in docs/CIRCUIT-AUDIT.md (22/22 adversarial Groth16 tests). Contract suite passes 28/28 adversarial Hardhat tests. Independent blind re-audit by Hermes #1 Astra covering both Solidity and Circom is queued before any mainnet micro-proof. Single-contributor Phase-2 beacon pending mainnet MPC ceremony.';
 
 export function CompetitiveMatrixSection() {
   const [rival, setRival] = useState(4);
@@ -31,10 +31,10 @@ export function CompetitiveMatrixSection() {
         <p className="kicker">03 / Compare</p>
         <h2 id="compare-title">Where the yield stays</h2>
         <p className="section-lede">
-          HackQuest snapshot, 20 Dec 2026: 14 entries in Shielded Labs x NoirWallet (226 total
-          hackathon entries), 0 yield vaults. The crowded slots are checkout (5 projects) and
-          refuel/swap (6 projects); none builds a shielded yield vault. Pick a rival to compare
-          side by side. Unverified means the benchmark does not establish that capability.
+          HackQuest live census, 23 Dec 2026: <strong>324 total hackathon entries</strong>, 22
+          ZEC/NoirWallet entries, and <strong>0 yield vaults</strong>. Crowded slots are
+          refuel/swap (9 projects), checkout (4 projects), and lending (4 projects). Pick a rival to
+          compare side by side. Unverified means the benchmark does not establish that capability.
         </p>
       </div>
 
@@ -85,8 +85,8 @@ export function CompetitiveMatrixSection() {
       </Reveal>
 
       <p className="hero-hint" style={{ marginTop: '1.2rem' }}>
-        0 of 14 Shielded Labs x NoirWallet entries (226 total hackathon entries, snapshot 20 Dec
-        2026) occupy the Shielded ZEC to Private Venus Yield Vault category.
+        0 of 22 ZEC/NoirWallet entries (324 total hackathon entries, live census 23 Dec 2026)
+        occupy the Shielded ZEC to Private Venus Yield Vault category.
       </p>
 
       <details className="ny-acc" style={{ marginTop: '1.4rem', background: '#11151e' }}>
