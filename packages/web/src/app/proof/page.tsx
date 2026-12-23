@@ -262,8 +262,8 @@ export default function ProofLedgerPage() {
           </p>
           <CopyValue value={leakageData.replayCommand} label="replay leakage command" />
           <div className="doc-cards" style={{ marginTop: '1.2rem' }}>
-            <article className="proof-card">
-              <p className="num">Venus vBNB (Mainnet)</p>
+            <article className="doc-card">
+              <p className="kicker">Venus vBNB (Mainnet)</p>
               <h3>{leakageData.venusVbnb.sameAddressRoundTripPct}% same-address round-trips</h3>
               <p>
                 {leakageData.venusVbnb.mintCount} Mint / {leakageData.venusVbnb.redeemCount} Redeem ·{' '}
@@ -271,8 +271,8 @@ export default function ProofLedgerPage() {
                 {leakageData.venusVbnb.repeatMinterPct}% repeat minters · 100% EOA exposure.
               </p>
             </article>
-            <article className="proof-card">
-              <p className="num">Binance-Peg ZEC (Mainnet)</p>
+            <article className="doc-card">
+              <p className="kicker">Binance-Peg ZEC (Mainnet)</p>
               <h3>{leakageData.binancePegZec.transferCount.toLocaleString('en-US')} transfers</h3>
               <p>
                 {leakageData.binancePegZec.totalVolumeZec.toLocaleString('en-US')} ZEC across{' '}
@@ -282,8 +282,8 @@ export default function ProofLedgerPage() {
                 honestly — pass an archive RPC via <code>--rpc</code> for wider scans).
               </p>
             </article>
-            <article className="proof-card">
-              <p className="num">90-Day APY (DeFiLlama)</p>
+            <article className="doc-card">
+              <p className="kicker">90-Day APY (DeFiLlama)</p>
               <h3>
                 {leakageData.yieldComparison.mainnetVenus90d?.avgApyPct.toFixed(4)}% vs 0% ZEC
               </h3>
@@ -337,7 +337,7 @@ export default function ProofLedgerPage() {
               <code>{zcashHtlcData.consensusBranchId}</code> (NU7) · Offline cryptographic
               self-test: <strong>{zcashHtlcData.selfTestPassed ? 'PASS' : 'PENDING'}</strong>.
             </p>
-            <p>
+            <p style={{ overflowWrap: 'anywhere' }}>
               Funding address (<code>tm...</code>): <code>{zcashHtlcData.fundingAddress}</code>
               <br />
               Compiled P2SH preview (<code>t2...</code>):{' '}

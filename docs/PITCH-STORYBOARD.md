@@ -1,44 +1,43 @@
-# NoirYield — 2m45s HackQuest Pitch & Demo Video Storyboard
+# NoirYield V3 — 2m45s HackQuest Pitch & Demo Video Storyboard
 
 **Target Length:** 2:45 (1080p, 60fps screen capture + crisp voiceover)  
 **Target Judges:** Shielded Labs, NoirWallet (Eureka Labs / Rhea), and BNB Chain  
-**Judging Pillars Hit:** Functionality · ZEC Adoption · BNB Chain Value · User Experience · Adoption Potential
+**Judging Pillars Hit:** Functionality · ZEC Adoption · BNB Chain Value · User Experience · Adoption Potential  
+**Pre-Record Gate:** Confirm `/proof` returns HTTP 200 on Vercel prod and fill `[SLOT: ...]` placeholders after `BNB-2612-011` Astra audit & optional ZEC TX decision.
 
 ---
 
-## Beat 1 — The Problem & Blue Ocean Hook (0:00 – 0:25)
-- **Visual:** Open NoirYield landing header + **Privacy Boundary Telemetry Bar** showing live Venus `vBNB` APY (~5.28% on BSC Testnet Chain 97) alongside Browser RAM (`0 bytes secret sent`).
-- **Voiceover:** *"Shielded ZEC gives you world-class privacy, but earns zero DeFi yield. Swapping ZEC into BNB Chain DeFi from a public wallet destroys that privacy the moment you deposit into Venus — and fixed-denomination mixers can't accrue dynamic yield. Meet **NoirYield**: the first Shielded ZEC to Private Venus Protocol Yield Vault on BNB Chain."*
+## Beat 1 — The Problem, Mainnet Data & Blue Ocean Hook (0:00 – 0:30)
+- **Visual:** Open NoirYield landing `/` showing tagline *"Your ZEC stays private. Your yield is real."*, live Venus `vBNB` APY, **3 empirical BSC Mainnet leakage cards** (`66.67%` same-address round-trips, `5,329` Binance-Peg ZEC transfers in 1.25h, `0.0191%` 90-day avg APY vs `0%` shielded ZEC), and `#compare` census (**23 Dec 2026: 324 total entries · 22 ZEC/NoirWallet entries · 0 Yield Vaults**).
+- **Voiceover:** *"Shielded ZEC keeps your balance private, but earns zero DeFi yield. Moving into public Venus `vBNB` exposes your wallet forever — in a reproducible BSC Mainnet snapshot, 66.67% of redeemers reused their mint EOA while over 5,300 Binance-Peg ZEC transfers moved in 1.25 hours. Out of 324 projects in this hackathon, zero build a shielded yield vault. Meet **NoirYield V3**: private positions, real Venus yield."*
 
-## Beat 2 — Dual-SDK NoirWallet + Strict Zcash Rails (0:25 – 0:55)
-- **Visual:** Switch to **Zcash Bridge & Script Desk** tab.
+## Beat 2 — Dual-SDK NoirWallet + Strict Zcash Rails (0:30 – 0:55)
+- **Visual:** Switch to `/app` → **Zcash Bridge & Script Desk** tab.
   1. Show live **1Click `ZEC ↔ BNB / USDC / USDT`** bidirectional quotes (`HTTP 201`).
   2. Show canonical **ZIP-321 QR + 512-byte UTF-8 ZIP-302 Memo meter** (`fundingSource: 'shielded'`).
-  3. Click **Test Transparent-Memo Rejection Guard** → instant green verification proving transparent `t3` P2SH addresses refuse ZIP-302 memos per Zcash consensus!
-  4. Show **Native Zcash `OP_SHA256` + `OP_CLTV` P2SH (`t3`/`t2`) RedeemScript** compiler + click **Run Atomic Lock Demo** (live EVM `0x02` SHA-256 settlement directly into Venus `vBNB`!).
-- **Voiceover:** *"NoirYield integrates both official NoirWallet SDKs — `@rhea-finance/zcash-wallet-adapter` with `fundingSource: 'shielded'` and WalletConnect QR, plus `@noir-wallet/sdk` EVM EIP-6963 for BSC. Users can enter via live 1Click liquidity or zero-custody Zcash `OP_SHA256` P2SH atomic locks without ever placing a plaintext BSC address on Zcash."*
+  3. Click **Test Transparent-Memo Rejection Guard** → confirms transparent `t3`/`tm` addresses refuse ZIP-302 memos per Zcash consensus.
+  4. Show **Native Zcash `OP_SHA256` + `OP_CLTV` P2SH (`t3`/`t2`) RedeemScript** compiler + EIP-712 authorized atomic lock demo (`createAuthorizedAtomicYieldLock` → EVM `0x02` SHA-256 settlement directly into Venus `vBNB`).
+- **Voiceover:** *"NoirYield integrates both official NoirWallet SDKs — `@rhea-finance/zcash-wallet-adapter` with `fundingSource: 'shielded'`, plus `@noir-wallet/sdk` EVM EIP-6963 for BSC. Enter via live 1Click liquidity or EIP-712 authorized `OP_SHA256` atomic locks with maker-scoped anti-squatting protection."*
 
-## Beat 3 — Live End-to-End Private Yield & Partial Harvest (0:55 – 1:45)
-- **Visual:** Return to **Vault (Shield & Earn)** tab.
-  1. Click **1-Click Judge Live BSC Testnet Flow** (or connected wallet):
-     - **Step 1 (Deposit):** Generates `(spendSecret, noteSalt)` strictly in browser RAM → deposits `tBNB` into `NoirYieldVault` → real **Venus Protocol `vBNB`** mint on Chain 97!
-     - **Step 2 (Yield Accrual):** Show live Venus `vBNB` APY + labeled on-chain `donateYield()` yield epoch raising `sharePriceRay()` transparently on BscScan.
-     - **Step 3 (Private Partial Yield Harvest — THE KILLER FEATURE!):** Browser WASM proves **`NoirYieldSpend` (4,925 constraints, 96-bit share conservation)** → withdraws **only the earned yield** via privacy relayer while inserting an **atomic unlinkable `change-note`** into the Depth-12 Poseidon Merkle tree so principal keeps compounding in Venus!
-     - **Step 4 (Full Private Exit):** Proves `change-note` exit (`340,555` gas!) to a brand-new 0-history BSC address (or `exitMode = 1` bound to a live 1Click `BNB → ZEC` quote via `zecMemoHash`).
-  2. Click the BscScan TX link showing zero linkage between depositor and recipient!
-- **Voiceover:** *"Unlike fixed-denomination pools, NoirYield uses variable-amount yield-bearing UTXO notes. In one in-browser Groth16 proof, you harvest only your Venus yield to a fresh wallet while an atomic change-note keeps your principal compounding privately."*
+## Beat 3 — Live Private Yield, 50 bps Relayer Fee & Organic Accrual (0:55 – 1:45)
+- **Visual:** Switch to **Vault (Shield & Earn)** tab.
+  1. Run **1-Click Judge Live BSC Testnet Flow** (or walk through recorded V3 Chain 97 TXs):
+     - **Step 1 (Deposit):** Browser RAM generates `(spendSecret, noteSalt)` → deposits into `NoirYieldVault` V3 (`0x0699bFab...`) → mints real **Venus `vBNB`** using delta-value accounting + `minShares` guard.
+     - **Step 2 (Yield Accrual):** Show live Venus `vBNB` APY + labeled `donateYield()` demo boost **AND** highlight the active `0.01 tBNB` organic note (`leafIndex = 3`) logged daily via VPS cron into `evidence/venus-organic-accrual.json` for pure organic harvest on Jan 12–13.
+     - **Step 3 (Partial Harvest + Real 50 bps Relayer Fee — KILLER FEATURE!):** Browser WASM proves **`NoirYieldSpend` (4,925 constraints, 96-bit share conservation)** → **`876,152 gas`** → withdraws ~20% with a **verified on-chain `50 bps` (0.50%) relayer fee** (`relayerFee=1199989036496 wei`) while inserting an unlinkable `change-note`.
+     - **Step 4 (Full Private Exit):** Exits `change-note` (**`370,528 gas`**) to a brand-new 0-history wallet (or `exitMode = 1` bound to a live 1Click `BNB → ZEC` quote via `zecMemoHash`).
+  2. Flash BscScan link showing zero linkage between depositor and recipient + `[SLOT: live ZEC TX explorer link if approved]`.
+- **Voiceover:** *"In one in-browser Groth16 proof, you harvest only your earned yield through a permissionless relayer taking an exact 50 bps on-chain fee, while an atomic change-note keeps your principal compounding privately. A live 0.01 tBNB note is already accruing daily organic Venus yield on Chain 97."*
 
-## Beat 4 — Cryptographic ZK Viewing-Key Tax/Audit Disclosure (1:45 – 2:15)
+## Beat 4 — Cryptographic ZK Viewing-Key Tax/Audit Disclosure (1:45 – 2:10)
 - **Visual:** Switch to **ZK Viewing-Key Audit** tab.
-  1. Click **Generate `NoirYieldAudit` Groth16 Proof** (978 constraints, `<1s` in browser) → live on-chain `vault.verifyAuditDisclosure()` returns **`true`** (verifying `leafExists[depositLeaf]` + Groth16 math WITHOUT revealing `spendSecret`!).
-  2. Click **Sign & Run 1-Byte Tamper Test** → `@noir-wallet/sdk` `verifyMessageSignature` passes on original receipt and immediately rejects 1-byte tampering.
-  3. Show live **Zcash Mainnet TX + BSC Testnet TX** side-by-side verifier & JSON/Markdown export.
-- **Voiceover:** *"Inspired by Zcash viewing keys, NoirYield includes a second Groth16 circuit: holders prove deposit-to-harvest yield history to a tax auditor on-chain without ever exposing their spending key."*
+  1. Generate **`NoirYieldAudit` Groth16 proof** (`978` constraints, `<1s` in browser) → live on-chain `vault.verifyAuditDisclosure()` returns **`true`** (enforces `leafExists[depositLeaf]` without disclosing `spendSecret`).
+  2. Run **Sign & 1-Byte Tamper Test** (`@noir-wallet/sdk` `verifyMessageSignature` passes original, rejects 1-byte mutation).
+- **Voiceover:** *"Inspired by Zcash viewing keys, our second Groth16 circuit lets holders prove deposit-to-harvest yield history to a tax auditor on-chain without ever exposing their spending key."*
 
-## Beat 5 — Live Adversarial Attack Lab & Closing (2:15 – 2:45)
-- **Visual:** Switch to **ZK Security & Attack Lab** tab.
-  1. Click **MEV 1-Bit Recipient Hijack** → live `ecPairing (0x08)` **BLOCKED**.
-  2. Click **Double-Spend Nullifier Replay** → live `NullifierAlreadySpent()` **BLOCKED**.
-  3. Click **Ghost-Leaf Audit Forgery** → live `verifyAuditDisclosure() == false` **BLOCKED**.
-  4. Flash **Sourcify Exact-Match** badges + terminal `pnpm verify:live` (`ALL LIVE CHECKS PASS`, 68/68 tests green).
-- **Voiceover:** *"68 automated tests, Sourcify exact-match verified contracts, real Venus `vBNB` composability, and zero-key judge verification. NoirYield brings sticky shielded ZEC liquidity to BNB Chain — try the live studio today."*
+## Beat 5 — Proof Ledger (`/proof`), Circuit Audit & Attack Lab (2:10 – 2:45)
+- **Visual:**
+  1. Open **`/proof` Proof Ledger** → scroll past: (a) Sourcify v2 **6/6 `exact_match`** table, (b) live V3 TX ledger with 50 bps fee, (c) organic accrual snapshot & leakage study replay command, (d) closed **`BNB-2612-006`** table (**HIGH, M1, M2, M3, LOW** all patched + `docs/CIRCUIT-AUDIT.md` 22/22 tests) + `[SLOT: BNB-2612-011 Astra verdict]`.
+  2. Flash **Attack Lab** (`/app?tab=attack`): MEV 1-bit hijack (`ecPairing 0x08`), nullifier replay (`NullifierAlreadySpent`), ghost-leaf forgery (`verifyAuditDisclosure == false`) all **BLOCKED**.
+  3. Terminal split showing `pnpm verify:live` → **`ALL LIVE CHECKS PASS (33/33)`** and **`93/93` tests green**.
+- **Voiceover:** *"All 5 findings from our red-team audit are closed with adversarial tests — epoch rotation, zero-share residue quarantine, EIP-712 anti-squatting locks, plus a formal line-by-line audit of all three Circom circuits. 93/93 tests, Sourcify 6/6 exact-match, and 33/33 live zero-key checks. Open `/proof` and verify every claim yourself."*
