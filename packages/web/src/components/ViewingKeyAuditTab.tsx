@@ -357,6 +357,52 @@ ${lastAuditReceipt.canonicalMessage}
     URL.revokeObjectURL(url);
   };
 
+  const downloadCsvTaxLedger = () => {
+    if (!lastAuditReceipt) return;
+    const p = lastAuditReceipt.payload;
+    const headers = [
+      'issuedAt',
+      'chainId',
+      'vaultAddress',
+      'viewingKey',
+      'depositLeaf',
+      'nullifierHash',
+      'shares',
+      'realizedYieldWei',
+      'depositTxHash',
+      'harvestTxHash',
+      'signerAddress',
+      'groth16AuditVerified',
+      'redactedFields',
+    ];
+    const row = [
+      p.issuedAt,
+      String(p.chainId),
+      p.vaultAddress,
+      p.viewingKey,
+      p.depositLeaf,
+      p.nullifierHash,
+      p.shares,
+      p.realizedYieldWei,
+      p.depositTxHash ?? '',
+      p.harvestTxHash ?? '',
+      lastAuditReceipt.signerAddress,
+      String(Boolean(lastAuditProof?.localVerified)),
+      'spendSecret;noteSalt',
+    ].map((cell) => `"${String(cell).replace(/"/g, '""')}"`);
+    const csv = `${headers.join(',')}\n${row.join(',')}\n`;
+    if (csv.includes(String(targetNote?.spendSecret ?? '__NONE__')) || csv.includes(String(targetNote?.noteSalt ?? '__NONE__'))) {
+      throw new Error('Blocked export: private witness material detected in CSV payload.');
+    }
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `noiryield-tax-ledger-${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleInspectZcashTx = async () => {
     setZcashInspectLoading(true);
     setZcashInspectError(null);
@@ -700,6 +746,16 @@ ${lastAuditReceipt.canonicalMessage}
             >
               <FileCode2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Markdown</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={downloadCsvTaxLedger}
+              disabled={!lastAuditReceipt}
+              className="ny-btn ny-btn-secondary px-3 py-2 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>CSV Tax</span>
             </button>
           </div>
         </div>

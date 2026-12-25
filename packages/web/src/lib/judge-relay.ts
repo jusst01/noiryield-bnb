@@ -327,7 +327,7 @@ function createViemExecutor(
           address: vaultAddress,
           abi: NOIR_YIELD_VAULT_ABI,
           functionName: 'createAtomicYieldLock',
-          args: [hashlock, preCommitment, recoveryCommitment, timelock],
+          args: [hashlock, preCommitment, recoveryCommitment, 1n, timelock],
           value: amountWei,
           nonce,
         });

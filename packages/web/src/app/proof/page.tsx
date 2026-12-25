@@ -92,6 +92,20 @@ const FINDINGS = [
     fix: 'Proof-authorized opt-in EXIT_MODE_DUST_BURN (2) burns dust with 0 payout, consumes nullifier, resets 1.0x.',
     test: 'Vault #32',
   },
+  {
+    id: '012 · M-01',
+    area: 'NoirYieldVault.sol · Atomic lock floor',
+    summary: 'Signed atomic intent protected native input but hardcoded minShares = 1 on conversion.',
+    fix: 'Bound minShares in AtomicYieldIntent, lock, and escrow; below-floor stays in settledEscrow for native recovery.',
+    test: 'Vault #33',
+  },
+  {
+    id: '012 · L-01',
+    area: 'NoirYieldVault.sol · EIP-712 separator',
+    summary: 'Immutable domain separator did not recompute if block.chainid changed after a fork.',
+    fix: 'Cached chain ID + dynamic EIP712_DOMAIN_SEPARATOR() recompute on chain-ID change (v3.2).',
+    test: 'Vault #34',
+  },
 ];
 
 export default function ProofLedgerPage() {
@@ -123,7 +137,7 @@ export default function ProofLedgerPage() {
       <SiteNavbar />
       <main className="paper">
         <header className="paper-hero">
-          <p className="kicker">Verifiable evidence · NoirYield V3.1</p>
+          <p className="kicker">Verifiable evidence · NoirYield V3.2</p>
           <h1>Proof Ledger</h1>
           <p className="lede">
             Every technical, economic, and security claim mapped to a clickable transaction hash,
@@ -144,8 +158,8 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>101 / 101 PASS</strong>
-              <small>33 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
+              <strong>103 / 103 PASS</strong>
+              <small>35 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
             </div>
             <div className="paper-stat">
               <small>Relayer fee proof</small>
@@ -161,7 +175,7 @@ export default function ProofLedgerPage() {
         </header>
 
         <section id="contracts" className="doc-chapter">
-          <p className="kicker">01 / Live V3.1 deployment (BSC Testnet Chain 97)</p>
+          <p className="kicker">01 / Live V3.2 deployment (BSC Testnet Chain 97)</p>
           <h2>Source-verified contracts</h2>
           <p>
             Replay all 33 live checks against Chain 97 with zero private keys:{' '}
@@ -298,38 +312,99 @@ export default function ProofLedgerPage() {
           <CopyValue value={leakageData.replayCommand} label="replay leakage command" />
           <div className="doc-cards" style={{ marginTop: '1.2rem' }}>
             <article className="doc-card">
-              <p className="kicker">Venus vBNB (Mainnet)</p>
-              <h3>{leakageData.venusVbnb.sameAddressRoundTripPct}% same-address round-trips</h3>
+              <p className="kicker">Venus Core Pool (vBNB+vUSDT+vUSDC)</p>
+              <h3>
+                {leakageData.venusMultiMarket.mintCount} Mint /{' '}
+                {leakageData.venusMultiMarket.redeemCount} Redeem
+              </h3>
               <p>
-                {leakageData.venusVbnb.mintCount} Mint / {leakageData.venusVbnb.redeemCount} Redeem ·{' '}
-                {leakageData.venusVbnb.totalMintedBnb} BNB minted ·{' '}
-                {leakageData.venusVbnb.repeatMinterPct}% repeat minters · 100% EOA exposure.
+                Latest window ({leakageData.windowHours}h):{' '}
+                {leakageData.venusMultiMarket.sameAddressRoundTripPct}% same-address round-trips ·
+                100% EOA exposure. Cumulative tracker:{' '}
+                <strong>{leakageData.cumulative?.windowsScanned ?? 1} window(s)</strong> (
+                {(leakageData.cumulative?.totalBlocksScanned ?? leakageData.blockCount).toLocaleString('en-US')}{' '}
+                blocks, {leakageData.cumulative?.totalHoursCovered ?? leakageData.windowHours}h).
               </p>
             </article>
             <article className="doc-card">
               <p className="kicker">Binance-Peg ZEC (Mainnet)</p>
-              <h3>{leakageData.binancePegZec.transferCount.toLocaleString('en-US')} transfers</h3>
+              <h3>
+                {leakageData.binancePegZec.transferCount.toLocaleString('en-US')} transfers
+              </h3>
               <p>
                 {leakageData.binancePegZec.totalVolumeZec.toLocaleString('en-US')} ZEC across{' '}
-                {leakageData.binancePegZec.uniqueAddresses.toLocaleString('en-US')} addresses.
-                Venus overlap in this {leakageData.windowHours}h window:{' '}
-                <strong>{leakageData.binancePegZec.overlapWithVenusAddressCount}</strong> (reported
-                honestly — pass an archive RPC via <code>--rpc</code> for wider scans).
+                {leakageData.binancePegZec.uniqueAddresses.toLocaleString('en-US')} addresses in{' '}
+                {leakageData.windowHours}h. Cumulative ZEC tracked:{' '}
+                <strong>
+                  {(leakageData.cumulative?.totalZecTransfers ?? leakageData.binancePegZec.transferCount).toLocaleString('en-US')}{' '}
+                  tx
+                </strong>{' '}
+                (Venus overlap: {leakageData.venusMultiMarket.overlapWithZecAddressCount}).
               </p>
             </article>
             <article className="doc-card">
               <p className="kicker">90-Day APY (DeFiLlama)</p>
               <h3>
-                {leakageData.yieldComparison.mainnetVenus90d?.avgApyPct.toFixed(4)}% vs 0% ZEC
+                vUSDC{' '}
+                {leakageData.yieldComparison.mainnetBenchmarks
+                  .find((b) => b.key === 'vUSDC')
+                  ?.avg90dApyPct.toFixed(2)}
+                % vs 0% ZEC
               </h3>
               <p>
-                Mainnet Venus vBNB 90-day avg across{' '}
-                {leakageData.yieldComparison.mainnetVenus90d?.points ?? 0} daily samples (min{' '}
-                {leakageData.yieldComparison.mainnetVenus90d?.minApyPct.toFixed(4)}%, max{' '}
-                {leakageData.yieldComparison.mainnetVenus90d?.maxApyPct.toFixed(4)}%). Live Mainnet
-                APY: {leakageData.venusVbnb.liveSupplyApyPct.toFixed(4)}%.
+                Mainnet Venus vBNB averages only{' '}
+                {leakageData.yieldComparison.mainnetVenus90d?.avgApyPct.toFixed(4)}%, whereas
+                Venus stablecoin markets earn ~3.5–3.8% (breakeven in ~49–52 days at 50 bps fee).
               </p>
             </article>
+          </div>
+          <div className="doc-table" tabIndex={0} role="region" aria-label="Mainnet yield and 50 bps breakeven table" style={{ marginTop: '1.2rem' }}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Pool (BSC)</th>
+                  <th scope="col">90d Avg APY</th>
+                  <th scope="col">Live APY</th>
+                  <th scope="col">Breakeven @ 50 bps</th>
+                  <th scope="col">Rail Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leakageData.yieldComparison.mainnetBenchmarks.map((b) => (
+                  <tr key={b.key}>
+                    <td>
+                      <strong>{b.label}</strong>
+                    </td>
+                    <td>{b.avg90dApyPct.toFixed(4)}%</td>
+                    <td>{b.latestApyPct.toFixed(4)}%</td>
+                    <td>{b.breakevenDaysAt50Bps !== null ? `~${b.breakevenDaysAt50Bps} days` : '—'}</td>
+                    <td>{b.adapterStatus}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td>
+                    <strong>Venus vBNB (Chain 97 Testnet)</strong>
+                  </td>
+                  <td>—</td>
+                  <td>{leakageData.yieldComparison.testnetVenusVbnb.supplyApyPct?.toFixed(4) ?? '—'}%</td>
+                  <td>
+                    {leakageData.yieldComparison.testnetVenusVbnb.breakevenDaysAt50Bps !== null
+                      ? `~${leakageData.yieldComparison.testnetVenusVbnb.breakevenDaysAt50Bps} days`
+                      : '—'}
+                  </td>
+                  <td>Live demo vault</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>Shielded ZEC (Idle)</strong>
+                  </td>
+                  <td>0.0000%</td>
+                  <td>0.0000%</td>
+                  <td>N/A</td>
+                  <td>Source pool</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
             Sample Mainnet Mint TX:{' '}
@@ -394,7 +469,7 @@ export default function ProofLedgerPage() {
 
         <section id="circuits" className="doc-chapter">
           <p className="kicker">06 / Security &amp; formal ZK circuit audit</p>
-          <h2>BNB-2612-006 &amp; BNB-2612-011 remediation + Circom audit</h2>
+          <h2>BNB-2612-006 / 011 / 012 remediation &amp; Circom audit</h2>
           <p>
             Line-by-line audit of <code>NoirYieldSpend.circom</code> (5,664 constraints, V3.1
             issuance-bound), <code>NoirYieldAudit.circom</code> (1,240 constraints), and{' '}
@@ -432,10 +507,11 @@ export default function ProofLedgerPage() {
             </table>
           </div>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
-            Honest gate: both audit cycles (<code>BNB-2612-006</code>: 1H/3M/1L and{' '}
-            <code>BNB-2612-011</code> Astra 6.2 direct: 0C/2H/2M/1L) are patched in V3.1 and
-            redeployed on Chain 97. Final blind re-audit <code>BNB-2612-012</code> (5-file Solidity
-            + Circom scope) is queued before any mainnet micro-proof or hackathon submission.
+            Honest gate: all three audit cycles (<code>BNB-2612-006</code>: 1H/3M/1L,{' '}
+            <code>BNB-2612-011</code>: 0C/2H/2M/1L, and <code>BNB-2612-012</code>: 0C/0H/1M/1L) are
+            patched in V3.2 FINAL and redeployed on Chain 97. Final blind re-audit{' '}
+            <code>BNB-2612-013</code> (5-file Solidity + Circom scope) is dispatched to confirm{' '}
+            <strong>0 C/H/M/L (GO)</strong> before any mainnet micro-proof or submission.
             Phase-2 Groth16 keys use a single-contributor beacon pending mainnet MPC ceremony.
           </p>
         </section>

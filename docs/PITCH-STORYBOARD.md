@@ -1,9 +1,9 @@
-# NoirYield V3 — 2m45s HackQuest Pitch & Demo Video Storyboard
+# NoirYield V3.2 — 2m45s HackQuest Pitch & Demo Video Storyboard
 
 **Target Length:** 2:45 (1080p, 60fps screen capture + crisp voiceover)  
 **Target Judges:** Shielded Labs, NoirWallet (Eureka Labs / Rhea), and BNB Chain  
 **Judging Pillars Hit:** Functionality · ZEC Adoption · BNB Chain Value · User Experience · Adoption Potential  
-**Pre-Record Gate:** Confirm `/proof` returns HTTP 200 on Vercel prod and fill `[SLOT: ...]` placeholders after `BNB-2612-011` Astra audit & optional ZEC TX decision.
+**Pre-Record Gate:** Confirm `/proof` returns HTTP 200 on Vercel prod (V3.2 FINAL) and `BNB-2612-013` returns `GO`.
 
 ---
 
@@ -38,6 +38,6 @@
 ## Beat 5 — Proof Ledger (`/proof`), Circuit Audit & Attack Lab (2:10 – 2:45)
 - **Visual:**
   1. Open **`/proof` Proof Ledger** → scroll past: (a) Sourcify v2 **6/6 `exact_match`** table, (b) live V3 TX ledger with 50 bps fee, (c) organic accrual snapshot & leakage study replay command, (d) closed **`BNB-2612-006`** table (**HIGH, M1, M2, M3, LOW** all patched + `docs/CIRCUIT-AUDIT.md` 22/22 tests) + `[SLOT: BNB-2612-011 Astra verdict]`.
-  2. Flash **Attack Lab** (`/app?tab=attack`): MEV 1-bit hijack (`ecPairing 0x08`), nullifier replay (`NullifierAlreadySpent`), ghost-leaf forgery (`verifyAuditDisclosure == false`) all **BLOCKED**.
-  3. Terminal split showing `pnpm verify:live` → **`ALL LIVE CHECKS PASS (33/33)`** and **`93/93` tests green**.
+  2. Flash **Attack Lab** (`/app?tab=attack`): all **6/6 live refusal scenarios** (MEV 1-bit hijack, nullifier replay, ghost-leaf forgery, shared `preCommitment` issuance isolation, self-signed intent, escrow theft with public preimage) **BLOCKED**.
+  3. Terminal split showing `pnpm verify:live` → **`ALL LIVE CHECKS PASS (33/33)`** and **`103/103` tests green**.
 - **Voiceover:** *"All 5 findings from our red-team audit are closed with adversarial tests — epoch rotation, zero-share residue quarantine, EIP-712 anti-squatting locks, plus a formal line-by-line audit of all three Circom circuits. 93/93 tests, Sourcify 6/6 exact-match, and 33/33 live zero-key checks. Open `/proof` and verify every claim yourself."*

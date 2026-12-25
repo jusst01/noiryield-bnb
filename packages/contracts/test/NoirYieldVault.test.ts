@@ -821,10 +821,10 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     );
 
     await expect(
-      sys.vault.createAtomicYieldLock(hashlock, 0n, DEFAULT_TEST_RECOVERY_COMMITMENT, futureTimelock, { value }),
+      sys.vault.createAtomicYieldLock(hashlock, 0n, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, futureTimelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'InvalidFieldElement');
     await expect(
-      sys.vault.createAtomicYieldLock(hashlock, BN254_R, DEFAULT_TEST_RECOVERY_COMMITMENT, futureTimelock, { value }),
+      sys.vault.createAtomicYieldLock(hashlock, BN254_R, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, futureTimelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'InvalidFieldElement');
   });
 
@@ -1176,7 +1176,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     // 1. Maker creates atomic yield lock (maker ONLY sees hashlock + preCommitment, NEVER freshRecipient!)
     const lockTx = await sys.vault
       .connect(maker)
-      .createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: lockAmount });
+      .createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value: lockAmount });
     const lockReceipt = await lockTx.wait();
     gasReport['createAtomicYieldLock'] = lockReceipt!.gasUsed;
 
@@ -1262,21 +1262,21 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const pre3 = deriveNoteKeys(1003n, 2003n, 0n, sys.domain).preCommitment;
 
     // Create lock 0 with (hashlock1, pre1) as Alice
-    await sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value });
+    await sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value });
 
     // Same maker (Alice) duplicate hashlock reverts HashlockAlreadyUsed
     await expect(
-      sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
+      sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'HashlockAlreadyUsed');
 
     // Same maker (Alice) duplicate preCommitment on another atomic lock reverts PreCommitmentAlreadyUsed
     await expect(
-      sys.vault.connect(alice).createAtomicYieldLock(hashlock2, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
+      sys.vault.connect(alice).createAtomicYieldLock(hashlock2, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'PreCommitmentAlreadyUsed');
 
     // Unrelated maker (Bob) is NOT blocked by Alice's pending lock (anti-squatting M3)
     await expect(
-      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value }),
     ).to.not.be.reverted;
 
     // Direct deposit using pre3: repeating pre3 from the SAME sender reverts PreCommitmentAlreadyUsed,
@@ -1287,7 +1287,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       'PreCommitmentAlreadyUsed',
     );
     await expect(
-      sys.vault.connect(bob).createAtomicYieldLock(hashlock2, pre3, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock2, pre3, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value }),
     ).to.not.be.reverted;
 
     // Once Alice settles lock 0, hashlock1 is permanently closed globally, while pre1 stays
@@ -1296,7 +1296,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     expect(await sys.vault.hashlockSettled(hashlock1)).to.equal(true);
     expect(await sys.vault.hashlockUsed(hashlock1)).to.equal(true);
     await expect(
-      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'HashlockAlreadyUsed');
   });
 
@@ -1316,7 +1316,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     // RevertingMaker starts with rejectEth == true
     expect(await revertingMaker.rejectEth()).to.equal(true);
-    await revertingMaker.createLock(await sys.vault.getAddress(), hashlock, pre, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
+    await revertingMaker.createLock(await sys.vault.getAddress(), hashlock, pre, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, {
       value: lockAmount,
     });
 
@@ -1895,7 +1895,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const timelock = BigInt((await time.latest()) + 3600);
 
     await (
-      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
+      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, {
         value: lockAmount,
       })
     ).wait();
@@ -1961,7 +1961,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const timelock = BigInt((await time.latest()) + 3600);
 
     await (
-      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
+      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, {
         value: lockAmount,
       })
     ).wait();
@@ -2523,10 +2523,10 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     await sys.vault
       .connect(squatter)
-      .createAtomicYieldLock(hashlock, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: ethers.parseEther('0.0005') });
+      .createAtomicYieldLock(hashlock, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value: ethers.parseEther('0.0005') });
     await sys.vault
       .connect(squatter)
-      .createAtomicYieldLock(ethers.sha256(ethers.toUtf8Bytes('dummy-2')), pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
+      .createAtomicYieldLock(ethers.sha256(ethers.toUtf8Bytes('dummy-2')), pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, {
         value: ethers.parseEther('0.0005'),
       });
 
@@ -2545,13 +2545,14 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       preCommitment: pre1,
       recoveryCommitment: DEFAULT_TEST_RECOVERY_COMMITMENT,
       minAmount: ethers.parseEther('0.05'),
+      minShares: 1n,
       minTimelock: timelock,
       deadline: BigInt(nowTs + 1800),
       nonce: 1n,
     };
     const eip712Domain = {
       name: 'NoirYieldVault',
-      version: '3.1',
+      version: '3.2',
       chainId,
       verifyingContract: vaultAddr,
     };
@@ -2563,6 +2564,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         { name: 'preCommitment', type: 'uint256' },
         { name: 'recoveryCommitment', type: 'bytes32' },
         { name: 'minAmount', type: 'uint256' },
+        { name: 'minShares', type: 'uint256' },
         { name: 'minTimelock', type: 'uint64' },
         { name: 'deadline', type: 'uint64' },
         { name: 'nonce', type: 'uint256' },
@@ -2633,6 +2635,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         hashlock,
         deriveNoteKeys(99n, 100n, 0n, sys.domain).preCommitment,
         DEFAULT_TEST_RECOVERY_COMMITMENT,
+        1n,
         timelock,
         { value: ethers.parseEther('0.001') },
       ),
@@ -2653,7 +2656,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     const eip712Domain = {
       name: 'NoirYieldVault',
-      version: '3.1',
+      version: '3.2',
       chainId,
       verifyingContract: vaultAddr,
     };
@@ -2665,6 +2668,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         { name: 'preCommitment', type: 'uint256' },
         { name: 'recoveryCommitment', type: 'bytes32' },
         { name: 'minAmount', type: 'uint256' },
+        { name: 'minShares', type: 'uint256' },
         { name: 'minTimelock', type: 'uint64' },
         { name: 'deadline', type: 'uint64' },
         { name: 'nonce', type: 'uint256' },
@@ -2678,6 +2682,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       preCommitment: pre,
       recoveryCommitment: DEFAULT_TEST_RECOVERY_COMMITMENT,
       minAmount,
+      minShares: 1n,
       minTimelock: timelock,
       deadline: BigInt(nowTs + 600),
       nonce: 77n,
@@ -2758,8 +2763,8 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     sys.tree.insert(dep0.leaf);
 
     // Note 1 & Note 2: two pending atomic locks by Bob and Carol with EXACT SAME preCommitment & amount
-    await sys.vault.connect(bob).createAtomicYieldLock(ethers.sha256(preimageA), sharedPre, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: amount });
-    await sys.vault.connect(carol).createAtomicYieldLock(ethers.sha256(preimageB), sharedPre, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: amount });
+    await sys.vault.connect(bob).createAtomicYieldLock(ethers.sha256(preimageA), sharedPre, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value: amount });
+    await sys.vault.connect(carol).createAtomicYieldLock(ethers.sha256(preimageB), sharedPre, DEFAULT_TEST_RECOVERY_COMMITMENT, 1n, timelock, { value: amount });
 
     const dep1 = getDepositEventArgs(sys.vault, await (await sys.vault.settleAtomicLockToYield(0n, preimageA)).wait());
     const dep2 = getDepositEventArgs(sys.vault, await (await sys.vault.settleAtomicLockToYield(1n, preimageB)).wait());
@@ -2835,7 +2840,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     await sys.vault
       .connect(maker)
-      .createAtomicYieldLock(hashlock, pre, recoveryCommitment, timelock, { value: lockAmount });
+      .createAtomicYieldLock(hashlock, pre, recoveryCommitment, 1n, timelock, { value: lockAmount });
 
     // Permanently disable Venus mint before settlement -> lock enters settledEscrow
     await sys.mockVBNB.setFailMint(true);
@@ -2847,7 +2852,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     await expect(sys.vault.retryConvertSettledLock(0n)).to.be.reverted;
 
     // Sign EIP-712 EscrowRecovery with attacker (wrong credential) -> reverts InvalidRecoveryCredential
-    const eip712Domain = { name: 'NoirYieldVault', version: '3.1', chainId, verifyingContract: vaultAddr };
+    const eip712Domain = { name: 'NoirYieldVault', version: '3.2', chainId, verifyingContract: vaultAddr };
     const recoveryTypes = {
       EscrowRecovery: [
         { name: 'lockId', type: 'uint256' },
@@ -2898,7 +2903,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const hashlock = ethers.sha256(ethers.toUtf8Bytes('med1-counterparty-pin'));
     const pre = deriveNoteKeys(3001n, 3002n, 0n, sys.domain).preCommitment;
 
-    const eip712Domain = { name: 'NoirYieldVault', version: '3.1', chainId, verifyingContract: vaultAddr };
+    const eip712Domain = { name: 'NoirYieldVault', version: '3.2', chainId, verifyingContract: vaultAddr };
     const types = {
       AtomicYieldIntent: [
         { name: 'maker', type: 'address' },
@@ -2907,6 +2912,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         { name: 'preCommitment', type: 'uint256' },
         { name: 'recoveryCommitment', type: 'bytes32' },
         { name: 'minAmount', type: 'uint256' },
+        { name: 'minShares', type: 'uint256' },
         { name: 'minTimelock', type: 'uint64' },
         { name: 'deadline', type: 'uint64' },
         { name: 'nonce', type: 'uint256' },
@@ -2920,6 +2926,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       preCommitment: pre,
       recoveryCommitment: DEFAULT_TEST_RECOVERY_COMMITMENT,
       minAmount: amount,
+      minShares: 1n,
       minTimelock: timelock,
       deadline: BigInt(nowTs + 600),
       nonce: 1n,
@@ -3116,6 +3123,110 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     await expect(
       sys.vault.privateWithdrawOrHarvest(pBurn.a, pBurn.b, pBurn.c, m2.root, dustNote.nullifierHash, dustShares, 0n, extBurn),
     ).to.be.revertedWithCustomError(sys.vault, 'NullifierAlreadySpent');
+  });
+
+  it('33. BNB-2612-012 M-01: atomic lock enforces beneficiary-authorized minShares on settle & retry; below-floor stays in escrow for native recovery', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, maker, counterparty, recoverySigner, freshRecipient] = await ethers.getSigners();
+    const { chainId } = await ethers.provider.getNetwork();
+    const vaultAddr = await sys.vault.getAddress();
+
+    const nowTs = await time.latest();
+    const timelock = BigInt(nowTs + 3600);
+    const lockAmount = ethers.parseEther('0.01');
+    const preimage = ethers.keccak256(ethers.toUtf8Bytes('m01-minshares-preimage'));
+    const hashlock = ethers.sha256(preimage);
+    const pre = deriveNoteKeys(3301n, 3302n, 0n, sys.domain).preCommitment;
+    const recoveryCommitment = ethers.keccak256(
+      ethers.AbiCoder.defaultAbiCoder().encode(['address'], [recoverySigner!.address]),
+    );
+
+    await expect(
+      sys.vault.connect(maker).createAtomicYieldLock(hashlock, pre, recoveryCommitment, 0n, timelock, {
+        value: lockAmount,
+      }),
+    ).to.be.revertedWithCustomError(sys.vault, 'InvalidMinShares');
+
+    const minShares = lockAmount * 500n;
+    const eip712Domain = { name: 'NoirYieldVault', version: '3.2', chainId, verifyingContract: vaultAddr };
+    const types = {
+      AtomicYieldIntent: [
+        { name: 'maker', type: 'address' },
+        { name: 'counterparty', type: 'address' },
+        { name: 'hashlock', type: 'bytes32' },
+        { name: 'preCommitment', type: 'uint256' },
+        { name: 'recoveryCommitment', type: 'bytes32' },
+        { name: 'minAmount', type: 'uint256' },
+        { name: 'minShares', type: 'uint256' },
+        { name: 'minTimelock', type: 'uint64' },
+        { name: 'deadline', type: 'uint64' },
+        { name: 'nonce', type: 'uint256' },
+      ],
+    };
+    const intent = {
+      maker: maker!.address,
+      counterparty: counterparty!.address,
+      hashlock,
+      preCommitment: pre,
+      recoveryCommitment,
+      minAmount: lockAmount,
+      minShares,
+      minTimelock: timelock,
+      deadline: BigInt(nowTs + 600),
+      nonce: 33n,
+    };
+    const intentSig = await counterparty!.signTypedData(eip712Domain, types, intent);
+    await sys.vault
+      .connect(maker)
+      .createAuthorizedAtomicYieldLock(intent, timelock, counterparty!.address, intentSig, {
+        value: lockAmount,
+      });
+
+    const alicePre = deriveNoteKeys(3303n, 3304n, 0n, sys.domain).preCommitment;
+    await sys.vault.connect(alice).depositToPrivateYield(alicePre, { value: ethers.parseEther('0.001') });
+    await sys.vault.connect(alice).donateYield({ value: ethers.parseEther('1.0') });
+
+    const settleTx = await sys.vault.connect(counterparty).settleAtomicLockToYield(0n, preimage);
+    await expect(settleTx).to.emit(sys.vault, 'AtomicLockSettledToEscrow');
+    const escrow = await sys.vault.settledEscrow(0n);
+    expect(escrow.active).to.equal(true);
+    expect(escrow.minShares).to.equal(minShares);
+
+    await expect(sys.vault.retryConvertSettledLock(0n)).to.be.revertedWithCustomError(
+      sys.vault,
+      'SlippageTooHigh',
+    );
+
+    const recoveryTypes = {
+      EscrowRecovery: [
+        { name: 'lockId', type: 'uint256' },
+        { name: 'recipient', type: 'address' },
+        { name: 'amount', type: 'uint256' },
+      ],
+    };
+    const recSig = await recoverySigner!.signTypedData(eip712Domain, recoveryTypes, {
+      lockId: 0n,
+      recipient: freshRecipient!.address,
+      amount: lockAmount,
+    });
+    const balBefore = await ethers.provider.getBalance(freshRecipient!.address);
+    await sys.vault.claimSettledEscrowNative(0n, freshRecipient!.address, recoverySigner!.address, recSig);
+    expect((await ethers.provider.getBalance(freshRecipient!.address)) - balBefore).to.equal(lockAmount);
+    expect((await sys.vault.settledEscrow(0n)).active).to.equal(false);
+  });
+
+  it('34. BNB-2612-012 L-01: EIP712_DOMAIN_SEPARATOR() dynamically matches live chainId and v3.2 domain', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const { chainId } = await ethers.provider.getNetwork();
+    const vaultAddr = await sys.vault.getAddress();
+
+    const expected = ethers.TypedDataEncoder.hashDomain({
+      name: 'NoirYieldVault',
+      version: '3.2',
+      chainId,
+      verifyingContract: vaultAddr,
+    });
+    expect(await sys.vault.EIP712_DOMAIN_SEPARATOR()).to.equal(expected);
   });
 
 });

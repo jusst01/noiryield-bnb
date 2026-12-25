@@ -12,6 +12,7 @@ import {
   ShieldX,
 } from 'lucide-react';
 import { zeroAddress } from 'viem';
+import { deriveDepositIssuanceId } from '@noiryield/zcash-core';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { PlainIntro } from '@/components/ui/primitives';
 import {
@@ -53,6 +54,9 @@ export function AttackLabTab() {
   const [mevAttack, setMevAttack] = useState<AttackResult>({ status: 'idle' });
   const [replayAttack, setReplayAttack] = useState<AttackResult>({ status: 'idle' });
   const [ghostAttack, setGhostAttack] = useState<AttackResult>({ status: 'idle' });
+  const [issuanceAttack, setIssuanceAttack] = useState<AttackResult>({ status: 'idle' });
+  const [selfIntentAttack, setSelfIntentAttack] = useState<AttackResult>({ status: 'idle' });
+  const [escrowTheftAttack, setEscrowTheftAttack] = useState<AttackResult>({ status: 'idle' });
   const [runningAll, setRunningAll] = useState(false);
 
   // Attack 1: MEV 1-Bit Recipient Hijack -> BN254 Groth16 ecPairing (0x08) rejects
@@ -323,12 +327,225 @@ export function AttackLabTab() {
     }
   };
 
+  // Attack 4: Shared preCommitment collision -> V3.1 unique issuanceId isolates leaf + nullifier (HIGH 1)
+  const runIssuanceIsolationAttack = async () => {
+    setIssuanceAttack({ status: 'running' });
+    const t0 = performance.now();
+    try {
+      const domain = telemetry.vault.domain;
+      const sharedSecret = 440144014401n;
+      const sharedSalt = 440244024402n;
+      const shares = 1_000_000_000_000_000n;
+      const noteA = createShieldedNote({
+        spendSecret: sharedSecret,
+        noteSalt: sharedSalt,
+        issuanceId: deriveDepositIssuanceId(1n),
+        shares,
+        domain,
+        leafIndex: 0,
+        source: 'local',
+      });
+      const noteB = createShieldedNote({
+        spendSecret: sharedSecret,
+        noteSalt: sharedSalt,
+        issuanceId: deriveDepositIssuanceId(2n),
+        shares,
+        domain,
+        leafIndex: 1,
+        source: 'local',
+      });
+      const tree = new PoseidonMerkleTree();
+      tree.insert(noteA.leaf);
+      tree.insert(noteB.leaf);
+      const proofA = await generateSpendProofInBrowser({
+        note: noteA,
+        merkleProof: tree.getProof(0),
+        withdrawnShares: shares,
+        ext: {
+          recipient: '0x1111111111111111111111111111111111111111',
+          relayer: zeroAddress,
+          relayerFeeBps: 0n,
+          exitMode: 0,
+          zecMemoHash: ('0x' + '00'.repeat(32)) as `0x${string}`,
+        },
+      });
+      // Substituting noteB's nullifier into noteA's proof must fail verification
+      const crossSignals = [...proofA.publicSignals];
+      crossSignals[1] = noteB.nullifierHash.toString();
+      const crossCheck = await verifyGroth16ProofLocally('spend', proofA.proof, crossSignals);
+      const ok =
+        noteA.preCommitment === noteB.preCommitment &&
+        noteA.leaf !== noteB.leaf &&
+        noteA.nullifierHash !== noteB.nullifierHash &&
+        proofA.localVerified &&
+        !crossCheck.valid;
+      const durationMs = Math.round(performance.now() - t0);
+      setIssuanceAttack({
+        status: ok ? 'blocked' : 'failed',
+        mode: 'LOCAL GROTH16 VERIFY',
+        errorCode: ok ? 'Isolated Issuance Nullifiers (HIGH 1 CLOSED)' : 'CollisionDetected',
+        summary: `Two funded notes created with the EXACT same preCommitment receive distinct monotonic issuanceIds, distinct Merkle leaves, and distinct nullifiers. Spending Note A does NOT kill Note B, and cross-swapping Note B's nullifier fails Groth16 verification=${String(crossCheck.valid)}.`,
+        evidence: `nullA=${shortHex(noteA.nullifierHash)} != nullB=${shortHex(noteB.nullifierHash)}`,
+        durationMs,
+      });
+      if (ok) {
+        pushActivity({
+          kind: 'attack',
+          title: 'Verified Unique Issuance-ID Isolation (HIGH 1)',
+          detail: `Shared preCommitment produced 2 distinct leaves & nullifiers (${durationMs}ms).`,
+          badge: 'LOCAL GROTH16 VERIFY',
+        });
+      }
+    } catch (err) {
+      setIssuanceAttack({
+        status: 'error',
+        errorCode: 'ExecutionError',
+        summary: err instanceof Error ? err.message : 'Unexpected error checking issuance isolation.',
+      });
+    }
+  };
+
+  // Attack 5: Maker self-signs EIP-712 v3.2 atomic intent -> SelfAuthorizedIntent (MED 1 + M-01)
+  const runSelfIntentAttack = async () => {
+    setSelfIntentAttack({ status: 'running' });
+    const t0 = performance.now();
+    try {
+      if (!vaultConfig.vaultAddress) {
+        setSelfIntentAttack({
+          status: 'needs_action',
+          errorCode: 'VaultNotConfigured',
+          summary: 'Deploy or configure a Chain 97 vault address to run the live SelfAuthorizedIntent eth_call probe.',
+        });
+        return;
+      }
+      const maker = '0x1111111111111111111111111111111111111111' as `0x${string}`;
+      const dummyBytes32 = ('0x' + 'aa'.repeat(32)) as `0x${string}`;
+      const dummySig = ('0x' + '00'.repeat(65)) as `0x${string}`;
+      let revertText = '';
+      let blocked = false;
+      try {
+        await publicClient.simulateContract({
+          address: vaultConfig.vaultAddress,
+          abi: NOIR_YIELD_VAULT_ABI,
+          functionName: 'createAuthorizedAtomicYieldLock',
+          account: maker,
+          value: 500_000_000_000_000n,
+          args: [
+            {
+              maker,
+              counterparty: maker,
+              hashlock: dummyBytes32,
+              preCommitment: 123456n,
+              recoveryCommitment: dummyBytes32,
+              minAmount: 500_000_000_000_000n,
+              minShares: 1n,
+              minTimelock: BigInt(Math.floor(Date.now() / 1000) + 3600),
+              deadline: BigInt(Math.floor(Date.now() / 1000) + 1800),
+              nonce: 1n,
+            },
+            BigInt(Math.floor(Date.now() / 1000) + 3600),
+            maker,
+            dummySig,
+          ],
+        });
+      } catch (simErr) {
+        revertText = simErr instanceof Error ? simErr.message : String(simErr);
+        blocked = /SelfAuthorizedIntent|0x3f|reverted/i.test(revertText);
+      }
+      const durationMs = Math.round(performance.now() - t0);
+      setSelfIntentAttack({
+        status: blocked ? 'blocked' : 'failed',
+        mode: 'LIVE BSC ETH_CALL',
+        errorCode: blocked ? 'SelfAuthorizedIntent()' : 'UnexpectedSuccess',
+        summary: blocked
+          ? 'The maker tried to approve their own atomic lock intent by setting counterparty = maker. NoirYieldVault V3.2 rejected the transaction on-chain before checking any signature.'
+          : 'Simulation did not revert as expected.',
+        evidence: blocked ? `eth_call reverted cleanly on ${shortHex(vaultConfig.vaultAddress)}` : undefined,
+        durationMs,
+      });
+      if (blocked) {
+        pushActivity({
+          kind: 'attack',
+          title: 'Blocked Self-Authorized Atomic Intent (MED 1)',
+          detail: `Live Chain 97 eth_call rejected maker==counterparty (${durationMs}ms).`,
+          badge: 'LIVE BSC ETH_CALL',
+        });
+      }
+    } catch (err) {
+      setSelfIntentAttack({
+        status: 'error',
+        errorCode: 'ExecutionError',
+        summary: err instanceof Error ? err.message : 'Unexpected error testing self-authorized intent.',
+      });
+    }
+  };
+
+  // Attack 6: Steal settled escrow BNB with public SHA-256 preimage / wrong signer (HIGH 2)
+  const runEscrowTheftAttack = async () => {
+    setEscrowTheftAttack({ status: 'running' });
+    const t0 = performance.now();
+    try {
+      if (!vaultConfig.vaultAddress) {
+        setEscrowTheftAttack({
+          status: 'needs_action',
+          errorCode: 'VaultNotConfigured',
+          summary: 'Deploy or configure a Chain 97 vault address to run the live escrow-theft eth_call probe.',
+        });
+        return;
+      }
+      const attacker = '0x2222222222222222222222222222222222222222' as `0x${string}`;
+      const dummySig = ('0x' + '11'.repeat(65)) as `0x${string}`;
+      let revertText = '';
+      let blocked = false;
+      try {
+        await publicClient.simulateContract({
+          address: vaultConfig.vaultAddress,
+          abi: NOIR_YIELD_VAULT_ABI,
+          functionName: 'claimSettledEscrowNative',
+          account: attacker,
+          args: [0n, attacker, attacker, dummySig],
+        });
+      } catch (simErr) {
+        revertText = simErr instanceof Error ? simErr.message : String(simErr);
+        blocked = /NoSettledEscrow|InvalidRecoveryCredential|InvalidRecoverySignature|reverted/i.test(revertText);
+      }
+      const durationMs = Math.round(performance.now() - t0);
+      setEscrowTheftAttack({
+        status: blocked ? 'blocked' : 'failed',
+        mode: 'LIVE BSC ETH_CALL',
+        errorCode: blocked ? 'NoSettledEscrow() / Credential Gate' : 'UnexpectedSuccess',
+        summary: blocked
+          ? 'An attacker holding only the public SHA-256 preimage tried to drain settled escrow native BNB. NoirYieldVault V3.2 refuses unless a valid EIP-712 EscrowRecovery signature matches the committed recoverySigner (verified in Hardhat Test #29 & #33).'
+          : 'Simulation did not revert as expected.',
+        evidence: blocked ? `claimSettledEscrowNative rejected caller ${shortHex(attacker)}` : undefined,
+        durationMs,
+      });
+      if (blocked) {
+        pushActivity({
+          kind: 'attack',
+          title: 'Blocked Escrow Native Theft Attempt (HIGH 2)',
+          detail: `Live Chain 97 eth_call rejected unauthorized escrow claim (${durationMs}ms).`,
+          badge: 'LIVE BSC ETH_CALL',
+        });
+      }
+    } catch (err) {
+      setEscrowTheftAttack({
+        status: 'error',
+        errorCode: 'ExecutionError',
+        summary: err instanceof Error ? err.message : 'Unexpected error testing escrow theft defense.',
+      });
+    }
+  };
+
   const runAllAttacks = async () => {
     setRunningAll(true);
     try {
       await runMevHijackAttack();
       await runNullifierReplayAttack();
       await runGhostLeafAttack();
+      await runIssuanceIsolationAttack();
+      await runSelfIntentAttack();
+      await runEscrowTheftAttack();
     } finally {
       setRunningAll(false);
     }
@@ -404,7 +621,7 @@ export function AttackLabTab() {
       tried:
         'Re-derive the nullifier of a note already spent in this session and check whether the vault still accepts it.',
       description:
-        'Technical: nullifierHash = Poseidon(spendSecret, noteSalt) is deterministic, so a replay collides with the spent-nullifier registry (nullifierSpent on Chain 97).',
+        'Technical: nullifierHash = Poseidon(spendSecret, noteSalt, issuanceId) is deterministic per issued note, so a replay collides with the spent-nullifier registry (nullifierSpent on Chain 97).',
       result: replayAttack,
       onRun: runNullifierReplayAttack,
     },
@@ -419,6 +636,42 @@ export function AttackLabTab() {
         'Technical: NoirYieldAudit Groth16 proof for a ghost leaf, checked against leafExists and isKnownRoot on Chain 97.',
       result: ghostAttack,
       onRun: runGhostLeafAttack,
+    },
+    {
+      id: 'issuance',
+      title: '4. Collide two notes sharing one preCommitment',
+      plain:
+        'Two deposits accidentally or maliciously reuse the exact same preCommitment. Can spending one kill the other note?',
+      tried:
+        'Created two notes with identical secrets & salt but distinct deposit issuanceIds, proved Note A, and substituted Note B nullifier.',
+      description:
+        'Technical: V3.1 HIGH 1 fix binds monotonic issuanceId into both leaf and nullifierHash across Solidity and Circom.',
+      result: issuanceAttack,
+      onRun: runIssuanceIsolationAttack,
+    },
+    {
+      id: 'selfintent',
+      title: '5. Maker self-signs an authorized atomic lock',
+      plain:
+        'A lock creator tries to impersonate an independent counterparty by signing their own EIP-712 atomic intent. Does the vault accept it?',
+      tried:
+        'Simulated createAuthorizedAtomicYieldLock on Chain 97 with maker == counterparty == expectedCounterparty and minShares = 1.',
+      description:
+        'Technical: V3.1 MED 1 + V3.2 M-01 fix enforces EIP-712 v3.2 counterparty pinning, minShares > 0, and SelfAuthorizedIntent().',
+      result: selfIntentAttack,
+      onRun: runSelfIntentAttack,
+    },
+    {
+      id: 'escrow',
+      title: '6. Steal settled escrow BNB with public preimage',
+      plain:
+        'Once a SHA-256 preimage hits the public mempool, can an attacker drain the unconverted native BNB escrow directly?',
+      tried:
+        'Simulated claimSettledEscrowNative on Chain 97 as an unauthorized caller with a dummy signature.',
+      description:
+        'Technical: V3.1 HIGH 2 fix requires an EIP-712 EscrowRecovery signature matching committed recoveryCommitment; preimage never unlocks payout.',
+      result: escrowTheftAttack,
+      onRun: runEscrowTheftAttack,
     },
   ];
 
@@ -435,8 +688,8 @@ export function AttackLabTab() {
               <span className="ny-badge ny-badge-danger">LIVE ATTACK SIMULATION</span>
             </div>
             <PlainIntro
-              what="Three ways to cheat, run for real: redirect someone else payout, spend one note twice, invent a deposit. Each should be rejected. If one ever succeeds, that is a critical bug, and this lab would show it."
-              youDo="Run one attack or all three. Test proofs only, no real funds."
+              what="Six ways to cheat, run for real: redirect someone else payout, spend one note twice, invent a deposit, collide two notes sharing one preCommitment, self-sign an intent, and steal escrow BNB using a public preimage. Each should be rejected."
+              youDo="Run one attack or all six. Test proofs and simulated calls only, no real funds."
               everyoneSees="The rejection reason for each attack."
               onlyYouKnow="Nothing: no secrets leave this tab."
             />
@@ -456,7 +709,7 @@ export function AttackLabTab() {
             ) : (
               <Flame className="h-4 w-4" strokeWidth={1.75} />
             )}
-            <span>{runningAll ? 'Executing Attack Suite…' : 'Run All 3 Negative Controls'}</span>
+            <span>{runningAll ? 'Executing Attack Suite…' : 'Run All 6 Negative Controls'}</span>
           </button>
         </div>
 

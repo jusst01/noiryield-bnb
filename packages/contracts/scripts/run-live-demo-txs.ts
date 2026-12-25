@@ -495,13 +495,14 @@ async function main(): Promise<void> {
       preCommitment: atomicPreNote.preCommitment,
       recoveryCommitment,
       minAmount: ATOMIC_LOCK_AMOUNT,
+      minShares: 1n,
       minTimelock: timelock,
       deadline: BigInt(latestBlock.timestamp + 1800),
       nonce: BigInt(Date.now()),
     };
     const eip712Domain = {
       name: 'NoirYieldVault',
-      version: '3.1',
+      version: '3.2',
       chainId,
       verifyingContract: vaultAddress,
     };
@@ -513,6 +514,7 @@ async function main(): Promise<void> {
         { name: 'preCommitment', type: 'uint256' },
         { name: 'recoveryCommitment', type: 'bytes32' },
         { name: 'minAmount', type: 'uint256' },
+        { name: 'minShares', type: 'uint256' },
         { name: 'minTimelock', type: 'uint64' },
         { name: 'deadline', type: 'uint64' },
         { name: 'nonce', type: 'uint256' },

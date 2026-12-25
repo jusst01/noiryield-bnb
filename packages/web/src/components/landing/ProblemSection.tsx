@@ -93,43 +93,55 @@ export function ProblemSection() {
           aria-label="Live BSC Mainnet empirical leakage study"
         >
           <article className="proof-card" style={{ gridColumn: 'span 4' }}>
-            <p className="num">BSC Mainnet · Venus vBNB</p>
-            <h3>{leakageData.venusVbnb.sameAddressRoundTripPct}% same-address round-trips</h3>
+            <p className="num">BSC Mainnet · Venus Core Pool</p>
+            <h3>
+              {leakageData.venusMultiMarket.mintCount} Mint / {leakageData.venusMultiMarket.redeemCount} Redeem
+            </h3>
             <p>
-              Across {leakageData.blockCount.toLocaleString('en-US')} blocks (~
-              {leakageData.windowHours}h rolling public RPC window):{' '}
-              <strong>{leakageData.venusVbnb.mintCount} Mint</strong> /{' '}
-              <strong>{leakageData.venusVbnb.redeemCount} Redeem</strong> events,{' '}
-              {leakageData.venusVbnb.sameAddressRoundTripCount}/
-              {leakageData.venusVbnb.uniqueRedeemers} redeemers reused their mint EOA, and{' '}
-              {leakageData.venusVbnb.repeatMinterPct}% repeated deposits. 100% EOA visibility.
+              Hourly accumulator scanning <strong>vBNB + vUSDT + vUSDC</strong> across{' '}
+              {leakageData.blockCount.toLocaleString('en-US')} blocks (~{leakageData.windowHours}h
+              window; {leakageData.cumulative?.windowsScanned ?? 1} window(s) tracked). 100% public
+              EOA visibility.
             </p>
           </article>
           <article className="proof-card" style={{ gridColumn: 'span 4' }}>
             <p className="num">BSC Mainnet · Binance-Peg ZEC</p>
-            <h3>{leakageData.binancePegZec.transferCount.toLocaleString('en-US')} transfers in {leakageData.windowHours}h</h3>
+            <h3>
+              {leakageData.binancePegZec.transferCount.toLocaleString('en-US')} transfers in{' '}
+              {leakageData.windowHours}h
+            </h3>
             <p>
               <strong>{leakageData.binancePegZec.totalVolumeZec.toLocaleString('en-US')} ZEC</strong>{' '}
               moved across {leakageData.binancePegZec.uniqueAddresses.toLocaleString('en-US')}{' '}
-              public addresses. Direct Venus overlap in this {leakageData.windowHours}h snapshot:{' '}
-              <strong>{leakageData.binancePegZec.overlapWithVenusAddressCount}</strong> (reported
+              public addresses. Venus overlap in this window:{' '}
+              <strong>{leakageData.venusMultiMarket.overlapWithZecAddressCount}</strong> (reported
               honestly).
             </p>
           </article>
           <article className="proof-card" style={{ gridColumn: 'span 4' }}>
-            <p className="num">Yield comparison · 90-day avg</p>
+            <p className="num">90-day APY · 50 bps relayer breakeven</p>
             <h3>
-              {leakageData.yieldComparison.mainnetVenus90d?.avgApyPct.toFixed(4)}% vs 0% ZEC
+              vUSDC{' '}
+              {leakageData.yieldComparison.mainnetBenchmarks
+                .find((b) => b.key === 'vUSDC')
+                ?.avg90dApyPct.toFixed(2)}
+              % · vUSDT{' '}
+              {leakageData.yieldComparison.mainnetBenchmarks
+                .find((b) => b.key === 'vUSDT')
+                ?.avg90dApyPct.toFixed(2)}
+              %
             </h3>
             <p>
-              DeFiLlama 90-day average Venus vBNB APY (range{' '}
-              {leakageData.yieldComparison.mainnetVenus90d?.minApyPct.toFixed(4)}%–
-              {leakageData.yieldComparison.mainnetVenus90d?.maxApyPct.toFixed(4)}%) vs 0% on idle
-              shielded ZEC. Chain 97 Testnet rate:{' '}
-              {leakageData.yieldComparison.testnetVenusVbnb.supplyApyPct?.toFixed(2)}%.
+              DeFiLlama 90d averages: slisBNB{' '}
+              {leakageData.yieldComparison.mainnetBenchmarks
+                .find((b) => b.key === 'slisBNB')
+                ?.avg90dApyPct.toFixed(2)}
+              %, vBNB{' '}
+              {leakageData.yieldComparison.mainnetVenus90d?.avgApyPct.toFixed(4)}% (honestly
+              noted vs 0% shielded ZEC).
             </p>
             <p style={{ marginBottom: 0 }}>
-              <Link href="/proof#leakage">Inspect snapshot &amp; replay command</Link>
+              <Link href="/proof#leakage">Inspect multi-pool economics &amp; replay</Link>
             </p>
           </article>
         </div>

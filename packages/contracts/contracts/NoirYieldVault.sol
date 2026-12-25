@@ -38,15 +38,18 @@ contract NoirYieldVault is ReentrancyGuard {
 
     bytes32 private constant EIP712_DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant _EIP712_NAME_HASH = keccak256("NoirYieldVault");
+    bytes32 private constant _EIP712_VERSION_HASH = keccak256("3.2");
     bytes32 public constant ATOMIC_INTENT_TYPEHASH =
         keccak256(
-            "AtomicYieldIntent(address maker,address counterparty,bytes32 hashlock,uint256 preCommitment,bytes32 recoveryCommitment,uint256 minAmount,uint64 minTimelock,uint64 deadline,uint256 nonce)"
+            "AtomicYieldIntent(address maker,address counterparty,bytes32 hashlock,uint256 preCommitment,bytes32 recoveryCommitment,uint256 minAmount,uint256 minShares,uint64 minTimelock,uint64 deadline,uint256 nonce)"
         );
     bytes32 public constant ESCROW_RECOVERY_TYPEHASH =
         keccak256("EscrowRecovery(uint256 lockId,address recipient,uint256 amount)");
 
     uint256 public immutable DOMAIN;
-    bytes32 public immutable EIP712_DOMAIN_SEPARATOR;
+    uint256 private immutable _CACHED_CHAIN_ID;
+    bytes32 private immutable _CACHED_DOMAIN_SEPARATOR;
     INoirYieldSpendVerifier public immutable spendVerifier;
     INoirYieldAuditVerifier public immutable auditVerifier;
     IVenusYieldAdapter public immutable yieldAdapter;
@@ -62,6 +65,7 @@ contract NoirYieldVault is ReentrancyGuard {
         address maker;
         address intentSigner;
         uint256 amount;
+        uint256 minShares;
         bytes32 hashlock;
         uint256 preCommitment;
         bytes32 recoveryCommitment;
@@ -70,11 +74,13 @@ contract NoirYieldVault is ReentrancyGuard {
     }
 
     /// @notice Irrevocable claim recorded when an atomic lock settles but conversion to a
-    ///         shielded yield note cannot complete yet (Venus revert or Merkle tree full).
-    ///         The preimage reveal is final: the maker can never refund a settled lock, and
-    ///         only the beneficiary holding `recoveryCommitment` can claim native BNB.
+    ///         shielded yield note cannot complete yet (Venus revert, full tree, or minted shares
+    ///         below beneficiary-authorized `minShares`). The preimage reveal is final: the maker
+    ///         can never refund a settled lock, and only the beneficiary holding `recoveryCommitment`
+    ///         can claim native BNB.
     struct SettledEscrow {
         uint256 amount;
+        uint256 minShares;
         uint256 preCommitment;
         bytes32 recoveryCommitment;
         bytes32 preimage;
@@ -88,6 +94,7 @@ contract NoirYieldVault is ReentrancyGuard {
         uint256 preCommitment;
         bytes32 recoveryCommitment;
         uint256 minAmount;
+        uint256 minShares;
         uint64 minTimelock;
         uint64 deadline;
         uint256 nonce;
@@ -169,6 +176,7 @@ contract NoirYieldVault is ReentrancyGuard {
     error CounterpartyMismatch();
     error SelfAuthorizedIntent();
     error InsufficientLockAmount();
+    error InvalidMinShares();
     error IntentExpired();
     error IntentAlreadyUsed();
     error InvalidIntentSignature();
@@ -222,6 +230,7 @@ contract NoirYieldVault is ReentrancyGuard {
         uint256 preCommitment,
         bytes32 recoveryCommitment,
         uint256 amount,
+        uint256 minShares,
         uint64 timelock
     );
 
@@ -264,15 +273,8 @@ contract NoirYieldVault is ReentrancyGuard {
         yieldAdapter = IVenusYieldAdapter(yieldAdapter_);
 
         DOMAIN = PoseidonT3.hash([block.chainid, uint256(uint160(address(this)))]);
-        EIP712_DOMAIN_SEPARATOR = keccak256(
-            abi.encode(
-                EIP712_DOMAIN_TYPEHASH,
-                keccak256("NoirYieldVault"),
-                keccak256("3.1"),
-                block.chainid,
-                address(this)
-            )
-        );
+        _CACHED_CHAIN_ID = block.chainid;
+        _CACHED_DOMAIN_SEPARATOR = _buildDomainSeparator();
 
         zeros[0] = 0;
         filledSubtrees[0] = 0;
@@ -334,17 +336,31 @@ contract NoirYieldVault is ReentrancyGuard {
         return hashlockSettled[hashlock];
     }
 
+    /// @notice Fork-safe EIP-712 domain separator (BNB-2612-012 L-01).
+    ///         Returns the cached separator when `block.chainid` is unchanged, otherwise recomputes it.
+    function EIP712_DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return block.chainid == _CACHED_CHAIN_ID ? _CACHED_DOMAIN_SEPARATOR : _buildDomainSeparator();
+    }
+
+    function _buildDomainSeparator() internal view returns (bytes32) {
+        return
+            keccak256(
+                abi.encode(EIP712_DOMAIN_TYPEHASH, _EIP712_NAME_HASH, _EIP712_VERSION_HASH, block.chainid, address(this))
+            );
+    }
+
     /// @notice Creates an OP_SHA256-compatible atomic lock scoped to `(msg.sender, hashlock)` and
-    ///         `(msg.sender, preCommitment)`. Requires a non-zero `recoveryCommitment`
-    ///         (`keccak256(abi.encode(recoverySigner))`) so the beneficiary can recover native BNB
-    ///         from `settledEscrow` if Venus permanently disables minting (BNB-2612-011 HIGH 2).
+    ///         `(msg.sender, preCommitment)`. Enforces `minShares` on conversion so the beneficiary
+    ///         never accepts a below-floor share mint, and requires a non-zero `recoveryCommitment`
+    ///         (`keccak256(abi.encode(recoverySigner))`) for native recovery (BNB-2612-011 H2 / 012 M-01).
     function createAtomicYieldLock(
         bytes32 hashlock,
         uint256 preCommitment,
         bytes32 recoveryCommitment,
+        uint256 minShares,
         uint64 timelock
     ) external payable nonReentrant returns (uint256 lockId) {
-        return _createAtomicLock(hashlock, preCommitment, recoveryCommitment, timelock, address(0));
+        return _createAtomicLock(hashlock, preCommitment, recoveryCommitment, minShares, timelock, address(0));
     }
 
     /// @notice Creates an atomic lock authorized by an EIP-712 `AtomicYieldIntent` signed by an
@@ -365,21 +381,7 @@ contract NoirYieldVault is ReentrancyGuard {
         if (msg.value < intent.minAmount) revert InsufficientLockAmount();
         if (timelock < intent.minTimelock) revert InvalidTimelock();
 
-        bytes32 structHash = keccak256(
-            abi.encode(
-                ATOMIC_INTENT_TYPEHASH,
-                intent.maker,
-                intent.counterparty,
-                intent.hashlock,
-                intent.preCommitment,
-                intent.recoveryCommitment,
-                intent.minAmount,
-                intent.minTimelock,
-                intent.deadline,
-                intent.nonce
-            )
-        );
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", EIP712_DOMAIN_SEPARATOR, structHash));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", EIP712_DOMAIN_SEPARATOR(), _hashAtomicIntent(intent)));
         if (intentDigestUsed[digest]) revert IntentAlreadyUsed();
         if (ECDSA.recover(digest, signature) != expectedCounterparty) revert InvalidIntentSignature();
         intentDigestUsed[digest] = true;
@@ -388,16 +390,41 @@ contract NoirYieldVault is ReentrancyGuard {
             intent.hashlock,
             intent.preCommitment,
             intent.recoveryCommitment,
+            intent.minShares,
             timelock,
             expectedCounterparty
         );
         emit AtomicYieldLockSignedBy(lockId, msg.sender, expectedCounterparty, digest);
     }
 
+    function _hashAtomicIntent(AtomicYieldIntent calldata intent) internal pure returns (bytes32) {
+        return
+            keccak256(
+                bytes.concat(
+                    abi.encode(
+                        ATOMIC_INTENT_TYPEHASH,
+                        intent.maker,
+                        intent.counterparty,
+                        intent.hashlock,
+                        intent.preCommitment,
+                        intent.recoveryCommitment
+                    ),
+                    abi.encode(
+                        intent.minAmount,
+                        intent.minShares,
+                        intent.minTimelock,
+                        intent.deadline,
+                        intent.nonce
+                    )
+                )
+            );
+    }
+
     function _createAtomicLock(
         bytes32 hashlock,
         uint256 preCommitment,
         bytes32 recoveryCommitment,
+        uint256 minShares,
         uint64 timelock,
         address intentSigner
     ) internal returns (uint256 lockId) {
@@ -406,6 +433,7 @@ contract NoirYieldVault is ReentrancyGuard {
         if (hashlockSettled[hashlock]) revert HashlockAlreadyUsed();
         if (preCommitment == 0 || preCommitment >= BN254_R) revert InvalidFieldElement();
         if (recoveryCommitment == bytes32(0)) revert InvalidRecoveryCommitment();
+        if (minShares == 0 || minShares > MAX_SHARES_96) revert InvalidMinShares();
         if (timelock <= block.timestamp) revert InvalidTimelock();
 
         bytes32 makerHashKey = keccak256(abi.encode(msg.sender, hashlock));
@@ -425,6 +453,7 @@ contract NoirYieldVault is ReentrancyGuard {
             maker: msg.sender,
             intentSigner: intentSigner,
             amount: msg.value,
+            minShares: minShares,
             hashlock: hashlock,
             preCommitment: preCommitment,
             recoveryCommitment: recoveryCommitment,
@@ -439,6 +468,7 @@ contract NoirYieldVault is ReentrancyGuard {
             preCommitment,
             recoveryCommitment,
             msg.value,
+            minShares,
             timelock
         );
     }
@@ -455,11 +485,12 @@ contract NoirYieldVault is ReentrancyGuard {
         if (sha256(abi.encodePacked(preimage)) != lock.hashlock) revert InvalidPreimage();
 
         // Irrevocable from this point: preimage disclosure can never be undone by a
-        // downstream Venus revert or a full Merkle tree (BNB-2612-006 HIGH).
+        // downstream Venus revert, full Merkle tree, or below-floor minShares (BNB-2612-006/012).
         lock.status = LockStatus.Settled;
         hashlockSettled[lock.hashlock] = true;
         settledEscrow[lockId] = SettledEscrow({
             amount: lock.amount,
+            minShares: lock.minShares,
             preCommitment: lock.preCommitment,
             recoveryCommitment: lock.recoveryCommitment,
             preimage: preimage,
@@ -521,7 +552,7 @@ contract NoirYieldVault is ReentrancyGuard {
         bytes32 structHash = keccak256(
             abi.encode(ESCROW_RECOVERY_TYPEHASH, lockId, recipient, escrow.amount)
         );
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", EIP712_DOMAIN_SEPARATOR, structHash));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", EIP712_DOMAIN_SEPARATOR(), structHash));
         if (ECDSA.recover(digest, signature) != recoverySigner) revert InvalidRecoverySignature();
 
         uint256 amount = escrow.amount;
@@ -540,12 +571,13 @@ contract NoirYieldVault is ReentrancyGuard {
         if (!escrow.active) revert NoSettledEscrow();
 
         uint256 amount = escrow.amount;
+        uint256 minShares = escrow.minShares;
         uint256 preCommitment = escrow.preCommitment;
         bytes32 preimage = escrow.preimage;
         delete settledEscrow[lockId];
 
         uint256 issuanceId;
-        (leaf, leafIndex, shares, issuanceId) = _depositToPoolInternal(preCommitment, amount, 1);
+        (leaf, leafIndex, shares, issuanceId) = _depositToPoolInternal(preCommitment, amount, minShares);
         emit AtomicYieldLockSettled(lockId, preimage, leaf, leafIndex, issuanceId, amount, shares);
     }
 
