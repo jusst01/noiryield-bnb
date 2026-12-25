@@ -4,6 +4,8 @@ export const BN254_R =
   21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 
 export const DOMAIN_VK = 7771337n;
+export const DOMAIN_ISSUANCE_DEPOSIT = 7771338n;
+export const DOMAIN_ISSUANCE_CHANGE = 7771339n;
 
 export const MAX_ZIP302_MEMO_BYTES = 512;
 
@@ -36,8 +38,20 @@ export function assertFieldElement(value: bigint, label: string, allowZero = tru
 export interface DerivedNoteKeys {
   viewingKey: bigint;
   preCommitment: bigint;
+  issuanceId: bigint;
+  noteCommit: bigint;
   leaf: bigint;
   nullifierHash: bigint;
+}
+
+export function deriveDepositIssuanceId(noteNonce: bigint): bigint {
+  assertFieldElement(noteNonce, 'noteNonce', false);
+  return poseidon2([DOMAIN_ISSUANCE_DEPOSIT, noteNonce]);
+}
+
+export function deriveChangeIssuanceId(parentNullifierHash: bigint): bigint {
+  assertFieldElement(parentNullifierHash, 'parentNullifierHash', false);
+  return poseidon2([DOMAIN_ISSUANCE_CHANGE, parentNullifierHash]);
 }
 
 export function deriveNoteKeys(
@@ -45,16 +59,19 @@ export function deriveNoteKeys(
   noteSalt: bigint,
   shares: bigint,
   domain: bigint,
+  issuanceId = 1n,
 ): DerivedNoteKeys {
   assertFieldElement(spendSecret, 'spendSecret');
   assertFieldElement(noteSalt, 'noteSalt');
   assertFieldElement(shares, 'shares');
   assertFieldElement(domain, 'domain');
+  assertFieldElement(issuanceId, 'issuanceId', false);
 
   const viewingKey = poseidon2([spendSecret, DOMAIN_VK]);
   const preCommitment = poseidon2([viewingKey, noteSalt]);
-  const leaf = poseidon3([preCommitment, shares, domain]);
-  const nullifierHash = poseidon2([spendSecret, noteSalt]);
+  const noteCommit = poseidon2([preCommitment, issuanceId]);
+  const leaf = poseidon3([noteCommit, shares, domain]);
+  const nullifierHash = poseidon3([spendSecret, noteSalt, issuanceId]);
 
-  return { viewingKey, preCommitment, leaf, nullifierHash };
+  return { viewingKey, preCommitment, issuanceId, noteCommit, leaf, nullifierHash };
 }

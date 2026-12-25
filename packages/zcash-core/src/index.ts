@@ -1,6 +1,8 @@
 export {
   BN254_R,
   DOMAIN_VK,
+  DOMAIN_ISSUANCE_DEPOSIT,
+  DOMAIN_ISSUANCE_CHANGE,
   MAX_ZIP302_MEMO_BYTES,
   MIN_LOCKTIME_UNIX,
   MAX_LOCKTIME_UNIX,
@@ -9,6 +11,8 @@ export {
   MAX_ZEC_ZATOSHIS,
   InvalidFieldElementError,
   assertFieldElement,
+  deriveDepositIssuanceId,
+  deriveChangeIssuanceId,
   deriveNoteKeys,
   type DerivedNoteKeys,
 } from './constants.js';

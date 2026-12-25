@@ -7,11 +7,16 @@ import {IVBNB, IVenusYieldAdapter} from "../interfaces/IVenusYieldAdapter.sol";
 
 /// @title VenusVBNBAdapter
 /// @notice Composable yield adapter routing native BNB into live Venus Protocol vBNB
-///         with dust-safe full-drain redemption fallback.
+///         with dust-safe full-drain redemption fallback and live token-unit residue quarantine.
 contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
     address private immutable _vbnb;
     address public immutable initializer;
     address public override vault;
+
+    // Quarantined unowned balances tracked in exact token/native units so accrued Venus
+    // yield on quarantined donations never revalues into active shareholder backing (BNB-2612-011 M2).
+    uint256 public override quarantinedVTokens;
+    uint256 public override quarantinedNativeWei;
 
     error ZeroAddress();
     error ZeroAmount();
@@ -26,6 +31,12 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
     event VaultSet(address indexed vault);
     event AdapterDeposited(uint256 assets);
     event AdapterWithdrawn(uint256 requested, uint256 actualOut);
+    event UnownedBalanceQuarantined(
+        uint256 addedVTokens,
+        uint256 addedNativeWei,
+        uint256 totalQuarantinedVTokens,
+        uint256 totalQuarantinedNativeWei
+    );
 
     modifier onlyVault() {
         if (msg.sender != vault) revert OnlyVault();
@@ -61,34 +72,74 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
         emit AdapterDeposited(msg.value);
     }
 
-    /// @notice Withdraws up to `assets` wei from Venus vBNB back to the vault.
-    /// @dev On near-full drains (`remainingUnderlying <= needed + dustMargin`), calls `vBNB.redeem(vBal)`
-    ///      directly so 8-decimal Venus `vBNB` (~2.2e26 exchange rate) never strands 1 dust vToken (~2.2e8 wei)
-    ///      that would spike `sharePriceRay()`. Enforces a bounded shortfall guard (`actualOut + dustMargin >= assets`)
-    ///      so severe under-delivery reverts `WithdrawFailed()` instead of silently burning user shares.
+    /// @notice Quarantines all currently held vBNB token units and native BNB wei so they
+    ///         are permanently isolated from active shareholder accounting and redemptions.
+    function quarantineUnownedBalance()
+        external
+        override
+        onlyVault
+        nonReentrant
+        returns (uint256 addedVTokens, uint256 addedNativeWei)
+    {
+        uint256 vBal = IVBNB(_vbnb).balanceOf(address(this));
+        uint256 nBal = address(this).balance;
+
+        if (vBal > quarantinedVTokens) {
+            addedVTokens = vBal - quarantinedVTokens;
+            quarantinedVTokens = vBal;
+        }
+        if (nBal > quarantinedNativeWei) {
+            addedNativeWei = nBal - quarantinedNativeWei;
+            quarantinedNativeWei = nBal;
+        }
+
+        if (addedVTokens > 0 || addedNativeWei > 0) {
+            emit UnownedBalanceQuarantined(
+                addedVTokens,
+                addedNativeWei,
+                quarantinedVTokens,
+                quarantinedNativeWei
+            );
+        }
+    }
+
+    function _activeNativeBalance() internal view returns (uint256) {
+        uint256 nBal = address(this).balance;
+        return nBal > quarantinedNativeWei ? nBal - quarantinedNativeWei : 0;
+    }
+
+    function _activeVTokenBalance() internal view returns (uint256) {
+        uint256 vBal = IVBNB(_vbnb).balanceOf(address(this));
+        return vBal > quarantinedVTokens ? vBal - quarantinedVTokens : 0;
+    }
+
+    /// @notice Withdraws up to `assets` wei from active (non-quarantined) Venus vBNB back to the vault.
+    /// @dev Never touches `quarantinedVTokens` or `quarantinedNativeWei`. On near-full drains,
+    ///      redeems strictly `activeVTokens` (never `vBal`). Enforces `balanceOf >= quarantinedVTokens`
+    ///      after redemption so quarantined positions can never be drawn down by active shareholders.
     function withdraw(uint256 assets) external override onlyVault nonReentrant returns (uint256 actualOut) {
         if (assets == 0) return 0;
 
-        uint256 preBal = address(this).balance;
-        if (preBal >= assets) {
+        uint256 activePreBal = _activeNativeBalance();
+        if (activePreBal >= assets) {
             _sendToVault(assets);
             emit AdapterWithdrawn(assets, assets);
             return assets;
         }
 
-        uint256 needed = assets - preBal;
-        uint256 vBal = IVBNB(_vbnb).balanceOf(address(this));
+        uint256 needed = assets - activePreBal;
+        uint256 activeVTokens = _activeVTokenBalance();
         uint256 rate = IVBNB(_vbnb).exchangeRateStored();
         // Covers 1 minimal 8-decimal vBNB unit (rate / 1e18) plus ERC-4626 virtual-share rounding dust.
         uint256 dustMargin = (rate / 1e18) + 10_000;
-        uint256 remainingUnderlying = Math.mulDiv(vBal, rate, 1e18, Math.Rounding.Floor);
+        uint256 remainingUnderlying = Math.mulDiv(activeVTokens, rate, 1e18, Math.Rounding.Floor);
 
         bool redeemOk = false;
         bool fallbackOk = false;
 
-        if (vBal > 0 && remainingUnderlying <= needed + dustMargin) {
-            // Near-full drain: burn 100% of vBNB balance directly to avoid stranding 1 minimal vToken.
-            try IVBNB(_vbnb).redeem(vBal) returns (uint256 redeemErr) {
+        if (activeVTokens > 0 && remainingUnderlying <= needed + dustMargin) {
+            // Near-full drain: burn 100% of active vBNB balance only (never quarantinedVTokens).
+            try IVBNB(_vbnb).redeem(activeVTokens) returns (uint256 redeemErr) {
                 redeemOk = (redeemErr == 0);
             } catch {
                 redeemOk = false;
@@ -107,35 +158,43 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
                 redeemOk = false;
             }
 
-            uint256 midBal = address(this).balance;
-            if (!redeemOk || midBal < assets) {
-                uint256 vBalAfter = IVBNB(_vbnb).balanceOf(address(this));
-                if (vBalAfter > 0) {
-                    uint256 remAfter = Math.mulDiv(vBalAfter, rate, 1e18, Math.Rounding.Floor);
-                    uint256 shortfall = midBal < assets ? assets - midBal : 0;
-                    bool isNearFullDrainAfter = redeemOk
-                        ? (remAfter <= shortfall + dustMargin)
-                        : (remAfter <= needed + dustMargin);
-
-                    if (isNearFullDrainAfter) {
-                        try IVBNB(_vbnb).redeem(vBalAfter) returns (uint256 redeemErr) {
-                            fallbackOk = (redeemErr == 0);
-                        } catch {
-                            fallbackOk = false;
-                        }
-                    }
-                }
+            uint256 activeMidBal = _activeNativeBalance();
+            if (!redeemOk || activeMidBal < assets) {
+                fallbackOk = _tryFallbackRedeemActive(redeemOk, needed, activeMidBal < assets ? assets - activeMidBal : 0, rate, dustMargin);
             }
         }
 
         if (!redeemOk && !fallbackOk) revert WithdrawFailed();
+        // Hard isolation invariant: quarantined vBNB token balance must never decrease.
+        if (IVBNB(_vbnb).balanceOf(address(this)) < quarantinedVTokens) revert WithdrawFailed();
 
-        uint256 currentBal = address(this).balance;
-        actualOut = currentBal < assets ? currentBal : assets;
+        uint256 availNative = _activeNativeBalance();
+        actualOut = availNative < assets ? availNative : assets;
         if (actualOut == 0 || actualOut + dustMargin < assets) revert WithdrawFailed();
 
         _sendToVault(actualOut);
         emit AdapterWithdrawn(assets, actualOut);
+    }
+
+    function _tryFallbackRedeemActive(
+        bool redeemOk,
+        uint256 needed,
+        uint256 shortfall,
+        uint256 rate,
+        uint256 dustMargin
+    ) internal returns (bool) {
+        uint256 activeVTokensAfter = _activeVTokenBalance();
+        if (activeVTokensAfter == 0) return false;
+        uint256 remAfter = Math.mulDiv(activeVTokensAfter, rate, 1e18, Math.Rounding.Floor);
+        bool isNearFullDrainAfter = redeemOk
+            ? (remAfter <= shortfall + dustMargin)
+            : (remAfter <= needed + dustMargin);
+        if (!isNearFullDrainAfter) return false;
+        try IVBNB(_vbnb).redeem(activeVTokensAfter) returns (uint256 redeemErr) {
+            return redeemErr == 0;
+        } catch {
+            return false;
+        }
     }
 
     function accrueInterest() external override {
@@ -143,10 +202,28 @@ contract VenusVBNBAdapter is IVenusYieldAdapter, ReentrancyGuard {
         if (errCode != 0) revert VenusAccrueFailed(errCode);
     }
 
+    /// @notice Active shareholder-owned underlying computed strictly from non-quarantined units.
     function totalUnderlying() external view override returns (uint256) {
+        uint256 vBal = IVBNB(_vbnb).balanceOf(address(this));
+        uint256 activeVTokens = vBal > quarantinedVTokens ? vBal - quarantinedVTokens : 0;
+        uint256 activeNative = address(this).balance > quarantinedNativeWei
+            ? address(this).balance - quarantinedNativeWei
+            : 0;
+        uint256 rate = IVBNB(_vbnb).exchangeRateStored();
+        return Math.mulDiv(activeVTokens, rate, 1e18, Math.Rounding.Floor) + activeNative;
+    }
+
+    /// @notice Total raw underlying held by the adapter (active + quarantined).
+    function grossUnderlying() public view override returns (uint256) {
         uint256 vBal = IVBNB(_vbnb).balanceOf(address(this));
         uint256 rate = IVBNB(_vbnb).exchangeRateStored();
         return Math.mulDiv(vBal, rate, 1e18, Math.Rounding.Floor) + address(this).balance;
+    }
+
+    /// @notice Live underlying value of quarantined vBNB tokens plus quarantined native wei.
+    function quarantinedUnderlying() public view override returns (uint256) {
+        uint256 rate = IVBNB(_vbnb).exchangeRateStored();
+        return Math.mulDiv(quarantinedVTokens, rate, 1e18, Math.Rounding.Floor) + quarantinedNativeWei;
     }
 
     function supplyRatePerBlock() external view override returns (uint256) {

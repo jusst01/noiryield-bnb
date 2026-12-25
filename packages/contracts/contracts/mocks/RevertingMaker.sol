@@ -23,9 +23,10 @@ contract RevertingMaker {
         NoirYieldVault vault,
         bytes32 hashlock,
         uint256 preCommitment,
+        bytes32 recoveryCommitment,
         uint64 timelock
     ) external payable returns (uint256 lockId) {
-        return vault.createAtomicYieldLock{value: msg.value}(hashlock, preCommitment, timelock);
+        return vault.createAtomicYieldLock{value: msg.value}(hashlock, preCommitment, recoveryCommitment, timelock);
     }
 
     function claimFromVault(NoirYieldVault vault) external {

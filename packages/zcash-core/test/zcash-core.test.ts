@@ -5,6 +5,8 @@ import { publicKeyToAddress } from '@noir-wallet/sdk/chains/zcash';
 import {
   BN254_R,
   DOMAIN_VK,
+  DOMAIN_ISSUANCE_DEPOSIT,
+  DOMAIN_ISSUANCE_CHANGE,
   MAX_ZIP302_MEMO_BYTES,
   ONECLICK_ASSETS,
   InvalidFieldElementError,
@@ -18,6 +20,8 @@ import {
   buildZip321Uri,
   canonicalizeAuditMessage,
   compileZcashHtlcP2sh,
+  deriveDepositIssuanceId,
+  deriveChangeIssuanceId,
   deriveNoteKeys,
   encodeZip302Memo,
   verifyAuditReceiptSignature,
@@ -446,5 +450,27 @@ describe('@noiryield/zcash-core', () => {
     expect(verifyAuditReceiptSignature({ ...bundle, canonicalMessage: `${bundle.canonicalMessage} ` }).valid).toBe(
       false,
     );
+  });
+
+  it('13. deriveNoteKeys binds unique issuanceId into both leaf and nullifierHash (closes HIGH 1)', () => {
+    expect(DOMAIN_ISSUANCE_DEPOSIT).toBe(7771338n);
+    expect(DOMAIN_ISSUANCE_CHANGE).toBe(7771339n);
+
+    const id1 = deriveDepositIssuanceId(1n);
+    const id2 = deriveDepositIssuanceId(2n);
+    const ch1 = deriveChangeIssuanceId(1n);
+    expect(id1).not.toBe(id2);
+    expect(id1).not.toBe(ch1);
+
+    expect(() => deriveDepositIssuanceId(0n)).toThrow(InvalidFieldElementError);
+    expect(() => deriveChangeIssuanceId(0n)).toThrow(InvalidFieldElementError);
+    expect(() => deriveNoteKeys(1n, 2n, 3n, 97n, 0n)).toThrow(InvalidFieldElementError);
+
+    const n1 = deriveNoteKeys(123456789n, 987654321n, 1_000_000n, 97n, id1);
+    const n2 = deriveNoteKeys(123456789n, 987654321n, 1_000_000n, 97n, id2);
+    expect(n1.preCommitment).toBe(n2.preCommitment);
+    expect(n1.noteCommit).not.toBe(n2.noteCommit);
+    expect(n1.leaf).not.toBe(n2.leaf);
+    expect(n1.nullifierHash).not.toBe(n2.nullifierHash);
   });
 });

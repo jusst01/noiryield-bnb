@@ -53,11 +53,11 @@ export function HeroSection() {
         </div>
         <div>
           <dt>Groth16 constraints</dt>
-          <dd>4,925 + 978</dd>
+          <dd>5,664 + 1,240</dd>
         </div>
         <div>
           <dt>Verified tests</dt>
-          <dd>93 / 93</dd>
+          <dd>101 / 101</dd>
         </div>
         <div>
           <dt>Testnet vault · Sourcify 6/6</dt>

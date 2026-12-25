@@ -292,6 +292,7 @@ export function VaultWorkspace({
 
       let mintedShares = amountWei;
       let leafIndex = merkleTree.leaves.length;
+      let issuanceId: bigint | undefined;
       for (const log of receipt.logs) {
         if (log.address.toLowerCase() !== vaultConfig.vaultAddress.toLowerCase()) continue;
         try {
@@ -303,6 +304,7 @@ export function VaultWorkspace({
           });
           mintedShares = decoded.args.shares;
           leafIndex = Number(decoded.args.leafIndex);
+          issuanceId = decoded.args.issuanceId;
           break;
         } catch {
           // ignore non-matching logs
@@ -312,6 +314,7 @@ export function VaultWorkspace({
       const finalNote = createShieldedNote({
         spendSecret: provisional.spendSecret,
         noteSalt: provisional.noteSalt,
+        issuanceId,
         shares: mintedShares,
         domain,
         leafIndex,
@@ -357,6 +360,7 @@ export function VaultWorkspace({
         }
         let mintedShares = amountWei;
         let leafIndex = merkleTree.leaves.length;
+        let issuanceId: bigint | undefined;
         for (const log of receipt.logs) {
           if (log.address.toLowerCase() !== vaultConfig.vaultAddress.toLowerCase()) continue;
           try {
@@ -368,6 +372,7 @@ export function VaultWorkspace({
             });
             mintedShares = decoded.args.shares;
             leafIndex = Number(decoded.args.leafIndex);
+            issuanceId = decoded.args.issuanceId;
             break;
           } catch {
             // ignore
@@ -376,6 +381,7 @@ export function VaultWorkspace({
         const finalNote = createShieldedNote({
           spendSecret: provisional.spendSecret,
           noteSalt: provisional.noteSalt,
+          issuanceId,
           shares: mintedShares,
           domain,
           leafIndex,

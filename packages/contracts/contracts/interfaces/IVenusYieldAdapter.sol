@@ -34,7 +34,22 @@ interface IVenusYieldAdapter {
 
     function accrueInterest() external;
 
+    /// @notice Locks any unowned vBNB / native wei balances in token units so future yield
+    ///         on quarantined donations never leaks into active shareholder backing.
+    function quarantineUnownedBalance() external returns (uint256 addedVTokens, uint256 addedNativeWei);
+
+    /// @notice Active shareholder-owned underlying (strictly excluding quarantined units).
     function totalUnderlying() external view returns (uint256);
+
+    /// @notice Total raw underlying held by the adapter, including quarantined units.
+    function grossUnderlying() external view returns (uint256);
+
+    /// @notice Live underlying value of quarantined vBNB units plus quarantined native wei.
+    function quarantinedUnderlying() external view returns (uint256);
+
+    function quarantinedVTokens() external view returns (uint256);
+
+    function quarantinedNativeWei() external view returns (uint256);
 
     function supplyRatePerBlock() external view returns (uint256);
 

@@ -57,6 +57,7 @@ export interface RelayWithdrawParams {
 
 export interface AtomicLockDemoParams {
   preCommitment: bigint;
+  recoveryCommitment: `0x${string}`;
   amountWei: bigint;
   hashlock: `0x${string}`;
   preimage: `0x${string}`;
@@ -319,14 +320,14 @@ function createViemExecutor(
       return { txHash };
     },
 
-    async atomicLockDemo({ preCommitment, amountWei, hashlock, preimage, timelock }) {
+    async atomicLockDemo({ preCommitment, recoveryCommitment, amountWei, hashlock, preimage, timelock }) {
       const createTxHash = await retryNonceOperation(async () => {
         const nonce = await getPendingNonce();
         return walletClient.writeContract({
           address: vaultAddress,
           abi: NOIR_YIELD_VAULT_ABI,
           functionName: 'createAtomicYieldLock',
-          args: [hashlock, preCommitment, timelock],
+          args: [hashlock, preCommitment, recoveryCommitment, timelock],
           value: amountWei,
           nonce,
         });
@@ -605,8 +606,8 @@ export async function handleJudgeRelay(req: Request): Promise<Response> {
     }
 
     const exitMode = Number(ext.exitMode);
-    if (exitMode !== 0 && exitMode !== 1) {
-      return errorResponse(400, 'InvalidExitMode', 'ext.exitMode must be 0 or 1.');
+    if (exitMode !== 0 && exitMode !== 1 && exitMode !== 2) {
+      return errorResponse(400, 'InvalidExitMode', 'ext.exitMode must be 0, 1, or 2 (dust burn).');
     }
 
     const zecMemoHash =
@@ -718,10 +719,25 @@ export async function handleJudgeRelay(req: Request): Promise<Response> {
         const preimageBuf = randomBytes(32);
         const preimage = `0x${preimageBuf.toString('hex')}` as `0x${string}`;
         const hashlock = `0x${createHash('sha256').update(preimageBuf).digest('hex')}` as `0x${string}`;
+        const providedRecovery =
+          typeof body.recoveryCommitment === 'string' && HEX_BYTES32_RE.test(body.recoveryCommitment.trim())
+            ? (body.recoveryCommitment.trim() as `0x${string}`)
+            : null;
+        if (body.recoveryCommitment !== undefined && (!providedRecovery || BigInt(providedRecovery) === 0n)) {
+          return errorResponse(
+            400,
+            'InvalidRecoveryCommitment',
+            'recoveryCommitment must be a non-zero 32-byte hex string.',
+          );
+        }
+        const recoveryCommitment =
+          providedRecovery ??
+          (`0x${createHash('sha256').update(randomBytes(32)).digest('hex')}` as `0x${string}`);
         const timelock = BigInt(Math.floor(nowMs / 1000) + JUDGE_RELAY_LIMITS.atomicLockTtlSeconds);
 
         const result = await executor.atomicLockDemo({
           preCommitment: preCommitment!,
+          recoveryCommitment,
           amountWei,
           hashlock,
           preimage,

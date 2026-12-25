@@ -4,7 +4,7 @@ import path from 'path';
 import { ethers } from 'hardhat';
 import type { TransactionReceipt } from 'ethers';
 import { poseidon2 } from 'poseidon-lite';
-import { BN254_R, deriveNoteKeys } from '@noiryield/zcash-core';
+import { BN254_R, deriveChangeIssuanceId, deriveNoteKeys } from '@noiryield/zcash-core';
 import type { NoirYieldVault } from '../typechain-types';
 
 interface Groth16Proof {
@@ -147,6 +147,7 @@ async function proveSpend(params: {
   domain: bigint;
   spendSecret: bigint;
   noteSalt: bigint;
+  issuanceId: bigint;
   oldShares: bigint;
   pathElements: bigint[];
   pathIndices: number[];
@@ -163,6 +164,7 @@ async function proveSpend(params: {
     domain: params.domain.toString(),
     spendSecret: params.spendSecret.toString(),
     noteSalt: params.noteSalt.toString(),
+    issuanceId: params.issuanceId.toString(),
     oldShares: params.oldShares.toString(),
     pathElements: params.pathElements.map((x) => x.toString()),
     pathIndices: params.pathIndices.map((x) => x.toString()),
@@ -182,6 +184,7 @@ async function proveAudit(params: {
   domain: bigint;
   spendSecret: bigint;
   noteSalt: bigint;
+  issuanceId: bigint;
 }) {
   const input = {
     viewingKey: params.viewingKey.toString(),
@@ -191,6 +194,7 @@ async function proveAudit(params: {
     domain: params.domain.toString(),
     spendSecret: params.spendSecret.toString(),
     noteSalt: params.noteSalt.toString(),
+    issuanceId: params.issuanceId.toString(),
   };
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, AUDIT_WASM, AUDIT_ZKEY);
   return { ...formatGroth16Calldata(proof), publicSignals };
@@ -320,13 +324,17 @@ async function main(): Promise<void> {
   try {
     // 1. depositToPrivateYield (0.001 tBNB)
     const preNote1 = deriveNoteKeys(spendSecret1, noteSalt1, 0n, domain);
-    const depTx = await vault.depositToPrivateYield(preNote1.preCommitment, { value: DEPOSIT_AMOUNT });
+    const depTx = await vault.depositToPrivateYield(preNote1.preCommitment, {
+      value: DEPOSIT_AMOUNT,
+      gasLimit: 1_400_000n,
+    });
     const depReceipt = await depTx.wait();
     const depArgs = parseEventArgs(vault, depReceipt, 'PrivateYieldDeposit');
     const leaf1 = BigInt(depArgs.leaf);
     const leafIndex1 = Number(depArgs.leafIndex);
     const shares1 = BigInt(depArgs.shares);
-    const note1 = deriveNoteKeys(spendSecret1, noteSalt1, shares1, domain);
+    const issuanceId1 = BigInt(depArgs.issuanceId);
+    const note1 = deriveNoteKeys(spendSecret1, noteSalt1, shares1, domain, issuanceId1);
     if (leaf1 !== note1.leaf) {
       throw new Error('On-chain deposit leaf mismatch vs off-chain Poseidon derivation');
     }
@@ -336,7 +344,8 @@ async function main(): Promise<void> {
     );
 
     // 2. donateYield (0.0002 tBNB demo epoch boost)
-    const donateTx = await vault.donateYield({ value: DONATE_YIELD_AMOUNT });
+    // Explicit gasLimit headroom prevents Venus vBNB accrueInterest() cold-block OOG on Chain 97.
+    const donateTx = await vault.donateYield({ value: DONATE_YIELD_AMOUNT, gasLimit: 400_000n });
     const donateReceipt = await donateTx.wait();
     const donateArgs = parseEventArgs(vault, donateReceipt, 'YieldDonated');
     console.log(
@@ -349,7 +358,13 @@ async function main(): Promise<void> {
       throw new Error('Partial harvest share amount rounded to 0');
     }
     const changeShares1 = shares1 - withdrawnShares1;
-    const changeNote = deriveNoteKeys(changeSpendSecret, changeNoteSalt, changeShares1, domain);
+    const changeNote = deriveNoteKeys(
+      changeSpendSecret,
+      changeNoteSalt,
+      changeShares1,
+      domain,
+      deriveChangeIssuanceId(note1.nullifierHash),
+    );
 
     const harvestRecipient = ethers.Wallet.createRandom().address;
     const ext1: WithdrawExtData = {
@@ -375,6 +390,7 @@ async function main(): Promise<void> {
       domain,
       spendSecret: spendSecret1,
       noteSalt: noteSalt1,
+      issuanceId: note1.issuanceId,
       oldShares: shares1,
       pathElements: merkle1.pathElements,
       pathIndices: merkle1.pathIndices,
@@ -392,6 +408,7 @@ async function main(): Promise<void> {
       withdrawnShares1,
       changeNote.leaf,
       ext1,
+      { gasLimit: 1_400_000n },
     );
     const harvestReceipt = await harvestTx.wait();
     const exit1Args = parseEventArgs(vault, harvestReceipt, 'PrivateYieldExit');
@@ -432,6 +449,7 @@ async function main(): Promise<void> {
       domain,
       spendSecret: changeSpendSecret,
       noteSalt: changeNoteSalt,
+      issuanceId: changeNote.issuanceId,
       oldShares: changeShares1,
       pathElements: merkle2.pathElements,
       pathIndices: merkle2.pathIndices,
@@ -449,6 +467,7 @@ async function main(): Promise<void> {
       changeShares1,
       0n,
       ext2,
+      { gasLimit: 1_000_000n },
     );
     const fullExitReceipt = await fullExitTx.wait();
     const exit2Args = parseEventArgs(vault, fullExitReceipt, 'PrivateYieldExit');
@@ -465,10 +484,16 @@ async function main(): Promise<void> {
     const atomicPreNote = deriveNoteKeys(atomicSpendSecret, atomicNoteSalt, 0n, domain);
 
     const intentSignerWallet = ethers.Wallet.createRandom();
+    const recoveryWallet = ethers.Wallet.createRandom();
+    const recoveryCommitment = ethers.keccak256(
+      ethers.AbiCoder.defaultAbiCoder().encode(['address'], [recoveryWallet.address]),
+    );
     const intent = {
       maker: signer.address,
+      counterparty: intentSignerWallet.address,
       hashlock,
       preCommitment: atomicPreNote.preCommitment,
+      recoveryCommitment,
       minAmount: ATOMIC_LOCK_AMOUNT,
       minTimelock: timelock,
       deadline: BigInt(latestBlock.timestamp + 1800),
@@ -476,15 +501,17 @@ async function main(): Promise<void> {
     };
     const eip712Domain = {
       name: 'NoirYieldVault',
-      version: '3',
+      version: '3.1',
       chainId,
       verifyingContract: vaultAddress,
     };
     const intentTypes = {
       AtomicYieldIntent: [
         { name: 'maker', type: 'address' },
+        { name: 'counterparty', type: 'address' },
         { name: 'hashlock', type: 'bytes32' },
         { name: 'preCommitment', type: 'uint256' },
+        { name: 'recoveryCommitment', type: 'bytes32' },
         { name: 'minAmount', type: 'uint256' },
         { name: 'minTimelock', type: 'uint64' },
         { name: 'deadline', type: 'uint64' },
@@ -504,7 +531,7 @@ async function main(): Promise<void> {
     const lockCreatedArgs = parseEventArgs(vault, lockCreateReceipt, 'AtomicYieldLockCreated');
     const lockId = BigInt(lockCreatedArgs.lockId);
 
-    const lockSettleTx = await vault.settleAtomicLockToYield(lockId, preimage);
+    const lockSettleTx = await vault.settleAtomicLockToYield(lockId, preimage, { gasLimit: 1_400_000n });
     let lockSettleReceipt = await lockSettleTx.wait();
     let lockSettledArgs;
     try {
@@ -530,6 +557,7 @@ async function main(): Promise<void> {
       domain,
       spendSecret: spendSecret1,
       noteSalt: noteSalt1,
+      issuanceId: note1.issuanceId,
     });
 
     const auditVerified = await vault.verifyAuditDisclosure(
@@ -553,13 +581,15 @@ async function main(): Promise<void> {
     const organicPreNote = deriveNoteKeys(organicSpendSecret, organicNoteSalt, 0n, domain);
     const orgTx = await vault.depositToPrivateYield(organicPreNote.preCommitment, {
       value: ORGANIC_DEPOSIT_AMOUNT,
+      gasLimit: 1_400_000n,
     });
     const orgReceipt = await orgTx.wait();
     const orgArgs = parseEventArgs(vault, orgReceipt, 'PrivateYieldDeposit');
     const orgLeaf = BigInt(orgArgs.leaf);
     const orgLeafIndex = Number(orgArgs.leafIndex);
     const orgShares = BigInt(orgArgs.shares);
-    const orgNote = deriveNoteKeys(organicSpendSecret, organicNoteSalt, orgShares, domain);
+    const orgIssuanceId = BigInt(orgArgs.issuanceId);
+    const orgNote = deriveNoteKeys(organicSpendSecret, organicNoteSalt, orgShares, domain, orgIssuanceId);
     if (orgLeaf !== orgNote.leaf) {
       throw new Error('Organic yield note leaf mismatch vs off-chain Poseidon derivation');
     }
@@ -591,6 +621,7 @@ async function main(): Promise<void> {
           domain: domain.toString(),
           leaf: orgLeaf.toString(),
           leafIndex: orgLeafIndex,
+          issuanceId: orgIssuanceId.toString(),
           shares: orgShares.toString(),
           spendSecret: organicSpendSecret.toString(),
           noteSalt: organicNoteSalt.toString(),
@@ -623,6 +654,7 @@ async function main(): Promise<void> {
         depositedAt: nowIso,
         leaf: orgLeaf.toString(),
         leafIndex: orgLeafIndex,
+        issuanceId: orgIssuanceId.toString(),
         shares: orgShares.toString(),
         nullifierHash: orgNote.nullifierHash.toString(),
         depositAssetsWei: ORGANIC_DEPOSIT_AMOUNT.toString(),

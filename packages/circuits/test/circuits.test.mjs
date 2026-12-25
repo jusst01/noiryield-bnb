@@ -6,7 +6,15 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { poseidon2 } from 'poseidon-lite';
 import * as snarkjs from 'snarkjs';
-import { deriveNoteKeys, DOMAIN_VK, BN254_R } from '@noiryield/zcash-core';
+import {
+  deriveDepositIssuanceId,
+  deriveChangeIssuanceId,
+  deriveNoteKeys,
+  DOMAIN_VK,
+  DOMAIN_ISSUANCE_DEPOSIT,
+  DOMAIN_ISSUANCE_CHANGE,
+  BN254_R,
+} from '@noiryield/zcash-core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BUILD_DIR = path.resolve(__dirname, '../build');
@@ -47,7 +55,7 @@ function buildMerkleProof(leaf, leafIndex, depth = TREE_DEPTH) {
   };
 }
 
-function makePartialSpendFixture() {
+function makePartialSpendFixture(noteNonce = 1n) {
   const domain = 97001337n;
   const spendSecret = 123456789012345678901234567890n;
   const noteSalt = 98765432109876543210987654321n;
@@ -59,11 +67,15 @@ function makePartialSpendFixture() {
   const newNoteSalt = 444333222111000999888777666n;
   const extDataHash = 0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcn;
 
-  const oldNote = deriveNoteKeys(spendSecret, noteSalt, oldShares, domain);
-  const newNote = deriveNoteKeys(newSpendSecret, newNoteSalt, changeShares, domain);
+  const issuanceId = deriveDepositIssuanceId(noteNonce);
+  const oldNote = deriveNoteKeys(spendSecret, noteSalt, oldShares, domain, issuanceId);
+  const changeIssuanceId = deriveChangeIssuanceId(oldNote.nullifierHash);
+  const newNote = deriveNoteKeys(newSpendSecret, newNoteSalt, changeShares, domain, changeIssuanceId);
 
-  // Sanity-check DOMAIN_VK parity with @noiryield/zcash-core
+  // Sanity-check domain constants parity with @noiryield/zcash-core
   assert.equal(DOMAIN_VK, 7771337n);
+  assert.equal(DOMAIN_ISSUANCE_DEPOSIT, 7771338n);
+  assert.equal(DOMAIN_ISSUANCE_CHANGE, 7771339n);
 
   // Use leaf index 0b101101 (45) so both s=0 and s=1 branches execute
   const merkle = buildMerkleProof(oldNote.leaf, 45, TREE_DEPTH);
@@ -77,6 +89,7 @@ function makePartialSpendFixture() {
     domain: domain.toString(),
     spendSecret: spendSecret.toString(),
     noteSalt: noteSalt.toString(),
+    issuanceId: issuanceId.toString(),
     oldShares: oldShares.toString(),
     pathElements: merkle.pathElements.map((x) => x.toString()),
     pathIndices: merkle.pathIndices.map((x) => x.toString()),
@@ -85,7 +98,19 @@ function makePartialSpendFixture() {
     changeShares: changeShares.toString(),
   };
 
-  return { input, oldNote, newNote, merkle, domain, oldShares, withdrawnShares, changeShares, extDataHash };
+  return {
+    input,
+    oldNote,
+    newNote,
+    issuanceId,
+    changeIssuanceId,
+    merkle,
+    domain,
+    oldShares,
+    withdrawnShares,
+    changeShares,
+    extDataHash,
+  };
 }
 
 async function assertConstraintFailure(input, wasmPath, zkeyPath, label) {
@@ -100,17 +125,12 @@ async function assertConstraintFailure(input, wasmPath, zkeyPath, label) {
   );
 }
 
-// Note: on this shared 4-vCPU Haswell (no TSX) VPS, warm snarkjs Groth16 proving
-// runs ~1.5-2.5s (NoirYieldSpend) and ~0.5-1.1s (NoirYieldAudit) sequentially,
-// or ~4-5s / ~2.5s when `pnpm -r test` saturates all 4 vCPUs concurrently.
-// Enforce generous non-flaky ceilings by default (override via env for strict bench).
 const SPEND_MAX_PROVE_MS = Number(process.env.SPEND_MAX_PROVE_MS ?? 15000);
 const AUDIT_MAX_PROVE_MS = Number(process.env.AUDIT_MAX_PROVE_MS ?? 8000);
 
 before(async () => {
-  // Pre-warm ffjavascript/wasmcurves BN128 worker pool so cold startup (~1.2s)
-  // is not charged to the first benchmarked proof.
-  const auditNote = deriveNoteKeys(1n, 2n, 3n, 97001337n);
+  const issuanceId = deriveDepositIssuanceId(99n);
+  const auditNote = deriveNoteKeys(1n, 2n, 3n, 97001337n, issuanceId);
   await snarkjs.groth16.fullProve(
     {
       viewingKey: auditNote.viewingKey.toString(),
@@ -120,6 +140,7 @@ before(async () => {
       domain: '97001337',
       spendSecret: '1',
       noteSalt: '2',
+      issuanceId: issuanceId.toString(),
     },
     AUDIT_WASM,
     AUDIT_ZKEY,
@@ -132,18 +153,16 @@ after(async () => {
   }
 });
 
-describe('NoirYield BN254 Groth16 circuits', () => {
+describe('NoirYield BN254 Groth16 circuits (V3.1 issuance-bound)', () => {
   it('1. proves and verifies valid partial yield harvest (changeShares > 0)', async () => {
     const { input, oldNote, newNote, merkle, domain, withdrawnShares, extDataHash } = makePartialSpendFixture();
     assert.notEqual(newNote.leaf, 0n);
 
-    // Warm up BN254 curve context is excluded only if needed; measure real fullProve wall-clock time
     const start = performance.now();
     const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, SPEND_WASM, SPEND_ZKEY);
     const elapsedMs = performance.now() - start;
 
     assert.equal(publicSignals.length, 6);
-    // Exact public signal order: [stateRoot, nullifierHash, withdrawnShares, newCommitment, extDataHash, domain]
     assert.deepEqual(publicSignals, [
       merkle.root.toString(),
       oldNote.nullifierHash.toString(),
@@ -156,13 +175,12 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const ok = await snarkjs.groth16.verify(spendVkey, publicSignals, proof);
     assert.equal(ok, true, 'Groth16 verification must pass for valid partial harvest');
 
-    // Ensure extDataHash is actively constrained (tampering public signal fails verification)
     const tamperedSignals = [...publicSignals];
     tamperedSignals[4] = (extDataHash + 1n).toString();
     const tamperedOk = await snarkjs.groth16.verify(spendVkey, tamperedSignals, proof);
     assert.equal(tamperedOk, false, 'Tampered extDataHash must fail Groth16 verification');
 
-    console.log(`[bench] NoirYieldSpend partial harvest fullProve: ${elapsedMs.toFixed(1)} ms (target desktop <2000ms, VPS ceiling <${SPEND_MAX_PROVE_MS}ms)`);
+    console.log(`[bench] NoirYieldSpend partial harvest fullProve: ${elapsedMs.toFixed(1)} ms (VPS ceiling <${SPEND_MAX_PROVE_MS}ms)`);
     assert.ok(elapsedMs < SPEND_MAX_PROVE_MS, `NoirYieldSpend partial harvest took ${elapsedMs.toFixed(1)}ms (>= ${SPEND_MAX_PROVE_MS}ms)`);
   });
 
@@ -196,7 +214,8 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const spendSecret = 31415926535897932384626433n;
     const noteSalt = 27182818284590452353602874n;
     const shares = 500_000_000_000_000_000n;
-    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain);
+    const issuanceId = deriveDepositIssuanceId(3n);
+    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain, issuanceId);
 
     const input = {
       viewingKey: note.viewingKey.toString(),
@@ -206,6 +225,7 @@ describe('NoirYield BN254 Groth16 circuits', () => {
       domain: domain.toString(),
       spendSecret: spendSecret.toString(),
       noteSalt: noteSalt.toString(),
+      issuanceId: issuanceId.toString(),
     };
 
     const start = performance.now();
@@ -213,7 +233,6 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const elapsedMs = performance.now() - start;
 
     assert.equal(publicSignals.length, 5);
-    // Exact public signal order: [viewingKey, depositLeaf, nullifierHash, shares, domain]
     assert.deepEqual(publicSignals, [
       note.viewingKey.toString(),
       note.leaf.toString(),
@@ -225,19 +244,18 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const ok = await snarkjs.groth16.verify(auditVkey, publicSignals, proof);
     assert.equal(ok, true, 'Groth16 verification must pass for valid NoirYieldAudit proof');
 
-    console.log(`[bench] NoirYieldAudit fullProve: ${elapsedMs.toFixed(1)} ms (target desktop <500ms, VPS ceiling <${AUDIT_MAX_PROVE_MS}ms)`);
+    console.log(`[bench] NoirYieldAudit fullProve: ${elapsedMs.toFixed(1)} ms (VPS ceiling <${AUDIT_MAX_PROVE_MS}ms)`);
     assert.ok(elapsedMs < AUDIT_MAX_PROVE_MS, `NoirYieldAudit took ${elapsedMs.toFixed(1)}ms (>= ${AUDIT_MAX_PROVE_MS}ms)`);
   });
 
   it('4. rejects share inflation (withdrawnShares + changeShares !== oldShares)', async () => {
     const base = makePartialSpendFixture();
-    const inflatedWithdrawn = base.withdrawnShares + 1n;
-    const input = {
-      ...base.input,
-      withdrawnShares: inflatedWithdrawn.toString(),
-    };
-
-    await assertConstraintFailure(input, SPEND_WASM, SPEND_ZKEY, 'share inflation');
+    await assertConstraintFailure(
+      { ...base.input, withdrawnShares: (base.withdrawnShares + 1n).toString() },
+      SPEND_WASM,
+      SPEND_ZKEY,
+      'share inflation',
+    );
   });
 
   it('5. rejects 96-bit overflow (withdrawnShares = 2n ** 96n)', async () => {
@@ -245,40 +263,42 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const spendSecret = 123456789012345678901234567890n;
     const noteSalt = 98765432109876543210987654321n;
     const overflowShares = 2n ** 96n;
-
-    // Even when the Merkle leaf and sum match 2^96, Num2Bits(96) must reject it
-    const overflowNote = deriveNoteKeys(spendSecret, noteSalt, overflowShares, domain);
+    const issuanceId = deriveDepositIssuanceId(5n);
+    const overflowNote = deriveNoteKeys(spendSecret, noteSalt, overflowShares, domain, issuanceId);
     const merkle = buildMerkleProof(overflowNote.leaf, 7, TREE_DEPTH);
 
-    const input = {
-      stateRoot: merkle.root.toString(),
-      nullifierHash: overflowNote.nullifierHash.toString(),
-      withdrawnShares: overflowShares.toString(),
-      newCommitment: '0',
-      extDataHash: '12345',
-      domain: domain.toString(),
-      spendSecret: spendSecret.toString(),
-      noteSalt: noteSalt.toString(),
-      oldShares: overflowShares.toString(),
-      pathElements: merkle.pathElements.map((x) => x.toString()),
-      pathIndices: merkle.pathIndices.map((x) => x.toString()),
-      newSpendSecret: '0',
-      newNoteSalt: '0',
-      changeShares: '0',
-    };
-
-    await assertConstraintFailure(input, SPEND_WASM, SPEND_ZKEY, '96-bit overflow');
+    await assertConstraintFailure(
+      {
+        stateRoot: merkle.root.toString(),
+        nullifierHash: overflowNote.nullifierHash.toString(),
+        withdrawnShares: overflowShares.toString(),
+        newCommitment: '0',
+        extDataHash: '12345',
+        domain: domain.toString(),
+        spendSecret: spendSecret.toString(),
+        noteSalt: noteSalt.toString(),
+        issuanceId: issuanceId.toString(),
+        oldShares: overflowShares.toString(),
+        pathElements: merkle.pathElements.map((x) => x.toString()),
+        pathIndices: merkle.pathIndices.map((x) => x.toString()),
+        newSpendSecret: '0',
+        newNoteSalt: '0',
+        changeShares: '0',
+      },
+      SPEND_WASM,
+      SPEND_ZKEY,
+      '96-bit overflow',
+    );
   });
 
   it('6. rejects newCommitment == 0 when changeShares > 0', async () => {
     const base = makePartialSpendFixture();
-    assert.ok(base.changeShares > 0n);
-    const input = {
-      ...base.input,
-      newCommitment: '0',
-    };
-
-    await assertConstraintFailure(input, SPEND_WASM, SPEND_ZKEY, 'zero newCommitment with positive changeShares');
+    await assertConstraintFailure(
+      { ...base.input, newCommitment: '0' },
+      SPEND_WASM,
+      SPEND_ZKEY,
+      'zero newCommitment with positive changeShares',
+    );
   });
 
   it('7. rejects withdrawnShares == 0', async () => {
@@ -288,15 +308,19 @@ describe('NoirYield BN254 Groth16 circuits', () => {
       BigInt(base.input.newNoteSalt),
       base.oldShares,
       base.domain,
+      base.changeIssuanceId,
     );
-    const input = {
-      ...base.input,
-      withdrawnShares: '0',
-      changeShares: base.oldShares.toString(),
-      newCommitment: fullChangeNote.leaf.toString(),
-    };
-
-    await assertConstraintFailure(input, SPEND_WASM, SPEND_ZKEY, 'zero withdrawnShares');
+    await assertConstraintFailure(
+      {
+        ...base.input,
+        withdrawnShares: '0',
+        changeShares: base.oldShares.toString(),
+        newCommitment: fullChangeNote.leaf.toString(),
+      },
+      SPEND_WASM,
+      SPEND_ZKEY,
+      'zero withdrawnShares',
+    );
   });
 
   it('8. rejects NoirYieldAudit with wrong spendSecret or mismatched depositLeaf / nullifierHash', async () => {
@@ -304,7 +328,8 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const spendSecret = 31415926535897932384626433n;
     const noteSalt = 27182818284590452353602874n;
     const shares = 500_000_000_000_000_000n;
-    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain);
+    const issuanceId = deriveDepositIssuanceId(8n);
+    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain, issuanceId);
 
     const validInput = {
       viewingKey: note.viewingKey.toString(),
@@ -314,6 +339,7 @@ describe('NoirYield BN254 Groth16 circuits', () => {
       domain: domain.toString(),
       spendSecret: spendSecret.toString(),
       noteSalt: noteSalt.toString(),
+      issuanceId: issuanceId.toString(),
     };
 
     await assertConstraintFailure(
@@ -435,8 +461,10 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const noteSalt = 1717171717171717n;
     const oldShares = 2n ** 96n;
     const half = 2n ** 95n;
-    const oldNote = deriveNoteKeys(spendSecret, noteSalt, oldShares, domain);
-    const newNote = deriveNoteKeys(181818n, 191919n, half, domain);
+    const issuanceId = deriveDepositIssuanceId(16n);
+    const oldNote = deriveNoteKeys(spendSecret, noteSalt, oldShares, domain, issuanceId);
+    const changeIssuanceId = deriveChangeIssuanceId(oldNote.nullifierHash);
+    const newNote = deriveNoteKeys(181818n, 191919n, half, domain, changeIssuanceId);
     const merkle = buildMerkleProof(oldNote.leaf, 3, TREE_DEPTH);
     await assertConstraintFailure(
       {
@@ -448,6 +476,7 @@ describe('NoirYield BN254 Groth16 circuits', () => {
         domain: domain.toString(),
         spendSecret: spendSecret.toString(),
         noteSalt: noteSalt.toString(),
+        issuanceId: issuanceId.toString(),
         oldShares: oldShares.toString(),
         pathElements: merkle.pathElements.map((x) => x.toString()),
         pathIndices: merkle.pathIndices.map((x) => x.toString()),
@@ -469,8 +498,10 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const withdrawnShares = 200n;
     const wrappedChange = BN254_R - 100n;
     assert.equal((withdrawnShares + wrappedChange) % BN254_R, oldShares);
-    const oldNote = deriveNoteKeys(spendSecret, noteSalt, oldShares, domain);
-    const newNote = deriveNoteKeys(170003n, 170004n, wrappedChange, domain);
+    const issuanceId = deriveDepositIssuanceId(17n);
+    const oldNote = deriveNoteKeys(spendSecret, noteSalt, oldShares, domain, issuanceId);
+    const changeIssuanceId = deriveChangeIssuanceId(oldNote.nullifierHash);
+    const newNote = deriveNoteKeys(170003n, 170004n, wrappedChange, domain, changeIssuanceId);
     const merkle = buildMerkleProof(oldNote.leaf, 5, TREE_DEPTH);
     await assertConstraintFailure(
       {
@@ -482,6 +513,7 @@ describe('NoirYield BN254 Groth16 circuits', () => {
         domain: domain.toString(),
         spendSecret: spendSecret.toString(),
         noteSalt: noteSalt.toString(),
+        issuanceId: issuanceId.toString(),
         oldShares: oldShares.toString(),
         pathElements: merkle.pathElements.map((x) => x.toString()),
         pathIndices: merkle.pathIndices.map((x) => x.toString()),
@@ -531,6 +563,7 @@ describe('NoirYield BN254 Groth16 circuits', () => {
       BigInt(base.input.newNoteSalt),
       base.changeShares - 1n,
       base.domain,
+      base.changeIssuanceId,
     ).leaf;
     await assertConstraintFailure(
       { ...base.input, newCommitment: mismatchedLeaf.toString() },
@@ -556,12 +589,13 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     }
   });
 
-  it('21. rejects NoirYieldAudit with wrong shares, domain, noteSalt, or viewingKey', async () => {
+  it('21. rejects NoirYieldAudit with wrong shares, domain, noteSalt, viewingKey, or issuanceId', async () => {
     const domain = 97001337n;
     const spendSecret = 31415926535897932384626433n;
     const noteSalt = 27182818284590452353602874n;
     const shares = 500_000_000_000_000_000n;
-    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain);
+    const issuanceId = deriveDepositIssuanceId(21n);
+    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain, issuanceId);
     const valid = {
       viewingKey: note.viewingKey.toString(),
       depositLeaf: note.leaf.toString(),
@@ -570,11 +604,13 @@ describe('NoirYield BN254 Groth16 circuits', () => {
       domain: domain.toString(),
       spendSecret: spendSecret.toString(),
       noteSalt: noteSalt.toString(),
+      issuanceId: issuanceId.toString(),
     };
     await assertConstraintFailure({ ...valid, shares: (shares + 1n).toString() }, AUDIT_WASM, AUDIT_ZKEY, 'audit wrong shares');
     await assertConstraintFailure({ ...valid, domain: (domain + 1n).toString() }, AUDIT_WASM, AUDIT_ZKEY, 'audit wrong domain');
     await assertConstraintFailure({ ...valid, noteSalt: (noteSalt + 1n).toString() }, AUDIT_WASM, AUDIT_ZKEY, 'audit wrong noteSalt');
     await assertConstraintFailure({ ...valid, viewingKey: (note.viewingKey + 1n).toString() }, AUDIT_WASM, AUDIT_ZKEY, 'audit wrong viewingKey');
+    await assertConstraintFailure({ ...valid, issuanceId: (issuanceId + 1n).toString() }, AUDIT_WASM, AUDIT_ZKEY, 'audit wrong issuanceId');
   });
 
   it('22. mutating each of the 5 NoirYieldAudit public signals by +1 mod r fails groth16.verify', async () => {
@@ -582,7 +618,8 @@ describe('NoirYield BN254 Groth16 circuits', () => {
     const spendSecret = 31415926535897932384626433n;
     const noteSalt = 27182818284590452353602874n;
     const shares = 500_000_000_000_000_000n;
-    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain);
+    const issuanceId = deriveDepositIssuanceId(22n);
+    const note = deriveNoteKeys(spendSecret, noteSalt, shares, domain, issuanceId);
     const input = {
       viewingKey: note.viewingKey.toString(),
       depositLeaf: note.leaf.toString(),
@@ -591,6 +628,7 @@ describe('NoirYield BN254 Groth16 circuits', () => {
       domain: domain.toString(),
       spendSecret: spendSecret.toString(),
       noteSalt: noteSalt.toString(),
+      issuanceId: issuanceId.toString(),
     };
     const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, AUDIT_WASM, AUDIT_ZKEY);
     assert.equal(publicSignals.length, 5);
@@ -604,5 +642,53 @@ describe('NoirYield BN254 Groth16 circuits', () => {
         `Audit public signal index ${i} must be constrained`,
       );
     }
+  });
+
+  it('23. rejects issuanceId == 0 in both NoirYieldSpend and NoirYieldAudit (HIGH 1)', async () => {
+    const base = makePartialSpendFixture(23n);
+    await assertConstraintFailure(
+      { ...base.input, issuanceId: '0' },
+      SPEND_WASM,
+      SPEND_ZKEY,
+      'spend zero issuanceId',
+    );
+    await assertConstraintFailure(
+      {
+        viewingKey: base.oldNote.viewingKey.toString(),
+        depositLeaf: base.oldNote.leaf.toString(),
+        nullifierHash: base.oldNote.nullifierHash.toString(),
+        shares: base.oldShares.toString(),
+        domain: base.domain.toString(),
+        spendSecret: base.input.spendSecret,
+        noteSalt: base.input.noteSalt,
+        issuanceId: '0',
+      },
+      AUDIT_WASM,
+      AUDIT_ZKEY,
+      'audit zero issuanceId',
+    );
+  });
+
+  it('24. same (spendSecret, noteSalt, shares, domain) with distinct issuanceIds yield distinct valid proofs and nullifiers (HIGH 1)', async () => {
+    const note1 = makePartialSpendFixture(101n);
+    const note2 = makePartialSpendFixture(102n);
+
+    assert.equal(note1.oldNote.preCommitment, note2.oldNote.preCommitment);
+    assert.notEqual(note1.oldNote.leaf, note2.oldNote.leaf);
+    assert.notEqual(note1.oldNote.nullifierHash, note2.oldNote.nullifierHash);
+    assert.notEqual(note1.changeIssuanceId, note2.changeIssuanceId);
+
+    const p1 = await snarkjs.groth16.fullProve(note1.input, SPEND_WASM, SPEND_ZKEY);
+    const p2 = await snarkjs.groth16.fullProve(note2.input, SPEND_WASM, SPEND_ZKEY);
+    assert.equal(await snarkjs.groth16.verify(spendVkey, p1.publicSignals, p1.proof), true);
+    assert.equal(await snarkjs.groth16.verify(spendVkey, p2.publicSignals, p2.proof), true);
+
+    // Cross-swapping issuanceId must fail constraints
+    await assertConstraintFailure(
+      { ...note1.input, issuanceId: note2.issuanceId.toString() },
+      SPEND_WASM,
+      SPEND_ZKEY,
+      'cross-swapped issuanceId',
+    );
   });
 });

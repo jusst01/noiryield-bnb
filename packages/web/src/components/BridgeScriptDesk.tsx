@@ -517,6 +517,7 @@ export function BridgeScriptDesk({
       });
 
       if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
+        const recoveryCommitment = randomBytes32Hex();
         const res = await fetch('/api/judge-relay', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -524,6 +525,7 @@ export function BridgeScriptDesk({
             action: 'atomicLockDemo',
             chainId: BSC_TESTNET_CHAIN_ID,
             preCommitment: preNote.preCommitment.toString(),
+            recoveryCommitment,
             amountWei: JUDGE_RELAY_LIMITS.atomicLockWei.toString(),
           }),
         });
@@ -550,6 +552,7 @@ export function BridgeScriptDesk({
         let settledLeafIndex: number | null = null;
         let settledShares: bigint | null = null;
         let settledLeaf: bigint | null = null;
+        let settledIssuanceId: bigint | null = null;
 
         for (const log of settleReceipt.logs) {
           if (log.address.toLowerCase() !== vaultConfig.vaultAddress.toLowerCase()) continue;
@@ -563,19 +566,26 @@ export function BridgeScriptDesk({
             settledLeafIndex = Number(decoded.args.leafIndex);
             settledShares = decoded.args.shares;
             settledLeaf = decoded.args.leaf;
+            settledIssuanceId = decoded.args.issuanceId;
             break;
           } catch {
             // Non-matching log
           }
         }
 
-        if (settledLeafIndex === null || settledShares === null || settledLeaf === null) {
+        if (
+          settledLeafIndex === null ||
+          settledShares === null ||
+          settledLeaf === null ||
+          settledIssuanceId === null
+        ) {
           throw new Error('AtomicYieldLockSettled event missing from settlement transaction logs.');
         }
 
         const settledNote = createShieldedNote({
           spendSecret: preNote.spendSecret,
           noteSalt: preNote.noteSalt,
+          issuanceId: settledIssuanceId,
           shares: settledShares,
           domain,
           leafIndex: settledLeafIndex,

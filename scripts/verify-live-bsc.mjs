@@ -50,6 +50,8 @@ const VAULT_ABI = [
   'function EIP712_DOMAIN_SEPARATOR() view returns (bytes32)',
   'function currentEpoch() view returns (uint32)',
   'function protocolResidue() view returns (uint256)',
+  'function protocolResidueVTokens() view returns (uint256)',
+  'function nextNoteNonce() view returns (uint256)',
   'function totalManagedAssets() view returns (uint256)',
   'function totalShares() view returns (uint256)',
   'function sharePriceRay() view returns (uint256)',
@@ -216,6 +218,8 @@ async function main() {
       eip712Domain,
       currentEpoch,
       protocolResidue,
+      protocolResidueVTokens,
+      nextNoteNonce,
       totalManagedAssets,
       totalShares,
       sharePriceRay,
@@ -230,6 +234,8 @@ async function main() {
       vault.EIP712_DOMAIN_SEPARATOR(),
       vault.currentEpoch(),
       vault.protocolResidue(),
+      vault.protocolResidueVTokens(),
+      vault.nextNoteNonce(),
       vault.totalManagedAssets(),
       vault.totalShares(),
       vault.sharePriceRay(),
@@ -257,9 +263,13 @@ async function main() {
       `assets=${totalManagedAssets}wei shares=${totalShares} priceRay=${sharePriceRay} leaves=${nextLeafIndex} root=${lastRoot.toString().slice(0, 14)}...`,
     );
     record(
-      'V3 Epoch & residue state',
-      Number(currentEpoch) >= 0 && protocolResidue >= 0n && eip712Domain !== ethers.ZeroHash,
-      `epoch=${currentEpoch} residue=${protocolResidue}wei eip712=${String(eip712Domain).slice(0, 12)}...`,
+      'V3.1 Epoch, nonce & residue',
+      Number(currentEpoch) >= 0 &&
+        protocolResidue >= 0n &&
+        protocolResidueVTokens >= 0n &&
+        nextNoteNonce >= 3n &&
+        eip712Domain !== ethers.ZeroHash,
+      `epoch=${currentEpoch} noteNonce=${nextNoteNonce} qVTokens=${protocolResidueVTokens} residue=${protocolResidue}wei eip712=${String(eip712Domain).slice(0, 12)}...`,
     );
 
     // 3. Recorded demo TX receipts (status === 1)

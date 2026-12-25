@@ -1,18 +1,18 @@
 # Formal ZK Circuit Audit — NoirYield (BN254 Groth16)
 
-- **Audit Date:** 2026-12-23
+- **Audit Date:** 2026-12-23 (updated **2026-12-25** for NoirYield V3.1 `BNB-2612-011` HIGH 1 `issuanceId` patch)
 - **Compiler:** Circom `2.2.2` (`--O2`, pinned SHA-256 `f3d8d1fdbc123779b80e210c909ee941d7a1e130c70365524646b48b8b0fe9d5`)
 - **Curve / Proof System:** BN254 (`bn-128`) Groth16 via `snarkjs@0.7.5`
 - **Powers of Tau (Phase 1):** Ethereum Foundation PSE Perpetual Powers of Tau `ppot_0080_14.ptau` (80+ independent contributions, SHA-256 `3ca1149e9349b22b0ee0649399cfb787677129b7b1189d1899fc0d615d9583db`)
 - **Phase 2 Ceremony Caveat:** Single-contributor Phase 2 zkey contribution + deterministic SHA-256 final beacon (`2^10` iterations) for reproducible hackathon builds. **Production mainnet MUST run a multi-party Phase 2 MPC ceremony.**
-- **Measured R1CS Sizes (`snarkjs r1cs info`):**
-  - `NoirYieldSpend(12)`: **4,925 constraints**, 4,943 wires, 6 public inputs, 30 private inputs, 0 outputs, 15,341 labels.
-  - `NoirYieldAudit()`: **978 constraints**, 983 wires, 5 public inputs, 2 private inputs, 0 outputs, 3,243 labels.
+- **Measured R1CS Sizes (`snarkjs r1cs info`, V3.1):**
+  - `NoirYieldSpend(12)`: **5,664 constraints**, **5,683 wires**, 6 public inputs, 31 private inputs, 0 outputs, 17,813 labels.
+  - `NoirYieldAudit()`: **1,240 constraints**, **1,246 wires**, 5 public inputs, 3 private inputs, 0 outputs, 4,181 labels.
 - **Files Audited (line-by-line):**
   1. `packages/circuits/circuits/merkleTree.circom` (44 lines)
-  2. `packages/circuits/circuits/NoirYieldSpend.circom` (101 lines)
-  3. `packages/circuits/circuits/NoirYieldAudit.circom` (46 lines)
-- **Automated Verification Suite:** `packages/circuits/test/circuits.test.mjs` (**22/22 tests**, including adversarial witness & public-signal mutation tests).
+  2. `packages/circuits/circuits/NoirYieldSpend.circom` (V3.1 issuance-bound)
+  3. `packages/circuits/circuits/NoirYieldAudit.circom` (V3.1 issuance-bound)
+- **Automated Verification Suite:** `packages/circuits/test/circuits.test.mjs` (**24/24 tests**, including adversarial witness, `issuanceId == 0`, cross-swapped `issuanceId`, & public-signal mutation tests).
 
 ---
 
@@ -129,10 +129,18 @@ G2 `Fp2` coordinate swap required by EVM `ecPairing (0x08)` is consistently appl
 | 20 | Exhaustive Spend public-signal mutation | Each of 6 public signals mutated by `+1 mod r` | All 6 fail `groth16.verify` |
 | 21 | Audit extra negative controls | Wrong `shares`, `domain`, `noteSalt`, `viewingKey` | All 4 fail constraint check |
 | 22 | Exhaustive Audit public-signal mutation | Each of 5 public signals mutated by `+1 mod r` | All 5 fail `groth16.verify` |
+| 23 | Zero `issuanceId` (V3.1 HIGH 1) | `issuanceId = 0` in Spend & Audit | Rejected by `IsZero(issuanceId).out === 0` |
+| 24 | Shared `preCommitment` isolation (V3.1 HIGH 1) | Identical `(spendSecret, noteSalt, shares, domain)` w/ `nonce 101` vs `102` + cross-swap | Distinct leaves & nullifiers both verify; cross-swapped `issuanceId` fails |
+
+### V3.1 Issuance-ID Update (`BNB-2612-011` HIGH 1 Closure)
+- **Constants:** `DOMAIN_ISSUANCE_DEPOSIT = 7771338`, `DOMAIN_ISSUANCE_CHANGE = 7771339` (matching `@noiryield/zcash-core` and `NoirYieldVault.sol`).
+- **Deposit note commitment:** `noteCommit = Poseidon2(preCommitment, issuanceId)` where `issuanceId = Poseidon2(DOMAIN_ISSUANCE_DEPOSIT, ++nextNoteNonce)`, `leaf = Poseidon3(noteCommit, shares, domain)`, and `nullifierHash = Poseidon3(spendSecret, noteSalt, issuanceId)`.
+- **Change note commitment:** `newIssuanceId = Poseidon2(DOMAIN_ISSUANCE_CHANGE, nullifierHash)` (derived deterministically from the uniquely spent parent nullifier).
+- **Zero-value guard:** Both `NoirYieldSpend` and `NoirYieldAudit` enforce `IsZero(issuanceId).out === 0`.
 
 ---
 
 ## 6. Setup & Reproducibility Notes
 
-- Re-run `pnpm --filter @noiryield/circuits test` to reproduce all 22/22 witness & verification checks locally with zero keys.
-- Production deployment remains gated on: (1) independent blind red-team re-audit of Solidity + Circom (`BNB-2612-011`), and (2) a multi-party Phase 2 trusted setup ceremony replacing the hackathon single-contributor beacon.
+- Re-run `pnpm --filter @noiryield/circuits test` to reproduce all 24/24 witness & verification checks locally with zero keys.
+- Production deployment remains gated on: (1) independent blind red-team re-audit of Solidity + Circom (`BNB-2612-012`), and (2) a multi-party Phase 2 trusted setup ceremony replacing the hackathon single-contributor beacon.

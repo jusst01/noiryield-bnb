@@ -4,7 +4,7 @@ import type { TransactionReceipt } from 'ethers';
 import { time } from '@nomicfoundation/hardhat-network-helpers';
 import path from 'path';
 import { poseidon2, poseidon3 } from 'poseidon-lite';
-import { BN254_R, DOMAIN_VK, deriveNoteKeys } from '@noiryield/zcash-core';
+import { BN254_R, DOMAIN_VK, deriveChangeIssuanceId, deriveDepositIssuanceId, deriveNoteKeys } from '@noiryield/zcash-core';
 import type {
   MockVenusVBNB,
   NoirYieldAuditVerifier,
@@ -39,6 +39,9 @@ const AUDIT_WASM = path.join(CIRCUITS_BUILD_DIR, 'NoirYieldAudit_js', 'NoirYield
 const AUDIT_ZKEY = path.join(CIRCUITS_BUILD_DIR, 'NoirYieldAudit_final.zkey');
 
 const TREE_DEPTH = 12;
+const DEFAULT_TEST_RECOVERY_COMMITMENT = ethers.keccak256(
+  ethers.AbiCoder.defaultAbiCoder().encode(['address'], ['0x000000000000000000000000000000000000c0de']),
+);
 
 interface WithdrawExtData {
   recipient: string;
@@ -150,6 +153,7 @@ async function proveSpend(params: {
   domain: bigint;
   spendSecret: bigint;
   noteSalt: bigint;
+  issuanceId: bigint;
   oldShares: bigint;
   pathElements: bigint[];
   pathIndices: number[];
@@ -166,6 +170,7 @@ async function proveSpend(params: {
     domain: params.domain.toString(),
     spendSecret: params.spendSecret.toString(),
     noteSalt: params.noteSalt.toString(),
+    issuanceId: params.issuanceId.toString(),
     oldShares: params.oldShares.toString(),
     pathElements: params.pathElements.map((x) => x.toString()),
     pathIndices: params.pathIndices.map((x) => x.toString()),
@@ -185,6 +190,7 @@ async function proveAudit(params: {
   domain: bigint;
   spendSecret: bigint;
   noteSalt: bigint;
+  issuanceId: bigint;
 }) {
   const input = {
     viewingKey: params.viewingKey.toString(),
@@ -194,6 +200,7 @@ async function proveAudit(params: {
     domain: params.domain.toString(),
     spendSecret: params.spendSecret.toString(),
     noteSalt: params.noteSalt.toString(),
+    issuanceId: params.issuanceId.toString(),
   };
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, AUDIT_WASM, AUDIT_ZKEY);
   return { ...formatGroth16Calldata(proof), publicSignals };
@@ -285,6 +292,7 @@ function getDepositEventArgs(vault: NoirYieldVault, receipt: TransactionReceipt 
           leaf: BigInt(parsed.args.leaf),
           preCommitment: BigInt(parsed.args.preCommitment),
           leafIndex: Number(parsed.args.leafIndex),
+          issuanceId: BigInt(parsed.args.issuanceId),
           assets: BigInt(parsed.args.assets),
           shares: BigInt(parsed.args.shares),
           newRoot: BigInt(parsed.args.newRoot),
@@ -409,7 +417,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     gasReport['depositToPrivateYield'] = depReceipt!.gasUsed;
 
     const depEvent = getDepositEventArgs(sys.vault, depReceipt);
-    const oldNote = deriveNoteKeys(spendSecret, noteSalt, depEvent.shares, sys.domain);
+    const oldNote = deriveNoteKeys(spendSecret, noteSalt, depEvent.shares, sys.domain, depEvent.issuanceId);
     expect(depEvent.leaf).to.equal(oldNote.leaf);
     expect(depEvent.leafIndex).to.equal(0);
 
@@ -434,7 +442,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const changeShares1 = depEvent.shares - withdrawnShares1;
     const newSpendSecret = 777666555444333222111000999n;
     const newNoteSalt = 123123123456456456789789789n;
-    const changeNote = deriveNoteKeys(newSpendSecret, newNoteSalt, changeShares1, sys.domain);
+    const changeNote = deriveNoteKeys(newSpendSecret, newNoteSalt, changeShares1, sys.domain, deriveChangeIssuanceId(oldNote.nullifierHash));
 
     const ext1: WithdrawExtData = {
       recipient: harvestRecipient!.address,
@@ -456,6 +464,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: oldNote.issuanceId,
       oldShares: depEvent.shares,
       pathElements: proof1Merkle.pathElements,
       pathIndices: proof1Merkle.pathIndices,
@@ -515,6 +524,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: newSpendSecret,
       noteSalt: newNoteSalt,
+      issuanceId: changeNote.issuanceId,
       oldShares: changeShares1,
       pathElements: proof2Merkle.pathElements,
       pathIndices: proof2Merkle.pathIndices,
@@ -565,7 +575,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(preNote.preCommitment, { value: depositAmount })
     ).wait();
     const depEvent = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, depEvent.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, depEvent.shares, sys.domain, depEvent.issuanceId);
     sys.tree.insert(depEvent.leaf);
 
     // Enable BOTH simulated Venus full-drain redeemUnderlying rejection AND 5-wei truncation rounding
@@ -590,6 +600,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: depEvent.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -626,7 +637,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(preNote2.preCommitment, { value: depositAmount })
     ).wait();
     const dep2 = getDepositEventArgs(sys.vault, dep2Receipt);
-    const note2 = deriveNoteKeys(spendSecret + 1n, noteSalt + 1n, dep2.shares, sys.domain);
+    const note2 = deriveNoteKeys(spendSecret + 1n, noteSalt + 1n, dep2.shares, sys.domain, dep2.issuanceId);
     sys.tree.insert(dep2.leaf);
 
     const merkle2 = sys.tree.getProof(1);
@@ -639,6 +650,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: spendSecret + 1n,
       noteSalt: noteSalt + 1n,
+      issuanceId: note2.issuanceId,
       oldShares: dep2.shares,
       pathElements: merkle2.pathElements,
       pathIndices: merkle2.pathIndices,
@@ -678,7 +690,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         .depositToPrivateYield(preNote.preCommitment, { value: ethers.parseEther('0.01') })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
 
     const auditProof = await proveAudit({
       viewingKey: note.viewingKey,
@@ -688,6 +700,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
     });
 
     // Direct NoirYieldAuditVerifier check -> true
@@ -752,7 +765,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const ghostSecret = 987654321987654321n;
     const ghostSalt = 123456789123456789n;
     const ghostShares = 5_000_000_000_000_000_000n;
-    const ghostNote = deriveNoteKeys(ghostSecret, ghostSalt, ghostShares, sys.domain);
+    const ghostNote = deriveNoteKeys(ghostSecret, ghostSalt, ghostShares, sys.domain, deriveDepositIssuanceId(9999n));
     const ghostProof = await proveAudit({
       viewingKey: ghostNote.viewingKey,
       depositLeaf: ghostNote.leaf,
@@ -761,6 +774,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: ghostSecret,
       noteSalt: ghostSalt,
+      issuanceId: ghostNote.issuanceId,
     });
 
     expect(
@@ -807,10 +821,10 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     );
 
     await expect(
-      sys.vault.createAtomicYieldLock(hashlock, 0n, futureTimelock, { value }),
+      sys.vault.createAtomicYieldLock(hashlock, 0n, DEFAULT_TEST_RECOVERY_COMMITMENT, futureTimelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'InvalidFieldElement');
     await expect(
-      sys.vault.createAtomicYieldLock(hashlock, BN254_R, futureTimelock, { value }),
+      sys.vault.createAtomicYieldLock(hashlock, BN254_R, DEFAULT_TEST_RECOVERY_COMMITMENT, futureTimelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'InvalidFieldElement');
   });
 
@@ -828,7 +842,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         .depositToPrivateYield(preNote.preCommitment, { value: ethers.parseEther('0.01') })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     const extLegit: WithdrawExtData = {
@@ -848,6 +862,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -889,7 +904,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(preNote.preCommitment, { value: depositAmount })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     const ext: WithdrawExtData = {
@@ -909,6 +924,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -986,7 +1002,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         .depositToPrivateYield(preNote.preCommitment, { value: ethers.parseEther('0.01') })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     const ext: WithdrawExtData = {
@@ -1006,6 +1022,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -1064,7 +1081,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sysA.vault.connect(alice).depositToPrivateYield(preNoteA.preCommitment, { value: depositAmount })
     ).wait();
     const depA = getDepositEventArgs(sysA.vault, depAReceipt);
-    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sysA.domain);
+    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sysA.domain, depA.issuanceId);
     sysA.tree.insert(depA.leaf);
 
     // Deposit same preCommitment on Vault B (distinct domain -> distinct leaf & root)
@@ -1095,7 +1112,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       zecMemoHash: ethers.ZeroHash,
     };
     const merkleB = sysB.tree.getProof(0);
-    const noteB = deriveNoteKeys(spendSecret, noteSalt, depB.shares, sysB.domain);
+    const noteB = deriveNoteKeys(spendSecret, noteSalt, depB.shares, sysB.domain, depB.issuanceId);
     const proofForVaultB = await proveSpend({
       root: merkleB.root,
       nullifierHash: noteB.nullifierHash,
@@ -1105,6 +1122,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sysB.domain,
       spendSecret,
       noteSalt,
+      issuanceId: noteB.issuanceId,
       oldShares: depB.shares,
       pathElements: merkleB.pathElements,
       pathIndices: merkleB.pathIndices,
@@ -1158,7 +1176,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     // 1. Maker creates atomic yield lock (maker ONLY sees hashlock + preCommitment, NEVER freshRecipient!)
     const lockTx = await sys.vault
       .connect(maker)
-      .createAtomicYieldLock(hashlock, preNote.preCommitment, timelock, { value: lockAmount });
+      .createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: lockAmount });
     const lockReceipt = await lockTx.wait();
     gasReport['createAtomicYieldLock'] = lockReceipt!.gasUsed;
 
@@ -1178,7 +1196,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     gasReport['settleAtomicLockToYield'] = settleReceipt!.gasUsed;
 
     const dep = getDepositEventArgs(sys.vault, settleReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     expect(dep.leaf).to.equal(note.leaf);
     expect(await sys.vault.totalManagedAssets()).to.equal(lockAmount);
     sys.tree.insert(dep.leaf);
@@ -1205,6 +1223,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -1243,43 +1262,41 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const pre3 = deriveNoteKeys(1003n, 2003n, 0n, sys.domain).preCommitment;
 
     // Create lock 0 with (hashlock1, pre1) as Alice
-    await sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre1, timelock, { value });
+    await sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value });
 
     // Same maker (Alice) duplicate hashlock reverts HashlockAlreadyUsed
     await expect(
-      sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre2, timelock, { value }),
+      sys.vault.connect(alice).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'HashlockAlreadyUsed');
 
     // Same maker (Alice) duplicate preCommitment on another atomic lock reverts PreCommitmentAlreadyUsed
     await expect(
-      sys.vault.connect(alice).createAtomicYieldLock(hashlock2, pre1, timelock, { value }),
+      sys.vault.connect(alice).createAtomicYieldLock(hashlock2, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'PreCommitmentAlreadyUsed');
 
     // Unrelated maker (Bob) is NOT blocked by Alice's pending lock (anti-squatting M3)
     await expect(
-      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, timelock, { value }),
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
     ).to.not.be.reverted;
 
-    // Direct deposit using pre3, then repeating pre3 on deposit and lock both revert PreCommitmentAlreadyUsed
+    // Direct deposit using pre3: repeating pre3 from the SAME sender reverts PreCommitmentAlreadyUsed,
+    // while an unrelated caller (Bob) is NOT blocked — unique issuanceId guarantees distinct leaf + nullifier (HIGH 1).
     await sys.vault.connect(alice).depositToPrivateYield(pre3, { value });
     await expect(sys.vault.connect(alice).depositToPrivateYield(pre3, { value })).to.be.revertedWithCustomError(
       sys.vault,
       'PreCommitmentAlreadyUsed',
     );
     await expect(
-      sys.vault.connect(bob).createAtomicYieldLock(hashlock2, pre3, timelock, { value }),
-    ).to.be.revertedWithCustomError(sys.vault, 'PreCommitmentAlreadyUsed');
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock2, pre3, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
+    ).to.not.be.reverted;
 
-    // Once Alice settles lock 0, hashlock1 & pre1 are permanently closed globally
+    // Once Alice settles lock 0, hashlock1 is permanently closed globally, while pre1 stays
+    // scoped per-maker because every funded note gets a unique issuanceId.
     await sys.vault.connect(bob).settleAtomicLockToYield(0n, preimage1);
     expect(await sys.vault.hashlockSettled(hashlock1)).to.equal(true);
     expect(await sys.vault.hashlockUsed(hashlock1)).to.equal(true);
-    await expect(sys.vault.connect(bob).depositToPrivateYield(pre1, { value })).to.be.revertedWithCustomError(
-      sys.vault,
-      'PreCommitmentAlreadyUsed',
-    );
     await expect(
-      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, timelock, { value }),
+      sys.vault.connect(bob).createAtomicYieldLock(hashlock1, pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value }),
     ).to.be.revertedWithCustomError(sys.vault, 'HashlockAlreadyUsed');
   });
 
@@ -1299,7 +1316,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     // RevertingMaker starts with rejectEth == true
     expect(await revertingMaker.rejectEth()).to.equal(true);
-    await revertingMaker.createLock(await sys.vault.getAddress(), hashlock, pre, timelock, {
+    await revertingMaker.createLock(await sys.vault.getAddress(), hashlock, pre, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
       value: lockAmount,
     });
 
@@ -1363,7 +1380,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(victim).depositToPrivateYield(victimPre, { value: victimAmount })
     ).wait();
     const vicDep = getDepositEventArgs(sys.vault, vicReceipt);
-    const victimNote = deriveNoteKeys(victimSecret, victimSalt, vicDep.shares, sys.domain);
+    const victimNote = deriveNoteKeys(victimSecret, victimSalt, vicDep.shares, sys.domain, vicDep.issuanceId);
     sys.tree.insert(vicDep.leaf);
 
     // Virtual offset + MIN_DEPOSIT ensure victim receives massive non-zero shares (~4.9975e14)
@@ -1390,6 +1407,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: victimSecret,
       noteSalt: victimSalt,
+      issuanceId: victimNote.issuanceId,
       oldShares: vicDep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -1428,7 +1446,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(pre0, { value: minDeposit })
     ).wait();
     const dep0 = getDepositEventArgs(sys.vault, dep0Receipt);
-    const note0 = deriveNoteKeys(spendSecret, noteSalt, dep0.shares, sys.domain);
+    const note0 = deriveNoteKeys(spendSecret, noteSalt, dep0.shares, sys.domain, dep0.issuanceId);
     sys.tree.insert(dep0.leaf);
 
     const rootAfterDeposit0 = await sys.vault.getLastRoot();
@@ -1453,6 +1471,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note0.issuanceId,
       oldShares: dep0.shares,
       pathElements: staleMerkle.pathElements,
       pathIndices: staleMerkle.pathIndices,
@@ -1507,6 +1526,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note0.issuanceId,
       oldShares: dep0.shares,
       pathElements: freshMerkle.pathElements,
       pathIndices: freshMerkle.pathIndices,
@@ -1543,7 +1563,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         .depositToPrivateYield(preNote.preCommitment, { value: ethers.parseEther('0.02') })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     // Compute exact zecMemoHash = keccak256(abi.encodePacked(targetShieldedZecAddress, quoteTimestamp, expectedZecOut))
@@ -1576,6 +1596,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -1644,7 +1665,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(preNote.preCommitment, { value: depositAmount })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     // Simulate severe 50% under-delivery (0.01 ETH shortfall >> dustMargin of 10,001 wei)
@@ -1667,6 +1688,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -1710,7 +1732,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(preNote.preCommitment, { value: depositAmount })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     // Accrue +10% Venus yield at realistic 2.2e26 scale
@@ -1733,6 +1755,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -1805,7 +1828,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         .depositToPrivateYield(preNote.preCommitment, { value: ethers.parseEther('0.01') })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     const ext: WithdrawExtData = {
@@ -1825,6 +1848,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -1871,7 +1895,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const timelock = BigInt((await time.latest()) + 3600);
 
     await (
-      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, timelock, {
+      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
         value: lockAmount,
       })
     ).wait();
@@ -1937,7 +1961,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const timelock = BigInt((await time.latest()) + 3600);
 
     await (
-      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, timelock, {
+      await sys.vault.connect(maker).createAtomicYieldLock(hashlock, preNote.preCommitment, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
         value: lockAmount,
       })
     ).wait();
@@ -2027,7 +2051,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(preA, { value: ethers.parseEther('0.01') })
     ).wait();
     const depA = getDepositEventArgs(sys.vault, depAReceipt);
-    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sys.domain);
+    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sys.domain, depA.issuanceId);
     sys.tree.insert(depA.leaf);
 
     const epoch0Root = await sys.vault.getLastRoot();
@@ -2078,7 +2102,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const changeShares = depA.shares - withdrawnShares;
     const changeSecret = 210521052105n;
     const changeSalt = 210621062106n;
-    const changeNote = deriveNoteKeys(changeSecret, changeSalt, changeShares, sys.domain);
+    const changeNote = deriveNoteKeys(changeSecret, changeSalt, changeShares, sys.domain, deriveChangeIssuanceId(noteA.nullifierHash));
 
     const ext: WithdrawExtData = {
       recipient: recipient!.address,
@@ -2096,6 +2120,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: noteA.issuanceId,
       oldShares: depA.shares,
       pathElements: epoch0Merkle.pathElements,
       pathIndices: epoch0Merkle.pathIndices,
@@ -2148,7 +2173,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(preA, { value: ethers.parseEther('0.01') })
     ).wait();
     const depA = getDepositEventArgs(sys.vault, depAReceipt);
-    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sys.domain);
+    const noteA = deriveNoteKeys(spendSecret, noteSalt, depA.shares, sys.domain, depA.issuanceId);
     sys.tree.insert(depA.leaf);
 
     const epoch0Root = await sys.vault.getLastRoot();
@@ -2167,7 +2192,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const changeShares = depA.shares - withdrawn1;
     const changeSecret = 220322032203n;
     const changeSalt = 220422042204n;
-    const changeNote = deriveNoteKeys(changeSecret, changeSalt, changeShares, sys.domain);
+    const changeNote = deriveNoteKeys(changeSecret, changeSalt, changeShares, sys.domain, deriveChangeIssuanceId(noteA.nullifierHash));
 
     const ext1: WithdrawExtData = {
       recipient: recipient1!.address,
@@ -2185,6 +2210,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: noteA.issuanceId,
       oldShares: depA.shares,
       pathElements: epoch0Merkle.pathElements,
       pathIndices: epoch0Merkle.pathIndices,
@@ -2233,6 +2259,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: changeSecret,
       noteSalt: changeSalt,
+      issuanceId: changeNote.issuanceId,
       oldShares: changeShares,
       pathElements: epoch1Merkle.pathElements,
       pathIndices: epoch1Merkle.pathIndices,
@@ -2269,7 +2296,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       await sys.vault.connect(alice).depositToPrivateYield(pre, { value: depositAmount })
     ).wait();
     const dep = getDepositEventArgs(sys.vault, depReceipt);
-    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain);
+    const note = deriveNoteKeys(spendSecret, noteSalt, dep.shares, sys.domain, dep.issuanceId);
     sys.tree.insert(dep.leaf);
 
     await sys.vault.connect(donor).donateYield({ value: donation });
@@ -2291,6 +2318,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: note.issuanceId,
       oldShares: dep.shares,
       pathElements: merkle.pathElements,
       pathIndices: merkle.pathIndices,
@@ -2334,7 +2362,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       sys.vault,
       await (await sys.vault.connect(alice).depositToPrivateYield(pre1, { value: ethers.parseEther('0.001') })).wait(),
     );
-    const note1 = deriveNoteKeys(s1, salt1, dep1.shares, sys.domain);
+    const note1 = deriveNoteKeys(s1, salt1, dep1.shares, sys.domain, dep1.issuanceId);
     sys.tree.insert(dep1.leaf);
     await sys.vault.connect(alice).donateYield({ value: ethers.parseEther('0.5') });
 
@@ -2355,6 +2383,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: s1,
       noteSalt: salt1,
+      issuanceId: note1.issuanceId,
       oldShares: dep1.shares,
       pathElements: m1.pathElements,
       pathIndices: m1.pathIndices,
@@ -2383,7 +2412,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       sys.vault,
       await (await sys.vault.connect(victim).depositToPrivateYield(vPre, { value: victimAmount })).wait(),
     );
-    const vNote = deriveNoteKeys(vs, vsalt, vDep.shares, sys.domain);
+    const vNote = deriveNoteKeys(vs, vsalt, vDep.shares, sys.domain, vDep.issuanceId);
     sys.tree.insert(vDep.leaf);
 
     expect(vDep.shares).to.be.gt(400_000_000_000_000n);
@@ -2404,6 +2433,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: vs,
       noteSalt: vsalt,
+      issuanceId: vNote.issuanceId,
       oldShares: vDep.shares,
       pathElements: m2.pathElements,
       pathIndices: m2.pathIndices,
@@ -2437,9 +2467,9 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     const depTx = await sys.vault.connect(victim).depositToPrivateYield(vPre, { value: victimAmount });
     await expect(depTx)
       .to.emit(sys.vault, 'UnownedResidueQuarantined')
-      .withArgs(0n, griefAmount, griefAmount);
+      .withArgs(0n, attVBal, 0n, attVBal, griefAmount);
     const vDep = getDepositEventArgs(sys.vault, await depTx.wait());
-    const vNote = deriveNoteKeys(vs, vsalt, vDep.shares, sys.domain);
+    const vNote = deriveNoteKeys(vs, vsalt, vDep.shares, sys.domain, vDep.issuanceId);
     sys.tree.insert(vDep.leaf);
 
     expect(vDep.shares).to.equal(victimAmount * 1000n);
@@ -2463,6 +2493,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret: vs,
       noteSalt: vsalt,
+      issuanceId: vNote.issuanceId,
       oldShares: vDep.shares,
       pathElements: m.pathElements,
       pathIndices: m.pathIndices,
@@ -2492,10 +2523,10 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     await sys.vault
       .connect(squatter)
-      .createAtomicYieldLock(hashlock, pre1, timelock, { value: ethers.parseEther('0.0005') });
+      .createAtomicYieldLock(hashlock, pre1, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: ethers.parseEther('0.0005') });
     await sys.vault
       .connect(squatter)
-      .createAtomicYieldLock(ethers.sha256(ethers.toUtf8Bytes('dummy-2')), pre2, timelock, {
+      .createAtomicYieldLock(ethers.sha256(ethers.toUtf8Bytes('dummy-2')), pre2, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, {
         value: ethers.parseEther('0.0005'),
       });
 
@@ -2506,11 +2537,13 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     );
     sys.tree.insert(directDep.leaf);
 
-    // (b) Legitimate Maker creates EIP-712 authorized atomic lock (0.05 ether) signed by Taker
+    // (b) Legitimate Maker creates EIP-712 v3.1 authorized atomic lock (0.05 ether) signed by Taker
     const intent = {
       maker: maker!.address,
+      counterparty: taker!.address,
       hashlock,
       preCommitment: pre1,
+      recoveryCommitment: DEFAULT_TEST_RECOVERY_COMMITMENT,
       minAmount: ethers.parseEther('0.05'),
       minTimelock: timelock,
       deadline: BigInt(nowTs + 1800),
@@ -2518,15 +2551,17 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     };
     const eip712Domain = {
       name: 'NoirYieldVault',
-      version: '3',
+      version: '3.1',
       chainId,
       verifyingContract: vaultAddr,
     };
     const types = {
       AtomicYieldIntent: [
         { name: 'maker', type: 'address' },
+        { name: 'counterparty', type: 'address' },
         { name: 'hashlock', type: 'bytes32' },
         { name: 'preCommitment', type: 'uint256' },
+        { name: 'recoveryCommitment', type: 'bytes32' },
         { name: 'minAmount', type: 'uint256' },
         { name: 'minTimelock', type: 'uint64' },
         { name: 'deadline', type: 'uint64' },
@@ -2540,7 +2575,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       .createAuthorizedAtomicYieldLock(intent, timelock, taker!.address, sig, {
         value: ethers.parseEther('0.05'),
       });
-    await expect(authTx).to.emit(sys.vault, 'AtomicYieldLockAuthorized');
+    await expect(authTx).to.emit(sys.vault, 'AtomicYieldLockSignedBy');
 
     // (c) Squatter front-runs settlement on their dummy lock (lockId 0) FIRST
     const squatterSettle = getDepositEventArgs(
@@ -2558,7 +2593,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
     expect(makerSettle.leaf).to.not.equal(squatterSettle.leaf);
 
     // Taker withdraws the 0.05 ether note via Groth16
-    const takerNote = deriveNoteKeys(spendSecret, noteSalt, makerSettle.shares, sys.domain);
+    const takerNote = deriveNoteKeys(spendSecret, noteSalt, makerSettle.shares, sys.domain, makerSettle.issuanceId);
     const ext: WithdrawExtData = {
       recipient: exitAddr!.address,
       relayer: ethers.ZeroAddress,
@@ -2576,6 +2611,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       domain: sys.domain,
       spendSecret,
       noteSalt,
+      issuanceId: takerNote.issuanceId,
       oldShares: makerSettle.shares,
       pathElements: m.pathElements,
       pathIndices: m.pathIndices,
@@ -2596,6 +2632,7 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
       sys.vault.connect(exitAddr).createAtomicYieldLock(
         hashlock,
         deriveNoteKeys(99n, 100n, 0n, sys.domain).preCommitment,
+        DEFAULT_TEST_RECOVERY_COMMITMENT,
         timelock,
         { value: ethers.parseEther('0.001') },
       ),
@@ -2616,15 +2653,17 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     const eip712Domain = {
       name: 'NoirYieldVault',
-      version: '3',
+      version: '3.1',
       chainId,
       verifyingContract: vaultAddr,
     };
     const types = {
       AtomicYieldIntent: [
         { name: 'maker', type: 'address' },
+        { name: 'counterparty', type: 'address' },
         { name: 'hashlock', type: 'bytes32' },
         { name: 'preCommitment', type: 'uint256' },
+        { name: 'recoveryCommitment', type: 'bytes32' },
         { name: 'minAmount', type: 'uint256' },
         { name: 'minTimelock', type: 'uint64' },
         { name: 'deadline', type: 'uint64' },
@@ -2634,8 +2673,10 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
 
     const intent = {
       maker: maker!.address,
+      counterparty: signer!.address,
       hashlock,
       preCommitment: pre,
+      recoveryCommitment: DEFAULT_TEST_RECOVERY_COMMITMENT,
       minAmount,
       minTimelock: timelock,
       deadline: BigInt(nowTs + 600),
@@ -2690,6 +2731,391 @@ describe('NoirYieldVault & VenusVBNBAdapter — Poseidon Parity + 14 Adversarial
         .connect(maker)
         .createAuthorizedAtomicYieldLock(expIntent, timelock, signer!.address, expSig, { value: minAmount }),
     ).to.be.revertedWithCustomError(sys.vault, 'IntentExpired');
+  });
+
+  // ---------------------------------------------------------------------------
+  // V3.1 Regression Suite — Closes ALL 5 BNB-2612-011 Astra 6.2 Findings
+  // ---------------------------------------------------------------------------
+
+  it('28. BNB-2612-011 HIGH 1: identical preCommitment across direct deposit + two makers atomic locks gets distinct issuanceIds, leaves, and nullifiers — ALL spend cleanly', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, bob, carol, out1, out2, out3] = await ethers.getSigners();
+    const amount = ethers.parseEther('0.002');
+    const timelock = BigInt((await time.latest()) + 3600);
+
+    const spendSecret = 280128012801n;
+    const noteSalt = 280228022802n;
+    const sharedPre = deriveNoteKeys(spendSecret, noteSalt, 0n, sys.domain).preCommitment;
+
+    const preimageA = ethers.keccak256(ethers.toUtf8Bytes('high1-lock-a'));
+    const preimageB = ethers.keccak256(ethers.toUtf8Bytes('high1-lock-b'));
+
+    // Note 0: direct deposit by Alice
+    const dep0 = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(alice).depositToPrivateYield(sharedPre, { value: amount })).wait(),
+    );
+    sys.tree.insert(dep0.leaf);
+
+    // Note 1 & Note 2: two pending atomic locks by Bob and Carol with EXACT SAME preCommitment & amount
+    await sys.vault.connect(bob).createAtomicYieldLock(ethers.sha256(preimageA), sharedPre, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: amount });
+    await sys.vault.connect(carol).createAtomicYieldLock(ethers.sha256(preimageB), sharedPre, DEFAULT_TEST_RECOVERY_COMMITMENT, timelock, { value: amount });
+
+    const dep1 = getDepositEventArgs(sys.vault, await (await sys.vault.settleAtomicLockToYield(0n, preimageA)).wait());
+    const dep2 = getDepositEventArgs(sys.vault, await (await sys.vault.settleAtomicLockToYield(1n, preimageB)).wait());
+    sys.tree.insert(dep1.leaf);
+    sys.tree.insert(dep2.leaf);
+
+    // All three notes share the exact same preCommitment and shares, yet have distinct issuanceId, leaf, and nullifierHash!
+    expect(dep0.preCommitment).to.equal(sharedPre);
+    expect(dep1.preCommitment).to.equal(sharedPre);
+    expect(dep2.preCommitment).to.equal(sharedPre);
+    expect(dep0.shares).to.equal(dep1.shares);
+    expect(dep1.shares).to.equal(dep2.shares);
+
+    const n0 = deriveNoteKeys(spendSecret, noteSalt, dep0.shares, sys.domain, dep0.issuanceId);
+    const n1 = deriveNoteKeys(spendSecret, noteSalt, dep1.shares, sys.domain, dep1.issuanceId);
+    const n2 = deriveNoteKeys(spendSecret, noteSalt, dep2.shares, sys.domain, dep2.issuanceId);
+    expect(new Set([n0.issuanceId, n1.issuanceId, n2.issuanceId]).size).to.equal(3);
+    expect(new Set([n0.leaf, n1.leaf, n2.leaf]).size).to.equal(3);
+    expect(new Set([n0.nullifierHash, n1.nullifierHash, n2.nullifierHash]).size).to.equal(3);
+
+    // Spend ALL THREE sequentially; spending one must NOT kill the others!
+    for (const [dep, note, recipient] of [
+      [dep0, n0, out1!],
+      [dep1, n1, out2!],
+      [dep2, n2, out3!],
+    ] as const) {
+      const ext: WithdrawExtData = {
+        recipient: recipient.address,
+        relayer: ethers.ZeroAddress,
+        relayerFeeBps: 0n,
+        exitMode: 0,
+        zecMemoHash: ethers.ZeroHash,
+      };
+      const m = sys.tree.getProof(dep.leafIndex);
+      const p = await proveSpend({
+        root: m.root,
+        nullifierHash: note.nullifierHash,
+        withdrawnShares: dep.shares,
+        newCommitment: 0n,
+        extDataHash: computeExtDataHashOffchain(ext),
+        domain: sys.domain,
+        spendSecret,
+        noteSalt,
+        issuanceId: note.issuanceId,
+        oldShares: dep.shares,
+        pathElements: m.pathElements,
+        pathIndices: m.pathIndices,
+        newSpendSecret: 0n,
+        newNoteSalt: 0n,
+        changeShares: 0n,
+      });
+      await expect(
+        sys.vault.privateWithdrawOrHarvest(p.a, p.b, p.c, m.root, note.nullifierHash, dep.shares, 0n, ext),
+      ).to.not.be.reverted;
+    }
+    expect(await sys.vault.totalShares()).to.equal(0n);
+  });
+
+  it('29. BNB-2612-011 HIGH 2: settled escrow beneficiary native recovery works when Venus permanently disables mint; public preimage cannot claim', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [maker, attacker, recoverySigner, freshRecipient] = await ethers.getSigners();
+    const { chainId } = await ethers.provider.getNetwork();
+    const vaultAddr = await sys.vault.getAddress();
+
+    const lockAmount = ethers.parseEther('0.05');
+    const preimage = ethers.keccak256(ethers.toUtf8Bytes('high2-escrow-recovery'));
+    const hashlock = ethers.sha256(preimage);
+    const pre = deriveNoteKeys(2901n, 2902n, 0n, sys.domain).preCommitment;
+    const recoveryCommitment = ethers.keccak256(
+      ethers.AbiCoder.defaultAbiCoder().encode(['address'], [recoverySigner!.address]),
+    );
+    const timelock = BigInt((await time.latest()) + 3600);
+
+    await sys.vault
+      .connect(maker)
+      .createAtomicYieldLock(hashlock, pre, recoveryCommitment, timelock, { value: lockAmount });
+
+    // Permanently disable Venus mint before settlement -> lock enters settledEscrow
+    await sys.mockVBNB.setFailMint(true);
+    await sys.vault.connect(attacker).settleAtomicLockToYield(0n, preimage);
+
+    const escrow = await sys.vault.settledEscrow(0n);
+    expect(escrow.active).to.equal(true);
+    expect(escrow.recoveryCommitment).to.equal(recoveryCommitment);
+    await expect(sys.vault.retryConvertSettledLock(0n)).to.be.reverted;
+
+    // Sign EIP-712 EscrowRecovery with attacker (wrong credential) -> reverts InvalidRecoveryCredential
+    const eip712Domain = { name: 'NoirYieldVault', version: '3.1', chainId, verifyingContract: vaultAddr };
+    const recoveryTypes = {
+      EscrowRecovery: [
+        { name: 'lockId', type: 'uint256' },
+        { name: 'recipient', type: 'address' },
+        { name: 'amount', type: 'uint256' },
+      ],
+    };
+    const msgVal = { lockId: 0n, recipient: freshRecipient!.address, amount: lockAmount };
+    const attSig = await attacker!.signTypedData(eip712Domain, recoveryTypes, msgVal);
+    await expect(
+      sys.vault.connect(attacker).claimSettledEscrowNative(0n, attacker!.address, attacker!.address, attSig),
+    ).to.be.revertedWithCustomError(sys.vault, 'InvalidRecoveryCredential');
+
+    // Correct signer address but forged signature -> reverts InvalidRecoverySignature
+    await expect(
+      sys.vault.connect(attacker).claimSettledEscrowNative(0n, freshRecipient!.address, recoverySigner!.address, attSig),
+    ).to.be.revertedWithCustomError(sys.vault, 'InvalidRecoverySignature');
+
+    // Valid EIP-712 recovery signature pays exact native BNB directly to freshRecipient
+    const validSig = await recoverySigner!.signTypedData(eip712Domain, recoveryTypes, msgVal);
+    const balBefore = await ethers.provider.getBalance(freshRecipient!.address);
+    const claimTx = await sys.vault
+      .connect(attacker)
+      .claimSettledEscrowNative(0n, freshRecipient!.address, recoverySigner!.address, validSig);
+    await expect(claimTx)
+      .to.emit(sys.vault, 'SettledEscrowClaimedNative')
+      .withArgs(0n, freshRecipient!.address, recoverySigner!.address, lockAmount);
+    expect((await ethers.provider.getBalance(freshRecipient!.address)) - balBefore).to.equal(lockAmount);
+
+    // Escrow is consumed: neither second claim nor retryConvertSettledLock can succeed
+    expect((await sys.vault.settledEscrow(0n)).active).to.equal(false);
+    await expect(
+      sys.vault.claimSettledEscrowNative(0n, freshRecipient!.address, recoverySigner!.address, validSig),
+    ).to.be.revertedWithCustomError(sys.vault, 'NoSettledEscrow');
+    await sys.mockVBNB.setFailMint(false);
+    await expect(sys.vault.retryConvertSettledLock(0n)).to.be.revertedWithCustomError(sys.vault, 'NoSettledEscrow');
+  });
+
+  it('30. BNB-2612-011 MEDIUM 1: rejects self-authorized intents and counterparty mismatches; pins intentSigner on-chain', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [maker, counterparty, other] = await ethers.getSigners();
+    const { chainId } = await ethers.provider.getNetwork();
+    const vaultAddr = await sys.vault.getAddress();
+
+    const nowTs = await time.latest();
+    const timelock = BigInt(nowTs + 3600);
+    const amount = ethers.parseEther('0.01');
+    const hashlock = ethers.sha256(ethers.toUtf8Bytes('med1-counterparty-pin'));
+    const pre = deriveNoteKeys(3001n, 3002n, 0n, sys.domain).preCommitment;
+
+    const eip712Domain = { name: 'NoirYieldVault', version: '3.1', chainId, verifyingContract: vaultAddr };
+    const types = {
+      AtomicYieldIntent: [
+        { name: 'maker', type: 'address' },
+        { name: 'counterparty', type: 'address' },
+        { name: 'hashlock', type: 'bytes32' },
+        { name: 'preCommitment', type: 'uint256' },
+        { name: 'recoveryCommitment', type: 'bytes32' },
+        { name: 'minAmount', type: 'uint256' },
+        { name: 'minTimelock', type: 'uint64' },
+        { name: 'deadline', type: 'uint64' },
+        { name: 'nonce', type: 'uint256' },
+      ],
+    };
+
+    const selfIntent = {
+      maker: maker!.address,
+      counterparty: maker!.address,
+      hashlock,
+      preCommitment: pre,
+      recoveryCommitment: DEFAULT_TEST_RECOVERY_COMMITMENT,
+      minAmount: amount,
+      minTimelock: timelock,
+      deadline: BigInt(nowTs + 600),
+      nonce: 1n,
+    };
+    const selfSig = await maker!.signTypedData(eip712Domain, types, selfIntent);
+    await expect(
+      sys.vault.connect(maker).createAuthorizedAtomicYieldLock(selfIntent, timelock, maker!.address, selfSig, { value: amount }),
+    ).to.be.revertedWithCustomError(sys.vault, 'SelfAuthorizedIntent');
+
+    const intent = { ...selfIntent, counterparty: counterparty!.address, nonce: 2n };
+    const sig = await counterparty!.signTypedData(eip712Domain, types, intent);
+    await expect(
+      sys.vault.connect(maker).createAuthorizedAtomicYieldLock(intent, timelock, other!.address, sig, { value: amount }),
+    ).to.be.revertedWithCustomError(sys.vault, 'CounterpartyMismatch');
+
+    const tx = await sys.vault
+      .connect(maker)
+      .createAuthorizedAtomicYieldLock(intent, timelock, counterparty!.address, sig, { value: amount });
+    await expect(tx).to.emit(sys.vault, 'AtomicYieldLockSignedBy');
+    const lock = await sys.vault.atomicLocks(0n);
+    expect(lock.intentSigner).to.equal(counterparty!.address);
+  });
+
+  it('31. BNB-2612-011 MEDIUM 2: quarantined vBNB is isolated in token units — future yield on quarantined balance never leaks into active shareholders', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [attacker, alice, exitAddr] = await ethers.getSigners();
+    const adapterAddr = await sys.adapter.getAddress();
+
+    // Direct vBNB transfer while totalShares == 0 (1.0 ETH equivalent)
+    const griefAmount = ethers.parseEther('1.0');
+    await sys.mockVBNB.connect(attacker).mint({ value: griefAmount });
+    const griefVTokens = await sys.mockVBNB.balanceOf(attacker!.address);
+    await sys.mockVBNB.connect(attacker).transfer(adapterAddr, griefVTokens);
+
+    // Alice deposits 0.1 ETH -> quarantines griefVTokens in exact token units
+    const aliceDeposit = ethers.parseEther('0.1');
+    const s = 31013101n;
+    const salt = 31023102n;
+    const pre = deriveNoteKeys(s, salt, 0n, sys.domain).preCommitment;
+    const dep = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(alice).depositToPrivateYield(pre, { value: aliceDeposit })).wait(),
+    );
+    const note = deriveNoteKeys(s, salt, dep.shares, sys.domain, dep.issuanceId);
+    sys.tree.insert(dep.leaf);
+
+    expect(await sys.vault.protocolResidueVTokens()).to.equal(griefVTokens);
+    expect(await sys.vault.protocolResidue()).to.equal(griefAmount);
+    expect(await sys.vault.totalManagedAssets()).to.equal(aliceDeposit);
+
+    // Double exchangeRateStored by injecting 1.1 ETH yield backing (1.0 ETH goes to quarantined, 0.1 ETH goes to Alice!)
+    const totalBeforeYield = griefAmount + aliceDeposit;
+    await sys.mockVBNB.connect(attacker).simulateYield({ value: totalBeforeYield });
+
+    // Quarantined residue MUST revalue to ~2.0 ETH; Alice's active managed assets MUST be ONLY ~0.2 ETH!
+    expect(await sys.vault.protocolResidue()).to.be.closeTo(griefAmount * 2n, 10n);
+    expect(await sys.vault.totalManagedAssets()).to.be.closeTo(aliceDeposit * 2n, 10n);
+
+    // Alice withdraws 100%: receives ONLY ~0.2 ETH and leaves quarantined vBNB token balance untouched!
+    const ext: WithdrawExtData = {
+      recipient: exitAddr!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const m = sys.tree.getProof(0);
+    const p = await proveSpend({
+      root: m.root,
+      nullifierHash: note.nullifierHash,
+      withdrawnShares: dep.shares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext),
+      domain: sys.domain,
+      spendSecret: s,
+      noteSalt: salt,
+      issuanceId: note.issuanceId,
+      oldShares: dep.shares,
+      pathElements: m.pathElements,
+      pathIndices: m.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+    const balBefore = await ethers.provider.getBalance(exitAddr!.address);
+    await sys.vault.privateWithdrawOrHarvest(p.a, p.b, p.c, m.root, note.nullifierHash, dep.shares, 0n, ext);
+    const received = (await ethers.provider.getBalance(exitAddr!.address)) - balBefore;
+    expect(received).to.be.closeTo(aliceDeposit * 2n, 10n);
+    expect(await sys.vault.totalShares()).to.equal(0n);
+    expect(await sys.mockVBNB.balanceOf(adapterAddr)).to.equal(griefVTokens);
+    expect(await sys.vault.protocolResidueVTokens()).to.equal(griefVTokens);
+    expect(await sys.vault.totalManagedAssets()).to.equal(0n);
+    expect(await sys.vault.sharePriceRay()).to.equal(10n ** 27n);
+  });
+
+  it('32. BNB-2612-011 LOW: proof-authorized opt-in EXIT_MODE_DUST_BURN (2) burns zero-payout dust shares, resets sharePriceRay to 1.0x, and consumes nullifier', async () => {
+    const sys = await deploySystem({ t3: sharedT3Address, t4: sharedT4Address });
+    const [alice, recipient] = await ethers.getSigners();
+
+    const s = 32013201n;
+    const salt = 32023202n;
+    const pre = deriveNoteKeys(s, salt, 0n, sys.domain).preCommitment;
+    const dep = getDepositEventArgs(
+      sys.vault,
+      await (await sys.vault.connect(alice).depositToPrivateYield(pre, { value: ethers.parseEther('0.001') })).wait(),
+    );
+    const note = deriveNoteKeys(s, salt, dep.shares, sys.domain, dep.issuanceId);
+    sys.tree.insert(dep.leaf);
+
+    // Split off 1 dust share (rounds to 0 assets) as change-note, withdrawing the rest
+    const dustShares = 1n;
+    const mainWithdraw = dep.shares - dustShares;
+    const ds = 32033203n;
+    const dsalt = 32043204n;
+    const dustNote = deriveNoteKeys(ds, dsalt, dustShares, sys.domain, deriveChangeIssuanceId(note.nullifierHash));
+
+    const ext1: WithdrawExtData = {
+      recipient: recipient!.address,
+      relayer: ethers.ZeroAddress,
+      relayerFeeBps: 0n,
+      exitMode: 0,
+      zecMemoHash: ethers.ZeroHash,
+    };
+    const m1 = sys.tree.getProof(0);
+    const p1 = await proveSpend({
+      root: m1.root,
+      nullifierHash: note.nullifierHash,
+      withdrawnShares: mainWithdraw,
+      newCommitment: dustNote.leaf,
+      extDataHash: computeExtDataHashOffchain(ext1),
+      domain: sys.domain,
+      spendSecret: s,
+      noteSalt: salt,
+      issuanceId: note.issuanceId,
+      oldShares: dep.shares,
+      pathElements: m1.pathElements,
+      pathIndices: m1.pathIndices,
+      newSpendSecret: ds,
+      newNoteSalt: dsalt,
+      changeShares: dustShares,
+    });
+    await sys.vault.privateWithdrawOrHarvest(p1.a, p1.b, p1.c, m1.root, note.nullifierHash, mainWithdraw, dustNote.leaf, ext1);
+    sys.tree.insert(dustNote.leaf);
+
+    expect(await sys.vault.totalShares()).to.equal(dustShares);
+    expect(await sys.vault.previewRedeem(dustShares)).to.equal(0n);
+
+    // Normal exitMode=0 MUST revert ZeroAmount()
+    const m2 = sys.tree.getProof(1);
+    const pNormal = await proveSpend({
+      root: m2.root,
+      nullifierHash: dustNote.nullifierHash,
+      withdrawnShares: dustShares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(ext1),
+      domain: sys.domain,
+      spendSecret: ds,
+      noteSalt: dsalt,
+      issuanceId: dustNote.issuanceId,
+      oldShares: dustShares,
+      pathElements: m2.pathElements,
+      pathIndices: m2.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+    await expect(
+      sys.vault.privateWithdrawOrHarvest(pNormal.a, pNormal.b, pNormal.c, m2.root, dustNote.nullifierHash, dustShares, 0n, ext1),
+    ).to.be.revertedWithCustomError(sys.vault, 'ZeroAmount');
+
+    // Opt-in EXIT_MODE_DUST_BURN (2) succeeds with 0 payout, resets totalShares to 0 & sharePriceRay to 1e27, consumes nullifier
+    const extBurn: WithdrawExtData = { ...ext1, exitMode: 2 };
+    const pBurn = await proveSpend({
+      root: m2.root,
+      nullifierHash: dustNote.nullifierHash,
+      withdrawnShares: dustShares,
+      newCommitment: 0n,
+      extDataHash: computeExtDataHashOffchain(extBurn),
+      domain: sys.domain,
+      spendSecret: ds,
+      noteSalt: dsalt,
+      issuanceId: dustNote.issuanceId,
+      oldShares: dustShares,
+      pathElements: m2.pathElements,
+      pathIndices: m2.pathIndices,
+      newSpendSecret: 0n,
+      newNoteSalt: 0n,
+      changeShares: 0n,
+    });
+    await sys.vault.privateWithdrawOrHarvest(pBurn.a, pBurn.b, pBurn.c, m2.root, dustNote.nullifierHash, dustShares, 0n, extBurn);
+    expect(await sys.vault.totalShares()).to.equal(0n);
+    expect(await sys.vault.sharePriceRay()).to.equal(10n ** 27n);
+    expect(await sys.vault.nullifierSpent(dustNote.nullifierHash)).to.equal(true);
+    await expect(
+      sys.vault.privateWithdrawOrHarvest(pBurn.a, pBurn.b, pBurn.c, m2.root, dustNote.nullifierHash, dustShares, 0n, extBurn),
+    ).to.be.revertedWithCustomError(sys.vault, 'NullifierAlreadySpent');
   });
 
 });

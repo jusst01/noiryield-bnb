@@ -22,7 +22,7 @@ function truncHash(h: string | undefined): string {
 
 const FINDINGS = [
   {
-    id: 'HIGH',
+    id: '006 · HIGH',
     area: 'NoirYieldVault.sol · HTLC settle',
     summary:
       'HTLC settlement could revert on Venus mint failure or full tree after preimage became public.',
@@ -30,32 +30,67 @@ const FINDINGS = [
     test: 'Tests #18, #19',
   },
   {
-    id: 'M1',
+    id: '006 · M1',
     area: 'NoirYieldVault.sol · Merkle capacity',
     summary: 'Depth-12 tree stopped deposits and partial-harvest change-notes after 4,096 leaves.',
     fix: 'Automatic epoch rotation (_rotateEpoch) preserving archived final roots forever + global nullifierSpent.',
     test: 'Tests #21, #22',
   },
   {
-    id: 'M2',
+    id: '006 · M2',
     area: 'NoirYieldVault.sol · Zero-share residue',
     summary: 'Virtual-share offset could leave unowned assets skewing the next bootstrap deposit.',
     fix: 'Explicit protocolResidue quarantine on 100% exit & zero-share deposits; sharePriceRay resets cleanly to 1.0x.',
     test: 'Tests #23, #24, #25',
   },
   {
-    id: 'M3',
+    id: '006 · M3',
     area: 'NoirYieldVault.sol · Lock reservations',
     summary: 'Global hashlock/preCommitment reservation allowed squatting and front-running.',
     fix: 'Maker-scoped reservations + EIP-712 AtomicYieldIntent authorized locks; hashlockSettled closes only post-settlement.',
     test: 'Tests #10, #26, #27',
   },
   {
-    id: 'LOW',
+    id: '006 · LOW',
     area: 'NoirYieldVault.sol · Deposit accounting',
     summary: 'Shares minted from nominal msg.value rather than measured Venus position delta.',
     fix: 'Delta-value accounting around yieldAdapter.deposit() + depositToPrivateYieldWithMinShares slippage guard.',
     test: 'Test #20',
+  },
+  {
+    id: '011 · HIGH 1',
+    area: 'Vault + Spend/Audit Circom',
+    summary: 'Two funded notes sharing a preCommitment could share one nullifierHash (spending one killed the other).',
+    fix: 'Unique monotonic issuanceId bound into BOTH leaf and nullifierHash (plus deterministic change-note issuanceId).',
+    test: 'Vault #28, Circom #23–24, Zcash #13',
+  },
+  {
+    id: '011 · HIGH 2',
+    area: 'NoirYieldVault.sol · Escrow recovery',
+    summary: 'Settled escrow had no beneficiary native exit if Venus permanently disabled minting.',
+    fix: 'Non-zero recoveryCommitment + EIP-712 claimSettledEscrowNative() consuming escrow; public preimage cannot claim.',
+    test: 'Vault #29',
+  },
+  {
+    id: '011 · MED 1',
+    area: 'NoirYieldVault.sol · Intent auth',
+    summary: 'Caller-supplied intentSigner allowed maker self-signing without counterparty pinning.',
+    fix: 'EIP-712 v3.1 counterparty field, SelfAuthorizedIntent/CounterpartyMismatch guards, and AtomicYieldLockSignedBy event.',
+    test: 'Vault #30',
+  },
+  {
+    id: '011 · MED 2',
+    area: 'VenusVBNBAdapter.sol · Residue units',
+    summary: 'Wei-denominated residue allowed future yield on quarantined vBNB to leak to active shareholders.',
+    fix: 'Exact quarantinedVTokens / quarantinedNativeWei unit isolation; active underlying & redemptions exclude quarantined units.',
+    test: 'Vault #31',
+  },
+  {
+    id: '011 · LOW',
+    area: 'NoirYieldVault.sol · Dust shares',
+    summary: 'Nonzero dust shares rounding to 0 assets could block clean zero-supply reset.',
+    fix: 'Proof-authorized opt-in EXIT_MODE_DUST_BURN (2) burns dust with 0 payout, consumes nullifier, resets 1.0x.',
+    test: 'Vault #32',
   },
 ];
 
@@ -88,7 +123,7 @@ export default function ProofLedgerPage() {
       <SiteNavbar />
       <main className="paper">
         <header className="paper-hero">
-          <p className="kicker">Verifiable evidence · NoirYield V3</p>
+          <p className="kicker">Verifiable evidence · NoirYield V3.1</p>
           <h1>Proof Ledger</h1>
           <p className="lede">
             Every technical, economic, and security claim mapped to a clickable transaction hash,
@@ -109,8 +144,8 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>93 / 93 PASS</strong>
-              <small>28 Solidity · 22 Circom · 12 Zcash · 31 Web.</small>
+              <strong>101 / 101 PASS</strong>
+              <small>33 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
             </div>
             <div className="paper-stat">
               <small>Relayer fee proof</small>
@@ -126,7 +161,7 @@ export default function ProofLedgerPage() {
         </header>
 
         <section id="contracts" className="doc-chapter">
-          <p className="kicker">01 / Live V3 deployment (BSC Testnet Chain 97)</p>
+          <p className="kicker">01 / Live V3.1 deployment (BSC Testnet Chain 97)</p>
           <h2>Source-verified contracts</h2>
           <p>
             Replay all 33 live checks against Chain 97 with zero private keys:{' '}
@@ -359,12 +394,12 @@ export default function ProofLedgerPage() {
 
         <section id="circuits" className="doc-chapter">
           <p className="kicker">06 / Security &amp; formal ZK circuit audit</p>
-          <h2>BNB-2612-006 remediation &amp; Circom audit</h2>
+          <h2>BNB-2612-006 &amp; BNB-2612-011 remediation + Circom audit</h2>
           <p>
-            Line-by-line audit of <code>NoirYieldSpend.circom</code> (4,925 constraints),{' '}
-            <code>NoirYieldAudit.circom</code> (978 constraints), and <code>merkleTree.circom</code>{' '}
-            is published in <code>docs/CIRCUIT-AUDIT.md</code> and verified by{' '}
-            <strong>22/22 adversarial witness &amp; signal-mutation tests</strong>.
+            Line-by-line audit of <code>NoirYieldSpend.circom</code> (5,664 constraints, V3.1
+            issuance-bound), <code>NoirYieldAudit.circom</code> (1,240 constraints), and{' '}
+            <code>merkleTree.circom</code> is published in <code>docs/CIRCUIT-AUDIT.md</code> and
+            verified by <strong>24/24 adversarial witness &amp; signal-mutation tests</strong>.
           </p>
           <div className="doc-table" tabIndex={0} role="region" aria-label="Remediated BNB-2612-006 findings">
             <table>
@@ -397,9 +432,11 @@ export default function ProofLedgerPage() {
             </table>
           </div>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
-            Honest gate: final blind re-audit by Hermes #1 Astra (5-file Solidity + Circom scope)
-            is queued before any mainnet micro-proof or hackathon submission. Phase-2 Groth16 keys
-            use a single-contributor beacon pending mainnet MPC ceremony.
+            Honest gate: both audit cycles (<code>BNB-2612-006</code>: 1H/3M/1L and{' '}
+            <code>BNB-2612-011</code> Astra 6.2 direct: 0C/2H/2M/1L) are patched in V3.1 and
+            redeployed on Chain 97. Final blind re-audit <code>BNB-2612-012</code> (5-file Solidity
+            + Circom scope) is queued before any mainnet micro-proof or hackathon submission.
+            Phase-2 Groth16 keys use a single-contributor beacon pending mainnet MPC ceremony.
           </p>
         </section>
       </main>

@@ -1,5 +1,11 @@
 import { poseidon2 } from 'poseidon-lite';
-import { BN254_R, assertFieldElement, deriveNoteKeys } from '@noiryield/zcash-core';
+import {
+  BN254_R,
+  assertFieldElement,
+  deriveChangeIssuanceId,
+  deriveDepositIssuanceId,
+  deriveNoteKeys,
+} from '@noiryield/zcash-core';
 import {
   encodeAbiParameters,
   keccak256,
@@ -47,6 +53,7 @@ export interface ShieldedNote {
   noteSalt: bigint;
   viewingKey: bigint;
   preCommitment: bigint;
+  issuanceId: bigint;
   leaf: bigint;
   nullifierHash: bigint;
   shares: bigint;
@@ -67,6 +74,7 @@ export interface SerializedShieldedNote {
   noteSalt: string;
   viewingKey: string;
   preCommitment: string;
+  issuanceId: string;
   leaf: string;
   nullifierHash: string;
   shares: string;
@@ -92,7 +100,7 @@ export interface WithdrawExtData {
   recipient: `0x${string}`;
   relayer: `0x${string}`;
   relayerFeeBps: bigint;
-  exitMode: 0 | 1;
+  exitMode: 0 | 1 | 2;
   zecMemoHash: `0x${string}`;
 }
 
@@ -125,6 +133,7 @@ export interface SpendCircuitInput {
   domain: string;
   spendSecret: string;
   noteSalt: string;
+  issuanceId: string;
   oldShares: string;
   pathElements: string[];
   pathIndices: string[];
@@ -141,6 +150,7 @@ export interface AuditCircuitInput {
   domain: string;
   spendSecret: string;
   noteSalt: string;
+  issuanceId: string;
 }
 
 export interface BrowserSpendProofResult {
@@ -199,6 +209,7 @@ export function randomBytes32Hex(): `0x${string}` {
 export function createShieldedNote(params: {
   spendSecret?: bigint;
   noteSalt?: bigint;
+  issuanceId?: bigint;
   shares: bigint;
   domain: bigint;
   leafIndex: number;
@@ -217,11 +228,13 @@ export function createShieldedNote(params: {
 
   const spendSecret = params.spendSecret ?? randomFieldElement();
   const noteSalt = params.noteSalt ?? randomFieldElement();
+  const issuanceId = params.issuanceId ?? deriveDepositIssuanceId(BigInt(params.leafIndex + 1));
   assertFieldElement(spendSecret, 'spendSecret', false);
   assertFieldElement(noteSalt, 'noteSalt', false);
+  assertFieldElement(issuanceId, 'issuanceId', false);
   assertFieldElement(params.domain, 'domain', false);
 
-  const keys = deriveNoteKeys(spendSecret, noteSalt, params.shares, params.domain);
+  const keys = deriveNoteKeys(spendSecret, noteSalt, params.shares, params.domain, issuanceId);
   const shortLeaf = keys.leaf.toString(16).slice(0, 8);
 
   return {
@@ -231,6 +244,7 @@ export function createShieldedNote(params: {
     noteSalt,
     viewingKey: keys.viewingKey,
     preCommitment: keys.preCommitment,
+    issuanceId: keys.issuanceId,
     leaf: keys.leaf,
     nullifierHash: keys.nullifierHash,
     shares: params.shares,
@@ -551,6 +565,7 @@ export function serializeNoteBackup(notes: readonly ShieldedNote[]): string {
       noteSalt: note.noteSalt.toString(),
       viewingKey: note.viewingKey.toString(),
       preCommitment: note.preCommitment.toString(),
+      issuanceId: note.issuanceId.toString(),
       leaf: note.leaf.toString(),
       nullifierHash: note.nullifierHash.toString(),
       shares: note.shares.toString(),
@@ -627,8 +642,12 @@ export function parseNoteBackup(rawJson: string): ShieldedNote[] {
       throw new Error(`Invalid notes[${idx}].leafIndex: expected integer in [0, ${MAX_LEAVES - 1}].`);
     }
 
-    // Recompute all derived Poseidon commitments to guarantee integrity
-    const derived = deriveNoteKeys(spendSecret, noteSalt, shares, domain);
+    // Recompute all derived Poseidon commitments to guarantee integrity (V3.1 issuance-bound)
+    const issuanceId =
+      rec.issuanceId !== undefined
+        ? parseRequiredField(rec.issuanceId, `notes[${idx}].issuanceId`, false)
+        : deriveDepositIssuanceId(BigInt(leafIndex + 1));
+    const derived = deriveNoteKeys(spendSecret, noteSalt, shares, domain, issuanceId);
     if (derived.viewingKey !== viewingKey) {
       throw new Error(`Integrity mismatch on notes[${idx}].viewingKey.`);
     }
@@ -689,6 +708,7 @@ export function parseNoteBackup(rawJson: string): ShieldedNote[] {
       noteSalt,
       viewingKey: derived.viewingKey,
       preCommitment: derived.preCommitment,
+      issuanceId: derived.issuanceId,
       leaf: derived.leaf,
       nullifierHash: derived.nullifierHash,
       shares,
@@ -745,6 +765,7 @@ export function buildSpendCircuitInput(params: {
     changeNote = createShieldedNote({
       spendSecret: newSpendSecret,
       noteSalt: newNoteSalt,
+      issuanceId: deriveChangeIssuanceId(note.nullifierHash),
       shares: changeShares,
       domain: note.domain,
       leafIndex: params.nextChangeLeafIndex ?? note.leafIndex + 1,
@@ -763,6 +784,7 @@ export function buildSpendCircuitInput(params: {
     domain: note.domain.toString(),
     spendSecret: note.spendSecret.toString(),
     noteSalt: note.noteSalt.toString(),
+    issuanceId: note.issuanceId.toString(),
     oldShares: note.shares.toString(),
     pathElements: merkleProof.pathElements.map((el) => el.toString()),
     pathIndices: merkleProof.pathIndices.map((idx) => idx.toString()),
@@ -792,6 +814,7 @@ export function buildAuditCircuitInput(note: ShieldedNote): AuditCircuitInput {
     domain: note.domain.toString(),
     spendSecret: note.spendSecret.toString(),
     noteSalt: note.noteSalt.toString(),
+    issuanceId: note.issuanceId.toString(),
   };
 }
 
