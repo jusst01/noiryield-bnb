@@ -36,6 +36,9 @@ interface IVenusERC20YieldAdapter {
 
     function vault() external view returns (address);
 
+    /// @notice Adapter deployer; pinned destination for vault surplus recovery.
+    function initializer() external view returns (address);
+
     function deposit(uint256 assets) external;
 
     function withdraw(uint256 assets) external returns (uint256 actualOut);

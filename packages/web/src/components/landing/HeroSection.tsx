@@ -59,7 +59,7 @@ export function HeroSection() {
         </div>
         <div>
           <dt>Verified tests · Mainnet fork</dt>
-          <dd>118 / 118 · vUSDC/vUSDT</dd>
+          <dd>122 / 122 · vUSDC/vUSDT</dd>
         </div>
         <div>
           <dt>Astra BNB-2612-013 · Sourcify</dt>

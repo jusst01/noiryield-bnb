@@ -163,13 +163,13 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>118 / 118 PASS</strong>
-              <small>50 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
+              <strong>122 / 122 PASS</strong>
+              <small>54 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
             </div>
             <div className="paper-stat">
               <small>Astra final audit (BNB-2612-013)</small>
               <strong>GO (0C/0H/0M/0L)</strong>
-              <small>ERC-20 audit BNB-2612-014 dispatched.</small>
+              <small>ERC-20 audit BNB-2612-014 fixed + re-audit GO (0C/0H/0M/0L).</small>
             </div>
             <div className="paper-stat">
               <small>BSC Mainnet fork proof</small>
@@ -589,10 +589,13 @@ export default function ProofLedgerPage() {
             re-audit <code>BNB-2612-013</code> with Verdict <code>GO</code> (0 CRITICAL | 0 HIGH |
             0 MEDIUM | 0 LOW)</strong> after closing all three cycles (006, 011, 012). V3.3 adds
             the modular BEP-20 stablecoin vault (<code>NoirYieldERC20Vault</code> +{' '}
-            <code>VenusERC20Adapter</code>), verified by 15 adversarial unit tests, live BSC Mainnet
+            <code>VenusERC20Adapter</code>), verified by 19 adversarial unit tests, live BSC Mainnet
             Fork proof against real Venus <code>vUSDC</code>/<code>vUSDT</code>, and Chain 97
-            Sourcify 4/4 <code>exact_match</code>; scoped Astra audit <code>BNB-2612-014</code> is
-            dispatched before any mainnet micro-proof or submission. Phase-2 Groth16 keys use a
+            Sourcify 4/4 <code>exact_match</code>; scoped Astra audit <code>BNB-2612-014</code>{" "}
+            (1 Medium / 2 Low) is fixed — exact-receipt withdrawal/payout checks, exact
+            redemption acceptance, liability-tracked surplus recovery pinned to the
+            deployer — and scoped re-audit returned <code>GO</code> (0 CRITICAL | 0 HIGH |
+            0 MEDIUM | 0 LOW) before any mainnet micro-proof or submission. Phase-2 Groth16 keys use a
             single-contributor beacon pending mainnet MPC ceremony.
           </p>
         </section>

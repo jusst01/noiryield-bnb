@@ -136,6 +136,12 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
     mapping(address => uint256) public claimableRefunds;
     mapping(uint256 => SettledEscrow) public settledEscrow;
 
+    // Aggregate raw-token liabilities held in the vault balance: pending atomic locks +
+    // settled-but-unconverted escrows + claimable refunds (BNB-2612-014 L2). Any vault
+    // balance above this is provable surplus (e.g. a mistaken direct ERC-20 transfer,
+    // which mints no shares and no refund credit) and is the only recoverable amount.
+    uint256 public totalOutstandingLiabilities;
+
     // Custom errors
     error ZeroAddress();
     error ZeroAmount();
@@ -181,6 +187,8 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
     error InvalidMinShares();
     error IntentExpired();
     error IntentAlreadyUsed();
+    error NoSurplusToRecover();
+    error SurplusExceeded();
     error InvalidIntentSignature();
 
     // Events
@@ -255,6 +263,7 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
     event AtomicYieldLockExpired(uint256 indexed lockId, address indexed maker, uint256 amount);
     event RefundClaimed(address indexed maker, uint256 amount);
     event YieldDonated(address indexed donor, uint256 assets, uint256 totalAssets, uint256 sharePriceRay);
+    event SurplusRecovered(address indexed recipient, uint256 amount);
 
     constructor(
         address asset_,
@@ -305,6 +314,27 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
         asset.safeTransferFrom(from, address(this), amount);
         uint256 balAfter = asset.balanceOf(address(this));
         if (balAfter < balBefore || balAfter - balBefore != amount) {
+            revert UnsupportedFeeOnTransferToken();
+        }
+    }
+
+    /// @notice Exact-delivery push (BNB-2612-014 M1): reverts unless the vault is debited
+    ///         exactly `amount` AND the recipient is credited exactly `amount`, so a
+    ///         fee-on-transfer leg can never silently short a payout/refund/recovery or
+    ///         consume another user's lock/escrow/refund balance.
+    function _pushExact(address to, uint256 amount) internal {
+        if (to == address(this)) revert InvalidRecipient();
+        uint256 vaultBefore = asset.balanceOf(address(this));
+        uint256 toBefore = asset.balanceOf(to);
+        asset.safeTransfer(to, amount);
+        uint256 vaultAfter = asset.balanceOf(address(this));
+        uint256 toAfter = asset.balanceOf(to);
+        if (
+            vaultAfter > vaultBefore ||
+            vaultBefore - vaultAfter != amount ||
+            toAfter < toBefore ||
+            toAfter - toBefore != amount
+        ) {
             revert UnsupportedFeeOnTransferToken();
         }
     }
@@ -453,6 +483,7 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
         makerPreCommitmentReserved[makerPreKey] = true;
 
         _pullExact(msg.sender, amount);
+        totalOutstandingLiabilities += amount;
 
         lockId = nextLockId;
         unchecked {
@@ -556,8 +587,9 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
 
         uint256 amount = escrow.amount;
         delete settledEscrow[lockId];
+        totalOutstandingLiabilities -= amount;
 
-        asset.safeTransfer(recipient, amount);
+        _pushExact(recipient, amount);
         emit SettledEscrowClaimedToken(lockId, recipient, recoverySigner, amount);
     }
 
@@ -572,6 +604,7 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
         uint256 preCommitment = escrow.preCommitment;
         bytes32 preimage = escrow.preimage;
         delete settledEscrow[lockId];
+        totalOutstandingLiabilities -= amount;
 
         uint256 issuanceId;
         (leaf, leafIndex, shares, issuanceId) = _depositToPoolInternal(preCommitment, amount, minShares);
@@ -594,7 +627,8 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
         if (amount == 0) revert NothingToClaim();
 
         claimableRefunds[msg.sender] = 0;
-        asset.safeTransfer(msg.sender, amount);
+        totalOutstandingLiabilities -= amount;
+        _pushExact(msg.sender, amount);
 
         emit RefundClaimed(msg.sender, amount);
     }
@@ -646,6 +680,32 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
             ext.zecMemoHash,
             getLastRoot()
         );
+    }
+
+    /// @notice Provable surplus: vault token balance above aggregate lock/escrow/refund
+    ///         liabilities (BNB-2612-014 L2). Direct ERC-20 transfers to the vault mint
+    ///         no shares and create no credit; use depositToPrivateYield instead. Only
+    ///         this surplus is recoverable — liabilities can never be swept.
+    function recoverableSurplus() public view returns (uint256) {
+        uint256 bal = asset.balanceOf(address(this));
+        return bal > totalOutstandingLiabilities ? bal - totalOutstandingLiabilities : 0;
+    }
+
+    /// @notice Recovers provable surplus only (see recoverableSurplus), always to the
+    ///         pinned recovery treasury: the adapter initializer/deployer. The caller
+    ///         cannot choose the recipient, so a mistaken direct transfer can never be
+    ///         front-run into an attacker's wallet. Reverts if the amount exceeds
+    ///         surplus, so pending locks, settled escrows and refunds are untouchable.
+    ///         Exact-delivery checked like every other payout.
+    function recoverSurplus(uint256 amount) external nonReentrant {
+        if (amount == 0) revert ZeroAmount();
+        uint256 surplus = recoverableSurplus();
+        if (surplus == 0) revert NoSurplusToRecover();
+        if (amount > surplus) revert SurplusExceeded();
+        address recipient = yieldAdapter.initializer();
+        if (recipient == address(0)) revert InvalidRecipient();
+        _pushExact(recipient, amount);
+        emit SurplusRecovered(recipient, amount);
     }
 
     /// @notice Permissionlessly donates underlying tokens directly into Venus without minting shares.
@@ -855,18 +915,28 @@ contract NoirYieldERC20Vault is ReentrancyGuard {
         WithdrawExtData calldata ext
     ) internal returns (uint256 actualOut, uint256 relayerFee) {
         if (assetsOwed > 0) {
+            // BNB-2612-014 M1: the adapter's returned amount is not proof of receipt.
+            // Snapshot the vault balance around the withdrawal and revert unless the
+            // vault was credited exactly actualOut, before paying either recipient —
+            // otherwise a taxed adapter->vault leg would be covered by other users'
+            // pending locks, settled escrows or refunds held in the same balance.
+            uint256 balBefore = asset.balanceOf(address(this));
             actualOut = yieldAdapter.withdraw(assetsOwed);
+            uint256 balAfter = asset.balanceOf(address(this));
             if (actualOut == 0) revert WithdrawFailed();
+            if (balAfter < balBefore || balAfter - balBefore != actualOut) {
+                revert UnsupportedFeeOnTransferToken();
+            }
         }
 
         relayerFee = (actualOut * ext.relayerFeeBps) / 10_000;
         uint256 recipientAmount = actualOut - relayerFee;
 
         if (relayerFee > 0) {
-            asset.safeTransfer(ext.relayer, relayerFee);
+            _pushExact(ext.relayer, relayerFee);
         }
         if (recipientAmount > 0) {
-            asset.safeTransfer(ext.recipient, recipientAmount);
+            _pushExact(ext.recipient, recipientAmount);
         }
     }
 

@@ -956,4 +956,164 @@ describe('NoirYieldERC20Vault (V3.3 Multi-Asset Stablecoin)', function () {
     ];
     expect(await f.vault.verifyAuditDisclosure(zeroA, zeroB, zeroA, 1n, 999999n, 1n, 1n)).to.equal(false);
   });
+
+  // BNB-2612-014 M1: taxed adapter->vault leg must revert, never short the vault.
+  it('M1: reverts adapter withdrawal when the adapter->vault transfer leg is taxed', async function () {
+    const f = await deployErc20Fixture();
+    const FeeFactory = await ethers.getContractFactory('SelectiveFeeMockERC20');
+    const token = await FeeFactory.deploy();
+    await token.waitForDeployment();
+    const MockVTokenFactory = await ethers.getContractFactory('MockVenusVTokenERC20');
+    const vToken = await MockVTokenFactory.deploy(await token.getAddress());
+    await vToken.waitForDeployment();
+    const AdapterFactory = await ethers.getContractFactory('VenusERC20Adapter');
+    const adapter = await AdapterFactory.deploy(await token.getAddress(), await vToken.getAddress());
+    await adapter.waitForDeployment();
+    // Vault is the deployer EOA for this adapter-level leg test.
+    await (await adapter.setVault(f.deployer.address)).wait();
+    const amt = ethers.parseEther('100');
+    await (await token.transfer(await adapter.getAddress(), amt)).wait();
+    await (await token.setTaxedSender(await adapter.getAddress())).wait();
+    await expect(adapter.withdraw(amt)).to.be.revertedWithCustomError(
+      adapter,
+      'UnsupportedFeeOnTransferToken',
+    );
+    // Untaxed leg pays exactly.
+    await (await token.setTaxedSender(ethers.ZeroAddress)).wait();
+    const before = await token.balanceOf(f.deployer.address);
+    await (await adapter.withdraw(amt)).wait();
+    expect((await token.balanceOf(f.deployer.address)) - before).to.equal(amt);
+  });
+
+  // BNB-2612-014 M1: taxed vault->recipient payout must revert and keep the credit.
+  it('M1: reverts refund payout when the vault->recipient leg is taxed, credit intact', async function () {
+    const f = await deployErc20Fixture();
+    const FeeFactory = await ethers.getContractFactory('SelectiveFeeMockERC20');
+    const token = await FeeFactory.deploy();
+    await token.waitForDeployment();
+    const MockVTokenFactory = await ethers.getContractFactory('MockVenusVTokenERC20');
+    const vToken = await MockVTokenFactory.deploy(await token.getAddress());
+    await vToken.waitForDeployment();
+    const AdapterFactory = await ethers.getContractFactory('VenusERC20Adapter');
+    const adapter = await AdapterFactory.deploy(await token.getAddress(), await vToken.getAddress());
+    await adapter.waitForDeployment();
+    const VaultFactory = await ethers.getContractFactory('NoirYieldERC20Vault', {
+      libraries: {
+        PoseidonT3: await f.poseidonT3.getAddress(),
+        PoseidonT4: await f.poseidonT4.getAddress(),
+      },
+    });
+    const vault = await VaultFactory.deploy(
+      await token.getAddress(),
+      await f.spendVerifier.getAddress(),
+      await f.auditVerifier.getAddress(),
+      await adapter.getAddress(),
+      f.minDeposit,
+    );
+    await vault.waitForDeployment();
+    await (await adapter.setVault(await vault.getAddress())).wait();
+    await (await token.approve(await vault.getAddress(), ethers.MaxUint256)).wait();
+
+    const now = await time.latest();
+    const hashlock = ethers.sha256(ethers.hexlify(ethers.randomBytes(32)));
+    const keys = makePre(3131n, 3232n);
+    const amt = ethers.parseEther('25');
+    const lockRec = await (
+      await vault.createAtomicYieldLock(amt, 1n, hashlock, keys.preCommitment, f.recoveryCommitment, now + 120)
+    ).wait();
+    const lockId = parseLockCreatedEvent(vault as unknown as NoirYieldERC20Vault, lockRec!);
+    expect(await vault.totalOutstandingLiabilities()).to.equal(amt);
+    await time.increase(200);
+    await (await vault.expireAtomicLock(lockId)).wait();
+    expect(await vault.totalOutstandingLiabilities()).to.equal(amt);
+
+    await (await token.setTaxedSender(await vault.getAddress())).wait();
+    await expect(vault.claimRefund()).to.be.revertedWithCustomError(
+      vault,
+      'UnsupportedFeeOnTransferToken',
+    );
+    expect(await vault.claimableRefunds(f.deployer.address)).to.equal(amt);
+    expect(await vault.totalOutstandingLiabilities()).to.equal(amt);
+
+    await (await token.setTaxedSender(ethers.ZeroAddress)).wait();
+    const before = await token.balanceOf(f.deployer.address);
+    await (await vault.claimRefund()).wait();
+    expect((await token.balanceOf(f.deployer.address)) - before).to.equal(amt);
+    expect(await vault.totalOutstandingLiabilities()).to.equal(0n);
+  });
+
+  // BNB-2612-014 L1: short redemption proceeds revert instead of settling short.
+  it('L1: reverts short adapter withdrawal proceeds, exact amount succeeds', async function () {
+    const f = await deployErc20Fixture();
+    const AdapterFactory = await ethers.getContractFactory('VenusERC20Adapter');
+    const adapter = await AdapterFactory.deploy(await f.usdc.getAddress(), await f.vUsdc.getAddress());
+    await adapter.waitForDeployment();
+    await (await adapter.setVault(f.deployer.address)).wait();
+    const amt = ethers.parseEther('100');
+    await (await f.usdc.approve(await adapter.getAddress(), amt)).wait();
+    await (await adapter.deposit(amt)).wait();
+    // Redeeming the full deposited amount is short by vToken floor rounding
+    // (< one vToken unit of underlying): old dustMargin paid it short, now reverts.
+    await expect(adapter.withdraw(amt)).to.be.revertedWithCustomError(adapter, 'WithdrawFailed');
+    const exact = amt - ethers.parseEther('1');
+    const before = await f.usdc.balanceOf(f.deployer.address);
+    await (await adapter.withdraw(exact)).wait();
+    expect((await f.usdc.balanceOf(f.deployer.address)) - before).to.equal(exact);
+  });
+
+  // BNB-2612-014 L2: direct transfers are recoverable surplus only; liabilities untouchable.
+  it('L2: recovers only provable surplus above lock/escrow/refund liabilities', async function () {
+    const f = await deployErc20Fixture();
+    const vaultAddr = await f.vault.getAddress();
+    expect(await f.vault.recoverableSurplus()).to.equal(0n);
+    await expect(f.vault.recoverSurplus(1n)).to.be.revertedWithCustomError(
+      f.vault,
+      'NoSurplusToRecover',
+    );
+
+    // Mistaken direct transfer: no shares, no credit, but recoverable surplus.
+    const stray = ethers.parseEther('5');
+    await (await f.usdc.connect(f.user).transfer(vaultAddr, stray)).wait();
+    expect(await f.vault.recoverableSurplus()).to.equal(stray);
+    await expect(
+      f.vault.recoverSurplus(stray + 1n),
+    ).to.be.revertedWithCustomError(f.vault, 'SurplusExceeded');
+    const recBefore = await f.usdc.balanceOf(f.deployer.address);
+    await (await f.vault.connect(f.attacker).recoverSurplus(stray)).wait();
+    expect((await f.usdc.balanceOf(f.deployer.address)) - recBefore).to.equal(stray);
+
+    // With a pending lock liability, its balance is never surplus.
+    const now = await time.latest();
+    const hashlock = ethers.sha256(ethers.hexlify(ethers.randomBytes(32)));
+    const keys = makePre(4141n, 4242n);
+    const amt = ethers.parseEther('10');
+    const lockRec = await (
+      await f.vault
+        .connect(f.user)
+        .createAtomicYieldLock(amt, 1n, hashlock, keys.preCommitment, f.recoveryCommitment, now + 120)
+    ).wait();
+    const lockId = parseLockCreatedEvent(f.vault, lockRec!);
+    expect(await f.vault.totalOutstandingLiabilities()).to.equal(amt);
+    expect(await f.vault.recoverableSurplus()).to.equal(0n);
+    await expect(f.vault.connect(f.attacker).recoverSurplus(amt)).to.be.revertedWithCustomError(
+      f.vault,
+      'NoSurplusToRecover',
+    );
+
+    // Extra stray on top of the liability: only the stray is recoverable.
+    const stray2 = ethers.parseEther('3');
+    await (await f.usdc.connect(f.user).transfer(vaultAddr, stray2)).wait();
+    expect(await f.vault.recoverableSurplus()).to.equal(stray2);
+    await (await f.vault.recoverSurplus(stray2)).wait();
+    expect(await f.usdc.balanceOf(vaultAddr)).to.equal(amt);
+
+    // Lock refund still pays in full and clears the liability.
+    await time.increase(200);
+    await (await f.vault.expireAtomicLock(lockId)).wait();
+    const userBefore = await f.usdc.balanceOf(f.user.address);
+    await (await f.vault.connect(f.user).claimRefund()).wait();
+    expect((await f.usdc.balanceOf(f.user.address)) - userBefore).to.equal(amt);
+    expect(await f.vault.totalOutstandingLiabilities()).to.equal(0n);
+    expect(await f.usdc.balanceOf(vaultAddr)).to.equal(0n);
+  });
 });

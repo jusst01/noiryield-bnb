@@ -79,9 +79,18 @@ contract VenusERC20Adapter is IVenusERC20YieldAdapter, ReentrancyGuard {
         if (assets == 0) revert ZeroAmount();
 
         uint256 balBefore = IERC20(_asset).balanceOf(address(this));
+        uint256 vaultBefore = IERC20(_asset).balanceOf(vault);
         IERC20(_asset).safeTransferFrom(vault, address(this), assets);
         uint256 balAfter = IERC20(_asset).balanceOf(address(this));
-        if (balAfter < balBefore || balAfter - balBefore != assets) {
+        uint256 vaultAfter = IERC20(_asset).balanceOf(vault);
+        // Exact on both sides: adapter credit AND vault debit (a token charging the
+        // sender an extra fee on top of nominal credit would underfund liabilities).
+        if (
+            balAfter < balBefore ||
+            balAfter - balBefore != assets ||
+            vaultAfter > vaultBefore ||
+            vaultBefore - vaultAfter != assets
+        ) {
             revert UnsupportedFeeOnTransferToken();
         }
 
@@ -124,6 +133,27 @@ contract VenusERC20Adapter is IVenusERC20YieldAdapter, ReentrancyGuard {
         }
     }
 
+    /// @notice Exact-delivery transfer to the vault (BNB-2612-014 M1): reverts unless
+    ///         the vault is credited exactly `amount`, so a fee-on-transfer leg rolls
+    ///         back the whole redemption instead of shorting the vault.
+    function _transferExactToVault(uint256 amount) internal {
+        uint256 vaultBefore = IERC20(_asset).balanceOf(vault);
+        uint256 adapterBefore = IERC20(_asset).balanceOf(address(this));
+        IERC20(_asset).safeTransfer(vault, amount);
+        uint256 vaultAfter = IERC20(_asset).balanceOf(vault);
+        uint256 adapterAfter = IERC20(_asset).balanceOf(address(this));
+        // Exact on both sides: vault credit AND adapter debit, so an extra sender-side
+        // fee can never consume quarantined raw underlying.
+        if (
+            vaultAfter < vaultBefore ||
+            vaultAfter - vaultBefore != amount ||
+            adapterAfter > adapterBefore ||
+            adapterBefore - adapterAfter != amount
+        ) {
+            revert UnsupportedFeeOnTransferToken();
+        }
+    }
+
     function _activeUnderlyingBalance() internal view returns (uint256) {
         uint256 uBal = IERC20(_asset).balanceOf(address(this));
         return uBal > quarantinedUnderlyingTokens ? uBal - quarantinedUnderlyingTokens : 0;
@@ -141,7 +171,7 @@ contract VenusERC20Adapter is IVenusERC20YieldAdapter, ReentrancyGuard {
 
         uint256 activePreBal = _activeUnderlyingBalance();
         if (activePreBal >= assets) {
-            IERC20(_asset).safeTransfer(vault, assets);
+            _transferExactToVault(assets);
             emit AdapterWithdrawn(assets, assets);
             return assets;
         }
@@ -149,14 +179,18 @@ contract VenusERC20Adapter is IVenusERC20YieldAdapter, ReentrancyGuard {
         uint256 needed = assets - activePreBal;
         uint256 activeVTokens = _activeVTokenBalance();
         uint256 rate = IVTokenERC20(_vToken).exchangeRateStored();
-        // Safe for both 18-decimal BSC Mainnet vUSDC/vUSDT (rate ~2.69e26) and 6-decimal tokens (rate ~2.12e14).
-        uint256 dustMargin = (rate / 1e18) + 100;
+        // BNB-2612-014 L1: routing tolerance ONLY (choosing redeem-all vs
+        // redeemUnderlying near full drain) = underlying value of one vToken base
+        // unit plus one base unit of floor rounding. It is never payout acceptance:
+        // proceeds must be exact (checked below), so no fixed padding can settle a
+        // short payout against a full share burn.
+        uint256 routingTolerance = (rate / 1e18) + 1;
         uint256 remainingUnderlying = Math.mulDiv(activeVTokens, rate, 1e18, Math.Rounding.Floor);
 
         bool redeemOk = false;
         bool fallbackOk = false;
 
-        if (activeVTokens > 0 && remainingUnderlying <= needed + dustMargin) {
+        if (activeVTokens > 0 && remainingUnderlying <= needed + routingTolerance) {
             try IVTokenERC20(_vToken).redeem(activeVTokens) returns (uint256 redeemErr) {
                 redeemOk = (redeemErr == 0);
             } catch {
@@ -183,7 +217,7 @@ contract VenusERC20Adapter is IVenusERC20YieldAdapter, ReentrancyGuard {
                     needed,
                     activeMidBal < assets ? assets - activeMidBal : 0,
                     rate,
-                    dustMargin
+                    routingTolerance
                 );
             }
         }
@@ -194,9 +228,13 @@ contract VenusERC20Adapter is IVenusERC20YieldAdapter, ReentrancyGuard {
 
         uint256 availUnderlying = _activeUnderlyingBalance();
         actualOut = availUnderlying < assets ? availUnderlying : assets;
-        if (actualOut == 0 || actualOut + dustMargin < assets) revert WithdrawFailed();
+        // Exact payout acceptance (BNB-2612-014 L1): Venus redeemUnderlying pays the
+        // requested amount or fails, and redeem-all pays floor(vTokens * rate / 1e18),
+        // which covers `assets` whenever the vault requests at most managed backing.
+        // Any shortfall reverts instead of settling a full share burn for less.
+        if (actualOut != assets) revert WithdrawFailed();
 
-        IERC20(_asset).safeTransfer(vault, actualOut);
+        _transferExactToVault(actualOut);
         emit AdapterWithdrawn(assets, actualOut);
     }
 
@@ -205,14 +243,14 @@ contract VenusERC20Adapter is IVenusERC20YieldAdapter, ReentrancyGuard {
         uint256 needed,
         uint256 shortfall,
         uint256 rate,
-        uint256 dustMargin
+        uint256 routingTolerance
     ) internal returns (bool) {
         uint256 activeVTokensAfter = _activeVTokenBalance();
         if (activeVTokensAfter == 0) return false;
         uint256 remAfter = Math.mulDiv(activeVTokensAfter, rate, 1e18, Math.Rounding.Floor);
         bool isNearFullDrainAfter = redeemOk
-            ? (remAfter <= shortfall + dustMargin)
-            : (remAfter <= needed + dustMargin);
+            ? (remAfter <= shortfall + routingTolerance)
+            : (remAfter <= needed + routingTolerance);
         if (!isNearFullDrainAfter) return false;
         try IVTokenERC20(_vToken).redeem(activeVTokensAfter) returns (uint256 redeemErr) {
             return redeemErr == 0;
