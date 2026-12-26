@@ -7,6 +7,7 @@ dotenv.config();
 const bscTestnetRpc =
   process.env.BSC_TESTNET_RPC_URL || 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
 const deployerKey = process.env.BSC_TESTNET_DEPLOYER_KEY;
+const forkRpc = process.env.BSC_MAINNET_FORK_RPC?.trim();
 
 const config: HardhatUserConfig = {
   solidity: {
@@ -21,9 +22,16 @@ const config: HardhatUserConfig = {
     },
   },
   networks: {
-    hardhat: {
-      chainId: 31337,
-    },
+    hardhat: forkRpc
+      ? {
+          chainId: 56,
+          forking: {
+            url: forkRpc,
+          },
+        }
+      : {
+          chainId: 31337,
+        },
     bscTestnet: {
       url: bscTestnetRpc,
       chainId: 97,

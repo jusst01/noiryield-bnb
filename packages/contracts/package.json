@@ -9,8 +9,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "hardhat clean",
     "deploy:testnet": "hardhat run scripts/deploy-bsc-testnet.ts --network bscTestnet",
+    "deploy:erc20:testnet": "hardhat run scripts/deploy-erc20-bsc-testnet.ts --network bscTestnet",
     "verify:sourcify": "node scripts/verify-sourcify.mjs",
-    "demo:testnet": "hardhat run scripts/run-live-demo-txs.ts --network bscTestnet"
+    "demo:testnet": "hardhat run scripts/run-live-demo-txs.ts --network bscTestnet",
+    "demo:erc20:testnet": "hardhat run scripts/run-erc20-demo-txs.ts --network bscTestnet",
+    "test:fork:vusdc": "BSC_MAINNET_FORK_RPC=${BSC_MAINNET_FORK_RPC:-https://bsc-rpc.publicnode.com} hardhat run scripts/verify-mainnet-fork-vusdc.ts --network hardhat"
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.3.0",

@@ -1,7 +1,7 @@
-# NoirYield V3.2 — HackQuest Submission Packet (GATED — DO NOT SUBMIT WITHOUT JALLU ACC)
+# NoirYield V3.3 — HackQuest Submission Packet (GATED — DO NOT SUBMIT WITHOUT JALLU ACC)
 
 > [!CAUTION]
-> **GATED:** Ready-to-paste submission copy. Do **NOT** submit to HackQuest, post to X, or execute any mainnet transaction until `BNB-2612-013` returns `GO` and Jallu gives explicit ACC.
+> **GATED:** Ready-to-paste submission copy. Do **NOT** submit to HackQuest, post to X, or execute any mainnet transaction until `BNB-2612-014` returns `GO` and Jallu gives explicit ACC.
 
 ---
 
@@ -24,7 +24,7 @@
 
 ## 2. Short Description (HackQuest Card)
 
-Turn idle shielded ZEC into real BNB Chain DeFi yield (**Venus Protocol**) without exposing your identity or compounding balance. NoirYield V3.2 combines dual in-browser BN254 Groth16 circuits (`NoirYieldSpend` issuance-bound partial harvest with atomic change-notes + `NoirYieldAudit` viewing-key disclosure & CSV/JSON/MD tax exports), both official NoirWallet SDKs, EIP-712 v3.2 counterparty-pinned `OP_SHA256` atomic locks with `minShares` protection & beneficiary native recovery, token-unit residue isolation, and a live 50 bps permissionless relayer — verified by **103/103 automated tests**, **6/6 Attack Lab refusal checks**, **Sourcify v2 6/6 `exact_match`**, and **33/33 zero-key live checks**.
+Turn idle shielded ZEC into real BNB Chain DeFi yield across **both native BNB (`Venus vBNB`) and BEP-20 stablecoins (`USDC`/`USDT`, Venus Core Pool)** without exposing your identity or compounding balance. NoirYield V3.3 combines dual in-browser BN254 Groth16 circuits (`NoirYieldSpend` issuance-bound partial harvest with atomic change-notes + `NoirYieldAudit` viewing-key disclosure & CSV/JSON/MD tax exports), both official NoirWallet SDKs, EIP-712 v3.2 counterparty-pinned `OP_SHA256` atomic locks with `minShares` protection & beneficiary native recovery, token-unit residue isolation, and a live 50 bps permissionless relayer — verified by **118/118 automated tests**, **6/6 Attack Lab refusal checks**, **Sourcify v2 6/6 + 4/4 `exact_match`**, **live BSC Mainnet Fork proofs against real Venus `vUSDC`/`vUSDT`**, **Astra `BNB-2612-013` `GO` (`0C/0H/0M/0L`)**, and **33/33 zero-key live checks**.
 
 ---
 
@@ -32,7 +32,7 @@ Turn idle shielded ZEC into real BNB Chain DeFi yield (**Venus Protocol**) witho
 
 Shielded ZEC earns **0%** native DeFi yield, while supplying to public BNB Chain money markets permanently links your wallet, timing, balance, and exits on BscScan. Our hourly read-only accumulator (`pnpm measure:leakage -- --accumulate`, latest window `141444436..141454435`) tracks **Venus `vBNB` + `vUSDT` + `vUSDC` + Binance-Peg ZEC**:
 
-- **Binance-Peg ZEC (`0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb`):** **`6,758` transfers** (`818.9861 ZEC`, `364` addresses) publicly observable in 1.25h.
+- **Binance-Peg ZEC (`0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb`):** **`64,390+` transfers** (`8,111.84+ ZEC`, **`~$9.5M/day` run-rate**, `2,864+` unique addresses) tracked across 13 rolling hourly windows (16.25h). **`46.67%` Venus round-trips** and **1 real BSC Mainnet ZEC∩Venus overlap (`0x4fe9…e003`)** captured directly from public RPC logs.
 - **90-Day Yield & 50 bps Relayer Breakeven (DeFiLlama):**
   - `Venus vUSDC`: **`3.7764%`** (~49 days breakeven — 1Click `ZEC→USDC` ready)
   - `Venus vUSDT`: **`3.5446%`** (~52 days breakeven — 1Click `ZEC→USDT` ready)
@@ -63,10 +63,12 @@ Shielded ZEC earns **0%** native DeFi yield, while supplying to public BNB Chain
 
 ## 5. Honest Security & Pre-Submission Gate Checklist
 
-- **3 Audit Cycles Closed:** `BNB-2612-006` (1H/3M/1L) + `BNB-2612-011` (0C/2H/2M/1L) + `BNB-2612-012` (0C/0H/1M/1L) all patched in V3.2 FINAL (**103/103 tests**, **33/33 `verify:live`**, **Sourcify 6/6 `exact_match`**).
+- **V3.2 FINAL (`NoirYieldVault` vBNB):** Passed Astra blind re-audit **`BNB-2612-013` Verdict `GO` (`0C/0H/0M/0L`)**, **Sourcify 6/6 `exact_match`**, **33/33 `verify:live`**.
+- **V3.3 (`NoirYieldERC20Vault` + `VenusERC20Adapter`):** Live on Chain 97 (`0x50A92668336041546Aff82F265c4d56d738Ed73F`, Sourcify **4/4 `exact_match`**, 4 live TXs) + BSC Mainnet Fork verified against real Venus `vUSDC` & `vUSDT` (block `#141552301`).
 - **Phase-2 Setup:** PSE `ppot_0080_14.ptau` (80+ contributions) + single-contributor beacon pending mainnet MPC ceremony.
-- [ ] `BNB-2612-013` Astra blind re-audit landed in Blackboard with `0 C / 0 H / 0 M / 0 L (GO)`
-- [ ] Vercel prod updated to V3.2 FINAL (`https://noiryield-bnb-jusst.vercel.app/proof` HTTP 200) + `BSC_TESTNET_SPONSOR_KEY` verified
+- [x] `BNB-2612-013` Astra blind re-audit returned **`GO` (`0C/0H/0M/0L`)**
+- [ ] `BNB-2612-014` scoped Astra audit on `NoirYieldERC20Vault.sol` + `VenusERC20Adapter.sol` returns `GO`
+- [ ] Vercel prod updated to V3.3 + `BSC_TESTNET_SPONSOR_KEY` verified
 - [ ] Optional: attach 1 live `$5` 1Click Mainnet ZEC→BNB TX (Jallu ACC)
 - [ ] Record final 1080p demo video (`docs/PITCH-STORYBOARD.md`)
 - [ ] Explicit **Jallu ACC** before HackQuest submit & X post

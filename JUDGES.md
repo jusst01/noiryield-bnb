@@ -1,4 +1,4 @@
-# JUDGES.md — NoirYield V3.2 FINAL Verification & Claim Map
+# JUDGES.md — NoirYield V3.3 (Multi-Asset BNB + USDC/USDT) Verification & Claim Map
 
 > **Track:** BNB Privacy Hackathon — Shielded Labs × NoirWallet (`Bringing ZEC to BNB Chain`)  
 > **Network Status:** Live on **BSC Testnet (Chain ID 97)** using real Venus Protocol `vBNB` (`0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c`) + hourly read-only BSC Mainnet (Chain 56) multi-market leakage & yield study (`vBNB + vUSDT + vUSDC + Binance-Peg ZEC`). **Zero mainnet user funds at risk.**  
@@ -9,8 +9,11 @@
 ## 1. One-Command Zero-Key Verification
 
 ```bash
-# 1. Run all 103 automated tests across 4 packages (zcash-core 13, circuits 24, contracts 35, web 31)
+# 1. Run all 118 automated tests across 4 packages (zcash-core 13, circuits 24, contracts 50, web 31)
 pnpm test && pnpm typecheck
+
+# 1b. Replay BSC Mainnet Fork verification against real Venus vUSDC & vUSDT (zero keys)
+pnpm --filter @noiryield/contracts test:fork:vusdc
 
 # 2. Replay 33 live checks against BSC Testnet Chain 97 (0 private keys required)
 pnpm verify:live
@@ -30,7 +33,10 @@ node scripts/zcash-testnet-htlc.mjs --self-test
 |---|---|---|
 | **Only shielded ZEC → private Venus yield vault in track** | HackQuest census (23 Dec 2026): **324 total entries**, **22 ZEC/NoirWallet entries**, **0 yield vaults** — see `/` `#compare` | VERIFIED |
 | **Live V3.2 FINAL contracts & Sourcify exact-match** | Chain 97 manifest [`packages/contracts/deployments/bscTestnet.json`](./packages/contracts/deployments/bscTestnet.json) — `NoirYieldVault` `0xe2b691930A35b048123Bd388e26ced1341738F8D`, `VenusVBNBAdapter` `0x7109863da48d0D92E36cCD650B73755553127C8A`, Sourcify v2 **6/6 `exact_match`** | VERIFIED (`pnpm verify:live`) |
-| **3 Audit Cycles Closed (`006` + `011` + `012`)** | Cycle 1 (`BNB-2612-006`: 1H/3M/1L), Cycle 2 (`BNB-2612-011`: 0C/2H/2M/1L — unique `issuanceId`, `claimSettledEscrowNative`, counterparty pinning, token-unit residue isolation, opt-in dust burn), Cycle 3 (`BNB-2612-012`: 0C/0H/1M/1L — beneficiary `minShares` in `AtomicYieldIntent`/lock/escrow + fork-safe dynamic `EIP712_DOMAIN_SEPARATOR()`) — tests #0–#34 | **35/35 PASS** |
+| **Astra Final Audit (`BNB-2612-013`) — V3.2 `vBNB` Vault** | All 3 cycles (`006` + `011` + `012`) closed; blind re-audit `BNB-2612-013` returned **Verdict `GO` (`0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW`)** | **GO** (`0C/0H/0M/0L`) |
+| **Multi-Asset Stablecoin Vault (`NoirYieldERC20Vault` V3.3)** | Reuses locked Groth16 verifiers for BEP-20 `USDC`/`USDT` + fee-on-transfer rejection. Live Chain 97 [`bscTestnetUsdc.json`](./packages/contracts/deployments/bscTestnetUsdc.json) (`0x50A92668336041546Aff82F265c4d56d738Ed73F`, Sourcify **4/4 `exact_match`**, 4 live TXs) + **15/15** adversarial unit tests | **15/15 PASS** / Audit `BNB-2612-014` dispatched |
+| **Live BSC Mainnet Fork Proof (`vUSDC` & `vUSDT`)** | [`evidence/mainnet-fork-vusdc-proof.json`](./evidence/mainnet-fork-vusdc-proof.json) — fork block `#141552301`, real Venus **`vUSDC`** (`0xecA8…67C8`) & **`vUSDT`** (`0xfD58…0255`): organic `exchangeRateStored` accrual + Groth16 30% harvest (`50 bps` fee) + full exit (`shares=0`) | **VERIFIED** (`pnpm --filter @noiryield/contracts test:fork:vusdc`) |
+| **Measured Ecosystem Impact & Demand Sizing** | Hourly cron (`10 * * * *`) across 13 windows / 130,000 blocks / 16.25h: **`64,390` ZEC TXs (`8,111.84 ZEC`, `~$9.5M/day` run-rate)**, **`2,864` unique addrs**, **`46.67%` Venus round-trips**, **1 real ZEC∩Venus overlap (`0x4fe9…e003`)** — see `/` `#impact` | ACTIVE (hourly cron) |
 | **Formal ZK circuit audit + adversarial witness tests** | Line-by-line audit [`docs/CIRCUIT-AUDIT.md`](./docs/CIRCUIT-AUDIT.md) (`NoirYieldSpend` **5,664** constraints + `NoirYieldAudit` **1,240** constraints + `merkleTree.circom`) + [`circuits.test.mjs`](./packages/circuits/test/circuits.test.mjs) | **24/24 PASS** |
 | **Real on-chain relayer fee economics (50 bps)** | `partialHarvest` TX `0x3f54807166491cee7b377a74557381f0e326e3a8a4465757ac66fa2c94415d27` — `relayerFeeBps = 50` (0.50%), `relayerFee = 1199981339391 wei`, `assetsOut = 239996267878209 wei` | VERIFIED (`V3 Relayer fee (50 bps)`) |
 | **Multi-pool Mainnet Yield & 50 bps Breakeven Table** | `/proof#leakage` & [`evidence/bsc-mainnet-leakage.json`](./evidence/bsc-mainnet-leakage.json) — 90-day DeFiLlama averages: `vUSDC` **3.7764%** (~49d breakeven), `vUSDT` **3.5446%** (~52d), `slisBNB` **0.7272%** (~251d), `vBNB` **0.0185%** (~9,865d) vs **0%** shielded ZEC | REPRODUCIBLE (`pnpm measure:leakage`) |
@@ -46,5 +52,5 @@ node scripts/zcash-testnet-htlc.mjs --self-test
 
 1. **Testnet-Only Vault:** `NoirYieldVault` V3.2 FINAL operates strictly on BSC Testnet (Chain 97). Do not deposit real mainnet funds.
 2. **Groth16 Phase-2 Setup:** Uses PSE Perpetual Powers of Tau (`ppot_0080_14.ptau`, 80+ contributions) with a single-contributor Phase-2 beacon for reproducibility; production mainnet requires a multi-party Phase-2 MPC ceremony.
-3. **Final Blind Re-Audit Gate (`BNB-2612-013`):** Following closure of `BNB-2612-012` (`M-01` + `L-01`), a final 5-file blind re-audit is dispatched to Hermes #1 Astra to confirm **`0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW (GO)`** before any mainnet micro-proof or final submission.
-4. **Honest Mainnet Yield Reality:** `Venus vBNB` on BSC Mainnet yields ~`0.0185%` (90d avg), so `50 bps` relayer fee economics target stablecoin Venus markets (`vUSDT` `3.54%` / `vUSDC` `3.78%`, ~49–52d breakeven) or LST (`slisBNB` `0.73%`), already paired with live 1Click `ZEC → USDT/USDC` rails.
+3. **Audit Gate:** V3.2 FINAL (`NoirYieldVault` vBNB) passed Astra **`BNB-2612-013`** with **Verdict `GO` (`0C/0H/0M/0L`)**. Scoped Astra blind audit **`BNB-2612-014`** covers only the two new V3.3 production contracts (`NoirYieldERC20Vault.sol` + `VenusERC20Adapter.sol`) before any mainnet micro-proof or final submission.
+4. **Honest Mainnet Yield Reality:** `Venus vBNB` on BSC Mainnet yields ~`0.0181%` (90d avg), so `50 bps` relayer fee economics target BEP-20 stablecoin Venus markets (`vUSDC` `3.77%` / `vUSDT` `3.54%`, ~49–52d breakeven) — now supported natively by **`NoirYieldERC20Vault`** and paired with live 1Click `ZEC → USDC/USDT` rails.

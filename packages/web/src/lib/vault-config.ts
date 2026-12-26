@@ -1,5 +1,6 @@
 import { ONECLICK_ASSETS } from '@noiryield/zcash-core';
 import rawBscTestnetDeployment from '../../../contracts/deployments/bscTestnet.json';
+import rawBscTestnetUsdcDeployment from '../../../contracts/deployments/bscTestnetUsdc.json';
 
 export const BSC_TESTNET_CHAIN_ID = 97;
 export const BSC_TESTNET_VENUS_VBNB = '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c' as const;
@@ -615,5 +616,98 @@ export const AUDIT_VERIFIER_ABI = [
       { name: '_pubSignals', type: 'uint256[5]' },
     ],
     outputs: [{ name: '', type: 'bool' }],
+  },
+] as const;
+
+export function getUsdcVaultConfig() {
+  return rawBscTestnetUsdcDeployment;
+}
+
+export const DEMO_USDC_ABI = [
+  {
+    type: 'function',
+    name: 'faucet',
+    stateMutability: 'nonpayable',
+    inputs: [],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'value', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'balanceOf',
+    stateMutability: 'view',
+    inputs: [{ name: 'account', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'allowance',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const;
+
+export const NOIR_YIELD_ERC20_VAULT_ABI = [
+  {
+    type: 'function',
+    name: 'totalManagedAssets',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'totalShares',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'sharePriceRay',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'nextLeafIndex',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint32' }],
+  },
+  {
+    type: 'function',
+    name: 'protocolResidue',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'depositToPrivateYield',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'assets', type: 'uint256' },
+      { name: 'preCommitment', type: 'uint256' },
+    ],
+    outputs: [
+      { name: 'leaf', type: 'uint256' },
+      { name: 'leafIndex', type: 'uint32' },
+      { name: 'shares', type: 'uint256' },
+    ],
   },
 ] as const;

@@ -1,6 +1,7 @@
 import { SiteNavbar } from '@/components/landing/SiteNavbar';
 import { HeroSection } from '@/components/landing/HeroSection';
 import { ProblemSection } from '@/components/landing/ProblemSection';
+import { ImpactSection } from '@/components/landing/ImpactSection';
 import { HowItWorksInteractive } from '@/components/landing/HowItWorksInteractive';
 
 import { CompetitiveMatrixSection } from '@/components/landing/CompetitiveMatrixSection';
@@ -8,7 +9,7 @@ import { ProofAndTrustSection } from '@/components/landing/ProofAndTrustSection'
 import { RoadmapAndFooter } from '@/components/landing/RoadmapAndFooter';
 
 export default function Overview() {
-  return <div className="editorial"><SiteNavbar /><main><HeroSection /><ProblemSection /><HowItWorksInteractive />
+  return <div className="editorial"><SiteNavbar /><main><HeroSection /><ProblemSection /><ImpactSection /><HowItWorksInteractive />
     <CompetitiveMatrixSection /><ProofAndTrustSection /><RoadmapAndFooter />
   </main></div>;
 }

@@ -30,6 +30,7 @@ import {
   NOIR_YIELD_VAULT_ABI,
 } from '@/lib/vault-config';
 import { PlainIntro, SuccessCheck, ThinkingOrbs } from '@/components/ui/primitives';
+import { UsdcVaultPanel } from '@/components/UsdcVaultPanel';
 import {
   PoseidonMerkleTree,
   createShieldedNote,
@@ -105,6 +106,7 @@ export function VaultWorkspace({
     pushActivity,
   } = useNoirYield();
 
+  const [selectedPool, setSelectedPool] = useState<'BNB' | 'USDC'>('BNB');
   const [flowSteps, setFlowSteps] = useState<FlowStepStatus[]>(INITIAL_FLOW_STEPS);
   const [flowRunning, setFlowRunning] = useState(false);
   const [flowBanner, setFlowBanner] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
@@ -945,6 +947,46 @@ export function VaultWorkspace({
 
   return (
     <div className="ny-fade-enter space-y-6">
+      {/* MULTI-ASSET SHIELDED POOL SELECTOR */}
+      <div
+        className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-2"
+        role="tablist"
+        aria-label="Select shielded yield vault pool"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selectedPool === 'BNB'}
+          onClick={() => setSelectedPool('BNB')}
+          className={`flex-1 rounded-lg px-4 py-2.5 text-left text-sm font-medium transition ${
+            selectedPool === 'BNB'
+              ? 'bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/40'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] border border-transparent'
+          }`}
+        >
+          <strong>BNB Shielded Vault</strong>{' '}
+          <span className="ml-1 text-xs opacity-80">Venus vBNB · Live Chain 97</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selectedPool === 'USDC'}
+          onClick={() => setSelectedPool('USDC')}
+          className={`flex-1 rounded-lg px-4 py-2.5 text-left text-sm font-medium transition ${
+            selectedPool === 'USDC'
+              ? 'bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/40'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] border border-transparent'
+          }`}
+        >
+          <strong>USDC Shielded Vault</strong>{' '}
+          <span className="ml-1 text-xs opacity-80">BEP-20 · Venus vUSDC 3.77% Mainnet APY</span>
+        </button>
+      </div>
+
+      {selectedPool === 'USDC' ? (
+        <UsdcVaultPanel onJumpToBridge={() => onJumpToTab('bridge')} />
+      ) : (
+        <>
       {/* 1-CLICK JUDGE LIVE FLOW — PRIMARY EMPHASIS PANEL */}
       <section className="ny-panel flow-hero p-5 sm:p-6" id="oneclick-flow">
         <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -1851,6 +1893,8 @@ export function VaultWorkspace({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { Check, ExternalLink, ShieldCheck } from 'lucide-react';
 import { SiteNavbar } from '@/components/landing/SiteNavbar';
 import { CopyValue } from '@/components/landing/ProofAndTrustSection';
-import { getVaultConfig } from '@/lib/vault-config';
+import { getUsdcVaultConfig, getVaultConfig } from '@/lib/vault-config';
 import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 import organicData from '../../../../../evidence/venus-organic-accrual.json';
 import zcashHtlcData from '../../../../../evidence/zcash-testnet-htlc.json';
+import forkData from '../../../../../evidence/mainnet-fork-vusdc-proof.json';
 
 function formatWeiShort(weiStr: string | undefined): string {
   if (!weiStr) return '—';
@@ -110,13 +111,17 @@ const FINDINGS = [
 
 export default function ProofLedgerPage() {
   const cfg = getVaultConfig();
+  const usdcCfg = getUsdcVaultConfig();
   const explorer = cfg.explorerUrl;
   const contracts = Object.entries(cfg.contracts ?? {});
+  const usdcContracts = Object.entries(usdcCfg.contracts ?? {});
   const sourcify = cfg.sourcify ?? {};
+  const usdcSourcify = (usdcCfg.sourcify ?? {}) as Record<string, { match?: string; repoUrl?: string }>;
   const demoTxs = (cfg.demoTxs ?? {}) as Record<string, Record<string, unknown>>;
   const ph = demoTxs.partialHarvest ?? {};
   const orgLatest = organicData.snapshots[organicData.snapshots.length - 1];
   const exactCount = Object.values(sourcify).filter((s) => s.match === 'exact_match').length;
+  const usdcExactCount = Object.values(usdcSourcify).filter((s) => s.match === 'exact_match').length;
 
   const txRows = [
     ['Deposit (0.001 tBNB)', demoTxs.deposit?.txHash as string | undefined, `leafIndex=${String(demoTxs.deposit?.leafIndex ?? '—')}`],
@@ -137,7 +142,7 @@ export default function ProofLedgerPage() {
       <SiteNavbar />
       <main className="paper">
         <header className="paper-hero">
-          <p className="kicker">Verifiable evidence · NoirYield V3.2</p>
+          <p className="kicker">Verifiable evidence · NoirYield V3.3 (BNB + USDC/USDT)</p>
           <h1>Proof Ledger</h1>
           <p className="lede">
             Every technical, economic, and security claim mapped to a clickable transaction hash,
@@ -153,23 +158,23 @@ export default function ProofLedgerPage() {
           <dl className="paper-stats">
             <div className="paper-stat">
               <small>Sourcify v2 verification</small>
-              <strong>{exactCount} / 6 exact_match</strong>
-              <small>Runtime &amp; creation bytecode on Chain 97.</small>
+              <strong>{exactCount}/6 + {usdcExactCount}/4 exact</strong>
+              <small>BNB vault (V3.2) + ERC-20 vault (V3.3) on Chain 97.</small>
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>103 / 103 PASS</strong>
-              <small>35 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
+              <strong>118 / 118 PASS</strong>
+              <small>50 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
             </div>
             <div className="paper-stat">
-              <small>Relayer fee proof</small>
-              <strong>50 bps (0.50%)</strong>
-              <small>Verified on-chain in partialHarvest TX.</small>
+              <small>Astra final audit (BNB-2612-013)</small>
+              <strong>GO (0C/0H/0M/0L)</strong>
+              <small>ERC-20 audit BNB-2612-014 dispatched.</small>
             </div>
             <div className="paper-stat">
-              <small>Live audit CLI</small>
-              <strong>33 / 33 PASS</strong>
-              <small>Zero private keys required.</small>
+              <small>BSC Mainnet fork proof</small>
+              <strong>vUSDC + vUSDT PASS</strong>
+              <small>Block #{forkData.forkBlockNumber.toLocaleString('en-US')} (real Venus).</small>
             </div>
           </dl>
         </header>
@@ -222,6 +227,79 @@ export default function ProofLedgerPage() {
               </tbody>
             </table>
           </div>
+        </section>
+
+        <section id="erc20-vault" className="doc-chapter">
+          <p className="kicker">01b / Multi-asset stablecoin vault (V3.3 · USDC / USDT)</p>
+          <h2>NoirYieldERC20Vault &amp; BSC Mainnet fork proof</h2>
+          <p>
+            Reuses the exact same Groth16 circuits &amp; verifiers from Chain 97 for BEP-20
+            stablecoins so holders can access Venus <strong>vUSDC (~3.77% APY)</strong> and{' '}
+            <strong>vUSDT (~3.54% APY)</strong> (~49–52d breakeven at 50 bps fee). Replay the
+            live BSC Mainnet fork proof with zero keys:{' '}
+            <CopyValue value={forkData.replayCommand} label="mainnet fork replay command" />
+          </p>
+          <div className="doc-cards" style={{ marginTop: '1rem' }}>
+            {forkData.markets.map((m) => (
+              <article key={m.vToken} className="doc-card">
+                <p className="kicker">Mainnet fork block #{forkData.forkBlockNumber.toLocaleString('en-US')}</p>
+                <h3 style={{ marginTop: '0.2rem' }}>{m.market} — {m.status}</h3>
+                <p style={{ marginBottom: 0 }}>
+                  vToken: <code>{truncHash(m.vToken)}</code> · minted <code>{m.vTokensMinted}</code>
+                  <br />
+                  Organic rate delta ({m.blocksMined} blocks): <code>+{m.exchangeRateDelta}</code>
+                  <br />
+                  30% harvest fee (50 bps): <strong>{Number(m.relayerFeePaidFormatted).toFixed(6)}</strong> · full exit:{' '}
+                  <strong>{Number(m.totalRecipientOutFormatted).toFixed(6)}</strong> · shares:{' '}
+                  <code>{m.remainingShares}</code>
+                </p>
+              </article>
+            ))}
+          </div>
+          <div className="doc-table" tabIndex={0} role="region" aria-label="Deployed V3.3 ERC-20 contracts" style={{ marginTop: '1.2rem' }}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Contract (Chain 97)</th>
+                  <th scope="col">Address</th>
+                  <th scope="col">Sourcify v2</th>
+                  <th scope="col">Links</th>
+                </tr>
+              </thead>
+              <tbody>
+                {usdcContracts.map(([name, entry]) => {
+                  const s = usdcSourcify[name];
+                  return (
+                    <tr key={name}>
+                      <td><strong>{name}</strong></td>
+                      <td><code>{entry.address}</code></td>
+                      <td>{s?.match === 'exact_match' ? 'exact_match (runtime+creation)' : s?.match ?? 'unverified'}</td>
+                      <td>
+                        <a href={`${explorer}/address/${entry.address}`} target="_blank" rel="noreferrer">
+                          BscScan <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                        {s?.repoUrl ? (
+                          <>
+                            {' · '}
+                            <a href={s.repoUrl} target="_blank" rel="noreferrer">Sourcify</a>
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {usdcCfg.demoTxs ? (
+            <p className="hero-hint" style={{ marginTop: '0.85rem' }}>
+              Chain 97 dUSDC TXs:{' '}
+              <a href={`${explorer}/tx/${usdcCfg.demoTxs.deposit.txHash}`} target="_blank" rel="noreferrer">deposit 100</a> ·{' '}
+              <a href={`${explorer}/tx/${usdcCfg.demoTxs.donateYield.txHash}`} target="_blank" rel="noreferrer">yield +3.77</a> ·{' '}
+              <a href={`${explorer}/tx/${usdcCfg.demoTxs.partialHarvest.txHash}`} target="_blank" rel="noreferrer">harvest 50 bps</a> ·{' '}
+              <a href={`${explorer}/tx/${usdcCfg.demoTxs.fullExit.txHash}`} target="_blank" rel="noreferrer">full exit (shares=0, residue=1 wei)</a>.
+            </p>
+          ) : null}
         </section>
 
         <section id="transactions" className="doc-chapter">
@@ -507,12 +585,15 @@ export default function ProofLedgerPage() {
             </table>
           </div>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
-            Honest gate: all three audit cycles (<code>BNB-2612-006</code>: 1H/3M/1L,{' '}
-            <code>BNB-2612-011</code>: 0C/2H/2M/1L, and <code>BNB-2612-012</code>: 0C/0H/1M/1L) are
-            patched in V3.2 FINAL and redeployed on Chain 97. Final blind re-audit{' '}
-            <code>BNB-2612-013</code> (5-file Solidity + Circom scope) is dispatched to confirm{' '}
-            <strong>0 C/H/M/L (GO)</strong> before any mainnet micro-proof or submission.
-            Phase-2 Groth16 keys use a single-contributor beacon pending mainnet MPC ceremony.
+            Honest gate: <strong>V3.2 FINAL (<code>NoirYieldVault</code> vBNB) passed Astra blind
+            re-audit <code>BNB-2612-013</code> with Verdict <code>GO</code> (0 CRITICAL | 0 HIGH |
+            0 MEDIUM | 0 LOW)</strong> after closing all three cycles (006, 011, 012). V3.3 adds
+            the modular BEP-20 stablecoin vault (<code>NoirYieldERC20Vault</code> +{' '}
+            <code>VenusERC20Adapter</code>), verified by 15 adversarial unit tests, live BSC Mainnet
+            Fork proof against real Venus <code>vUSDC</code>/<code>vUSDT</code>, and Chain 97
+            Sourcify 4/4 <code>exact_match</code>; scoped Astra audit <code>BNB-2612-014</code> is
+            dispatched before any mainnet micro-proof or submission. Phase-2 Groth16 keys use a
+            single-contributor beacon pending mainnet MPC ceremony.
           </p>
         </section>
       </main>

@@ -272,7 +272,17 @@ async function main() {
   const buildInfoCache = new Map();
   const prepared = [];
 
-  for (const spec of TARGET_CONTRACTS) {
+  const targets =
+    hasDeployedContracts && !TARGET_CONTRACTS.every((s) => deployment.contracts[s.key])
+      ? Object.entries(deployment.contracts).map(([key, entry]) => ({
+          key,
+          sourceName: entry.sourceName,
+          contractName: entry.contractName,
+          placeholderAddress: '0x0000000000000000000000000000000000000000',
+        }))
+      : TARGET_CONTRACTS;
+
+  for (const spec of targets) {
     const deployedEntry = hasDeployedContracts ? deployment.contracts[spec.key] : null;
     if (hasDeployedContracts && !deployedEntry?.address) {
       throw new Error(`Missing deployed address for ${spec.key} in ${deploymentPath}`);
@@ -339,7 +349,7 @@ async function main() {
       );
     }
     console.log(
-      `[sourcify] DRY-RUN PASS: ${prepared.length}/${TARGET_CONTRACTS.length} Sourcify v2 payloads constructed & validated cleanly.`,
+      `[sourcify] DRY-RUN PASS: ${prepared.length}/${targets.length} Sourcify v2 payloads constructed & validated cleanly.`,
     );
     return;
   }
@@ -387,7 +397,7 @@ async function main() {
   if (nonExactCount > 0) {
     throw new Error(`${nonExactCount} contract(s) did not achieve Sourcify v2 "exact_match".`);
   }
-  console.log(`[sourcify] ALL ${TARGET_CONTRACTS.length} CONTRACTS EXACT-MATCH ("exact_match") ON SOURCIFY V2.`);
+  console.log(`[sourcify] ALL ${targets.length} CONTRACTS EXACT-MATCH ("exact_match") ON SOURCIFY V2.`);
 }
 
 main().catch((err) => {

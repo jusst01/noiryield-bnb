@@ -1,70 +1,69 @@
 {
   "schemaVersion": 2,
-  "measuredAt": "2026-12-25T18:12:59.475Z",
+  "measuredAt": "2026-12-26T06:10:09.900Z",
   "chainId": 56,
   "rpcUrl": "https://bsc-rpc.publicnode.com",
-  "fromBlock": 141444436,
-  "toBlock": 141454435,
+  "fromBlock": 141540034,
+  "toBlock": 141550033,
   "blockCount": 10000,
-  "fromTimestamp": "2026-12-25T16:57:45.000Z",
-  "toTimestamp": "2026-12-25T18:12:47.000Z",
+  "fromTimestamp": "2026-12-26T04:55:00.000Z",
+  "toTimestamp": "2026-12-26T06:10:01.000Z",
   "windowHours": 1.25,
-  "secondsPerBlock": 0.4502,
-  "replayCommand": "pnpm measure:leakage -- --replay-from 141444436 --replay-to 141454435",
+  "secondsPerBlock": 0.4501,
+  "replayCommand": "pnpm measure:leakage -- --replay-from 141540034 --replay-to 141550033",
   "venusVbnb": {
     "contract": "0xA07c5b74C9B40447a954e1466938b865b6BBea36",
-    "mintCount": 2,
-    "redeemCount": 1,
-    "totalMintedBnb": "0.0091",
-    "totalRedeemedBnb": "100.5196",
+    "mintCount": 3,
+    "redeemCount": 0,
+    "totalMintedBnb": "0.0719",
+    "totalRedeemedBnb": "0.0000",
     "uniqueMinters": 2,
-    "uniqueRedeemers": 1,
-    "uniqueParticipants": 3,
+    "uniqueRedeemers": 0,
+    "uniqueParticipants": 2,
     "sameAddressRoundTripCount": 0,
     "sameAddressRoundTripPct": 0,
-    "repeatMinterCount": 0,
-    "repeatMinterPct": 0,
+    "repeatMinterCount": 1,
+    "repeatMinterPct": 50,
     "publicEoaVisibilityPct": 100,
-    "liveSupplyRatePerBlock": "1008561",
-    "liveExchangeRateStored": "249475933835397194269110417",
+    "liveSupplyRatePerBlock": "1010602",
+    "liveExchangeRateStored": "249475957761082853227354456",
     "liveSupplyApyPct": 0.0071,
     "sampleMintTxs": [
       {
-        "txHash": "0x1c6c464cea76553500492bb9e22bb536f3c052c2bb549ffce2d43905fa41546e",
-        "blockNumber": 141444732,
-        "minter": "0x7545…7BA3",
-        "amountBnb": "0.004314",
-        "explorerUrl": "https://bscscan.com/tx/0x1c6c464cea76553500492bb9e22bb536f3c052c2bb549ffce2d43905fa41546e"
+        "txHash": "0xeeb1640f4e736dcfe4c1d755adb2d1e1ac1ad10d266e5941159e198955d5abe9",
+        "blockNumber": 141544167,
+        "minter": "0xfBe7…F6B4",
+        "amountBnb": "0.030000",
+        "explorerUrl": "https://bscscan.com/tx/0xeeb1640f4e736dcfe4c1d755adb2d1e1ac1ad10d266e5941159e198955d5abe9"
       },
       {
-        "txHash": "0xfcfb5da71aca2458f9b6c6732dbbaeb69f070f53c871ad6225b2d52a5abde84c",
-        "blockNumber": 141452691,
-        "minter": "0x6C81…4ED9",
-        "amountBnb": "0.004826",
-        "explorerUrl": "https://bscscan.com/tx/0xfcfb5da71aca2458f9b6c6732dbbaeb69f070f53c871ad6225b2d52a5abde84c"
+        "txHash": "0xe6ae4e9a9cec450f72a6375aee9c99d6bc5f3e5bf54c675fa17b56d9eab07236",
+        "blockNumber": 141544596,
+        "minter": "0xfBe7…F6B4",
+        "amountBnb": "0.030000",
+        "explorerUrl": "https://bscscan.com/tx/0xe6ae4e9a9cec450f72a6375aee9c99d6bc5f3e5bf54c675fa17b56d9eab07236"
+      },
+      {
+        "txHash": "0x8a422816e9cbbd6bda8ecf61a78b45d01343be1835781246e6dddb668b59b580",
+        "blockNumber": 141548507,
+        "minter": "0x2AE3…013E",
+        "amountBnb": "0.011884",
+        "explorerUrl": "https://bscscan.com/tx/0x8a422816e9cbbd6bda8ecf61a78b45d01343be1835781246e6dddb668b59b580"
       }
     ],
-    "sampleRedeemTxs": [
-      {
-        "txHash": "0x1ae1de5d070bf8bac64ce25c4f567fb070c87d7c0cf0e0a47e5ca5a8811ad7c9",
-        "blockNumber": 141446070,
-        "redeemer": "0x2181…235B",
-        "amountBnb": "100.519574",
-        "explorerUrl": "https://bscscan.com/tx/0x1ae1de5d070bf8bac64ce25c4f567fb070c87d7c0cf0e0a47e5ca5a8811ad7c9"
-      }
-    ]
+    "sampleRedeemTxs": []
   },
   "venusMultiMarket": {
     "markets": {
       "vBNB": {
         "contract": "0xA07c5b74C9B40447a954e1466938b865b6BBea36",
         "unit": "BNB",
-        "mintCount": 2,
-        "redeemCount": 1,
-        "totalMinted": "0.0091",
-        "totalRedeemed": "100.5196",
+        "mintCount": 3,
+        "redeemCount": 0,
+        "totalMinted": "0.0719",
+        "totalRedeemed": "0.0000",
         "uniqueMinters": 2,
-        "uniqueRedeemers": 1,
+        "uniqueRedeemers": 0,
         "sameAddressRoundTripCount": 0,
         "sameAddressRoundTripPct": 0
       },
@@ -93,15 +92,15 @@
         "sameAddressRoundTripPct": 0
       }
     },
-    "mintCount": 2,
-    "redeemCount": 1,
+    "mintCount": 3,
+    "redeemCount": 0,
     "uniqueMinters": 2,
-    "uniqueRedeemers": 1,
-    "uniqueParticipants": 3,
+    "uniqueRedeemers": 0,
+    "uniqueParticipants": 2,
     "sameAddressRoundTripCount": 0,
     "sameAddressRoundTripPct": 0,
-    "repeatMinterCount": 0,
-    "repeatMinterPct": 0,
+    "repeatMinterCount": 1,
+    "repeatMinterPct": 50,
     "totalUsdtMinted": "0.00",
     "totalUsdcMinted": "0.00",
     "overlapWithZecAddressCount": 0,
@@ -111,35 +110,35 @@
     "contract": "0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb",
     "symbol": "ZEC",
     "decimals": 18,
-    "transferCount": 6758,
-    "totalVolumeZec": 818.9861,
-    "uniqueAddresses": 364,
+    "transferCount": 7008,
+    "totalVolumeZec": 565.329,
+    "uniqueAddresses": 366,
     "overlapWithVenusAddressCount": 0,
     "overlapWithVenusAddressesTruncated": [],
     "sampleTransferTxs": [
       {
-        "txHash": "0x34e16c246352f89bb987f635208f460dbb43ff5a61b4c05cfb6bf75c2cbf96d7",
-        "blockNumber": 141444437,
-        "from": "0x4d1b…84DB",
+        "txHash": "0x1fe01b9405182677e7298595750637440b4daf85556f352b0b4bcdb3d45e0733",
+        "blockNumber": 141540034,
+        "from": "0xbd0d…FD7C",
         "to": "0x941d…F059",
-        "amountZec": "0.2274",
-        "explorerUrl": "https://bscscan.com/tx/0x34e16c246352f89bb987f635208f460dbb43ff5a61b4c05cfb6bf75c2cbf96d7"
+        "amountZec": "0.0115",
+        "explorerUrl": "https://bscscan.com/tx/0x1fe01b9405182677e7298595750637440b4daf85556f352b0b4bcdb3d45e0733"
       },
       {
-        "txHash": "0x123479a1d0648b73ae088a129b983a44ae6665515bcbe6be49e6033fbdeb8c9f",
-        "blockNumber": 141444438,
-        "from": "0x4d1b…84DB",
-        "to": "0xBC35…17f1",
-        "amountZec": "1.0773",
-        "explorerUrl": "https://bscscan.com/tx/0x123479a1d0648b73ae088a129b983a44ae6665515bcbe6be49e6033fbdeb8c9f"
+        "txHash": "0xe22fe0ea2dc5daf2fe684d1f451af7a5ed36b54e03382e6003646865b1449a57",
+        "blockNumber": 141540035,
+        "from": "0x6701…e310",
+        "to": "0x5994…4DEc",
+        "amountZec": "0.1611",
+        "explorerUrl": "https://bscscan.com/tx/0xe22fe0ea2dc5daf2fe684d1f451af7a5ed36b54e03382e6003646865b1449a57"
       },
       {
-        "txHash": "0xe2216b9cce70f69cdd2712389a48ca13890fef8fb686e68496b671d20cacbc3f",
-        "blockNumber": 141444438,
-        "from": "0xbF36…fBa9",
-        "to": "0x45a6…77A3",
-        "amountZec": "2.1657",
-        "explorerUrl": "https://bscscan.com/tx/0xe2216b9cce70f69cdd2712389a48ca13890fef8fb686e68496b671d20cacbc3f"
+        "txHash": "0x263c8cf6ff4b6c855b6376e0d2101210035d164a4c7fc209e088335d478d61cc",
+        "blockNumber": 141540035,
+        "from": "0x7CD7…e6eC",
+        "to": "0x95a5…e77F",
+        "amountZec": "0.0004",
+        "explorerUrl": "https://bscscan.com/tx/0x263c8cf6ff4b6c855b6376e0d2101210035d164a4c7fc209e088335d478d61cc"
       }
     ]
   },
@@ -149,18 +148,14 @@
       "source": "DeFiLlama yields.llama.fi (venus-core-pool WBNB/vBNB)",
       "poolId": "747b58ab-aefd-42e1-a312-01ad5a0ab7f5",
       "points": 90,
-      "fromDate": "2026-09-27",
-      "toDate": "2026-12-25",
-      "avgApyPct": 0.0185,
-      "avgBaseApyPct": 0.0185,
+      "fromDate": "2026-09-28",
+      "toDate": "2026-12-26",
+      "avgApyPct": 0.0181,
+      "avgBaseApyPct": 0.0181,
       "minApyPct": 0.0067,
       "maxApyPct": 0.0391,
-      "latestApyPct": 0.007,
+      "latestApyPct": 0.0071,
       "dailySeries": [
-        {
-          "date": "2026-09-27",
-          "apyPct": 0.0363
-        },
         {
           "date": "2026-09-28",
           "apyPct": 0.0344
@@ -516,6 +511,10 @@
         {
           "date": "2026-12-25",
           "apyPct": 0.007
+        },
+        {
+          "date": "2026-12-26",
+          "apyPct": 0.0071
         }
       ]
     },
@@ -528,11 +527,11 @@
         "poolId": "747b58ab-aefd-42e1-a312-01ad5a0ab7f5",
         "adapterStatus": "Live on Chain 97 (V3.2)",
         "points": 90,
-        "avg90dApyPct": 0.0185,
+        "avg90dApyPct": 0.0181,
         "min90dApyPct": 0.0067,
         "max90dApyPct": 0.0391,
-        "latestApyPct": 0.007,
-        "breakevenDaysAt50Bps": 9865
+        "latestApyPct": 0.0071,
+        "breakevenDaysAt50Bps": 10083
       },
       {
         "key": "slisBNB",
@@ -542,11 +541,11 @@
         "poolId": "50bb5f69-85ea-4f70-81da-3661a1633fc4",
         "adapterStatus": "Mainnet benchmark (LST)",
         "points": 90,
-        "avg90dApyPct": 0.7272,
+        "avg90dApyPct": 0.7249,
         "min90dApyPct": 0.5561,
         "max90dApyPct": 1.0244,
-        "latestApyPct": 0.7797,
-        "breakevenDaysAt50Bps": 251
+        "latestApyPct": 0.7763,
+        "breakevenDaysAt50Bps": 252
       },
       {
         "key": "vUSDT",
@@ -556,10 +555,10 @@
         "poolId": "9f3a6015-5045-4471-ba65-ad3dc7c38269",
         "adapterStatus": "1Click ZEC→USDT ready",
         "points": 90,
-        "avg90dApyPct": 3.5446,
+        "avg90dApyPct": 3.537,
         "min90dApyPct": 2.209,
         "max90dApyPct": 5.128,
-        "latestApyPct": 2.4772,
+        "latestApyPct": 2.4683,
         "breakevenDaysAt50Bps": 52
       },
       {
@@ -570,17 +569,17 @@
         "poolId": "89eba1e5-1b1b-47b6-958b-38138a04c244",
         "adapterStatus": "1Click ZEC→USDC ready",
         "points": 90,
-        "avg90dApyPct": 3.7764,
+        "avg90dApyPct": 3.7651,
         "min90dApyPct": 1.4821,
         "max90dApyPct": 10.1135,
-        "latestApyPct": 2.8893,
+        "latestApyPct": 2.8169,
         "breakevenDaysAt50Bps": 49
       }
     ],
     "mainnetVenusApi": {
       "supplyApyPct": 0.0071,
-      "liquidityUsd": 224024913,
-      "exchangeRateMantissa": "249475934053544661897035371"
+      "liquidityUsd": 222176476,
+      "exchangeRateMantissa": "249475958139012323694134971"
     },
     "testnetVenusVbnb": {
       "contract": "0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c",
@@ -591,23 +590,25 @@
     }
   },
   "cumulative": {
-    "windowsScanned": 1,
+    "windowsScanned": 13,
     "firstBlock": 141444436,
-    "lastBlock": 141454435,
-    "totalBlocksScanned": 10000,
-    "totalHoursCovered": 1.25,
-    "totalVenusMints": 2,
-    "totalVenusRedeems": 1,
-    "uniqueVenusMinters": 2,
-    "uniqueVenusRedeemers": 1,
-    "uniqueVenusParticipants": 3,
-    "sameAddressRoundTripCount": 0,
-    "sameAddressRoundTripPct": 0,
-    "totalZecTransfers": 6758,
-    "totalZecVolume": 818.9861,
-    "uniqueZecAddresses": 364,
-    "overlapWithZecAddressCount": 0,
-    "overlapWithZecAddressesTruncated": [],
-    "updatedAt": "2026-12-25T18:12:59.450Z"
+    "lastBlock": 141550033,
+    "totalBlocksScanned": 130000,
+    "totalHoursCovered": 16.25,
+    "totalVenusMints": 24,
+    "totalVenusRedeems": 720,
+    "uniqueVenusMinters": 13,
+    "uniqueVenusRedeemers": 15,
+    "uniqueVenusParticipants": 21,
+    "sameAddressRoundTripCount": 7,
+    "sameAddressRoundTripPct": 46.67,
+    "totalZecTransfers": 64390,
+    "totalZecVolume": 8111.8449,
+    "uniqueZecAddresses": 2864,
+    "overlapWithZecAddressCount": 1,
+    "overlapWithZecAddressesTruncated": [
+      "0x4fe9…e003"
+    ],
+    "updatedAt": "2026-12-26T06:10:09.898Z"
   }
 }

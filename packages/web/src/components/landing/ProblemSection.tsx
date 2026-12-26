@@ -95,27 +95,40 @@ export function ProblemSection() {
           <article className="proof-card" style={{ gridColumn: 'span 4' }}>
             <p className="num">BSC Mainnet · Venus Core Pool</p>
             <h3>
-              {leakageData.venusMultiMarket.mintCount} Mint / {leakageData.venusMultiMarket.redeemCount} Redeem
+              {leakageData.cumulative?.totalVenusMints ?? leakageData.venusMultiMarket.mintCount} Mint /{' '}
+              {leakageData.cumulative?.totalVenusRedeems ?? leakageData.venusMultiMarket.redeemCount} Redeem
             </h3>
             <p>
               Hourly accumulator scanning <strong>vBNB + vUSDT + vUSDC</strong> across{' '}
-              {leakageData.blockCount.toLocaleString('en-US')} blocks (~{leakageData.windowHours}h
-              window; {leakageData.cumulative?.windowsScanned ?? 1} window(s) tracked). 100% public
-              EOA visibility.
+              {(leakageData.cumulative?.totalBlocksScanned ?? leakageData.blockCount).toLocaleString('en-US')}{' '}
+              blocks (~{leakageData.cumulative?.totalHoursCovered ?? leakageData.windowHours}h across{' '}
+              {leakageData.cumulative?.windowsScanned ?? 1} window(s)).{' '}
+              <strong>{leakageData.cumulative?.sameAddressRoundTripPct ?? leakageData.venusMultiMarket.sameAddressRoundTripPct}%</strong>{' '}
+              same-address round-trips exposed on BscScan.
             </p>
           </article>
           <article className="proof-card" style={{ gridColumn: 'span 4' }}>
             <p className="num">BSC Mainnet · Binance-Peg ZEC</p>
             <h3>
-              {leakageData.binancePegZec.transferCount.toLocaleString('en-US')} transfers in{' '}
-              {leakageData.windowHours}h
+              {(leakageData.cumulative?.totalZecTransfers ?? leakageData.binancePegZec.transferCount).toLocaleString('en-US')}{' '}
+              transfers tracked
             </h3>
             <p>
-              <strong>{leakageData.binancePegZec.totalVolumeZec.toLocaleString('en-US')} ZEC</strong>{' '}
-              moved across {leakageData.binancePegZec.uniqueAddresses.toLocaleString('en-US')}{' '}
-              public addresses. Venus overlap in this window:{' '}
-              <strong>{leakageData.venusMultiMarket.overlapWithZecAddressCount}</strong> (reported
-              honestly).
+              <strong>
+                {(leakageData.cumulative?.totalZecVolume ?? leakageData.binancePegZec.totalVolumeZec).toLocaleString('en-US')}{' '}
+                ZEC
+              </strong>{' '}
+              moved across{' '}
+              {(leakageData.cumulative?.uniqueZecAddresses ?? leakageData.binancePegZec.uniqueAddresses).toLocaleString('en-US')}{' '}
+              public addresses. Real Venus ∩ ZEC overlap detected:{' '}
+              <strong>
+                {leakageData.cumulative?.overlapWithZecAddressCount ??
+                  leakageData.venusMultiMarket.overlapWithZecAddressCount}
+              </strong>{' '}
+              {leakageData.cumulative?.overlapWithZecAddressesTruncated?.[0]
+                ? `(${leakageData.cumulative.overlapWithZecAddressesTruncated[0]})`
+                : ''}
+              .
             </p>
           </article>
           <article className="proof-card" style={{ gridColumn: 'span 4' }}>

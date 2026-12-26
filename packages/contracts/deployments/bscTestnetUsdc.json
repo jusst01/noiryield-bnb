@@ -1,0 +1,147 @@
+{
+  "status": "deployed",
+  "chainId": 97,
+  "network": "bscTestnet",
+  "rpcUrl": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+  "explorerUrl": "https://testnet.bscscan.com",
+  "deployedAt": "2026-12-26T06:29:01.139Z",
+  "deployBlock": 150678992,
+  "deployer": "0x796bBa9588734A31A798Ac410BDfcB9579e20530",
+  "assetSymbol": "dUSDC",
+  "assetDecimals": 18,
+  "minDepositWei": "10000000000000000",
+  "mainnetBenchmarkNote": "BSC Testnet Venus vUSDC/vUSDT supplyRatePerBlock == 0; DemoBEP20USDC + MockVenusVTokenERC20 replicate live BSC Mainnet Venus vUSDC (0xecA8...67C8, 3.77% APY). See evidence/mainnet-fork-vusdc-proof.json for real BSC Mainnet fork verification.",
+  "reusedFromVbnbDeployment": {
+    "PoseidonT3": "0xAE4958A2545CaE78d38A97Fea9178966443B07E7",
+    "PoseidonT4": "0xd22F8741C9cf6b815850ef4f2f08065953a9150A",
+    "NoirYieldSpendVerifier": "0xfeb56e35E431fAb3dee09D77F88492fa37895384",
+    "NoirYieldAuditVerifier": "0xe6C2A58FFbb17B715fe8C37EC578847337d7F533"
+  },
+  "setVaultTxHash": "0xa55066a192c604b3fd4304b1237b2a1f18c69b4ba47b9c3f8bbbe736d0e56163",
+  "domain": "10486346635359506912686485171390307380800191458781194185656867476047973183276",
+  "contracts": {
+    "DemoBEP20USDC": {
+      "address": "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+      "deployTxHash": "0x508be065447d2938ee475679247fe23425af098c855b956bd0644ac9b6462a85",
+      "deployBlock": 150678992,
+      "constructorArgs": [],
+      "sourceName": "contracts/mocks/DemoBEP20USDC.sol",
+      "contractName": "DemoBEP20USDC"
+    },
+    "MockVenusVTokenERC20": {
+      "address": "0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022",
+      "deployTxHash": "0x46413249b5e203a233bb6757b16f30fee6487a43a041a677eb83ee7f4d51240c",
+      "deployBlock": 150678995,
+      "constructorArgs": [
+        "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f"
+      ],
+      "sourceName": "contracts/mocks/MockVenusVTokenERC20.sol",
+      "contractName": "MockVenusVTokenERC20"
+    },
+    "VenusERC20Adapter": {
+      "address": "0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
+      "deployTxHash": "0xe4b14d02698c9d9404f5fa9642a8725522d4b94a9179d5802d2c50fa1534e1ee",
+      "deployBlock": 150678998,
+      "constructorArgs": [
+        "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+        "0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022"
+      ],
+      "sourceName": "contracts/adapters/VenusERC20Adapter.sol",
+      "contractName": "VenusERC20Adapter"
+    },
+    "NoirYieldERC20Vault": {
+      "address": "0x50A92668336041546Aff82F265c4d56d738Ed73F",
+      "deployTxHash": "0xba6cfa3a7f1724d379a20207c3a0b7872691019a3fbe36eed6b5a968d0f92841",
+      "deployBlock": 150679001,
+      "constructorArgs": [
+        "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+        "0xfeb56e35E431fAb3dee09D77F88492fa37895384",
+        "0xe6C2A58FFbb17B715fe8C37EC578847337d7F533",
+        "0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
+        "10000000000000000"
+      ],
+      "libraries": {
+        "PoseidonT3": "0xAE4958A2545CaE78d38A97Fea9178966443B07E7",
+        "PoseidonT4": "0xd22F8741C9cf6b815850ef4f2f08065953a9150A"
+      },
+      "sourceName": "contracts/NoirYieldERC20Vault.sol",
+      "contractName": "NoirYieldERC20Vault"
+    }
+  },
+  "sourcify": {
+    "DemoBEP20USDC": {
+      "address": "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-26T06:29:13.042Z"
+    },
+    "MockVenusVTokenERC20": {
+      "address": "0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-26T06:29:13.042Z"
+    },
+    "VenusERC20Adapter": {
+      "address": "0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-26T06:29:13.042Z"
+    },
+    "NoirYieldERC20Vault": {
+      "address": "0x50A92668336041546Aff82F265c4d56d738Ed73F",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/97/0x50A92668336041546Aff82F265c4d56d738Ed73F",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-26T06:29:13.042Z"
+    }
+  },
+  "demoTxs": {
+    "executedAt": "2026-12-26T06:29:35.970Z",
+    "freshExitAddress": "0x17c47b4d353b4f75669F3e7339Fc13091af24990",
+    "faucetTxHash": "0x3dbeb743b48502c408cf7167e6eeb7934fac540de300abb60c4ebc5994f963fb",
+    "deposit": {
+      "txHash": "0xd5998be0d46c0b1ed02bb119cfe744c56fd8572cf8c8d2259945971644735d2f",
+      "blockNumber": 150679053,
+      "leafIndex": 0,
+      "assetsFormatted": "100.0",
+      "shares": "99999999999788388480000"
+    },
+    "donateYield": {
+      "txHash": "0x4bee275567fc431acc58931a9566e08c2a21c22503526319113cf49596ce204d",
+      "blockNumber": 150679059,
+      "assetsFormatted": "3.77"
+    },
+    "partialHarvest": {
+      "txHash": "0x82f4c1cd4999180c09d23092178ca4afc5309d65b9ca7ad103697502631ca86a",
+      "blockNumber": 150679075,
+      "relayerFeeBps": 50,
+      "assetsOutFormatted": "31.13099999992359858",
+      "relayerFeeFormatted": "0.155654999999617992",
+      "changeLeafIndex": 1,
+      "gasUsed": "914945"
+    },
+    "fullExit": {
+      "txHash": "0x834b164386db5f4d88e0a96a652b2e9572b38811eb98275ec0428f7fdf466161",
+      "blockNumber": 150679081,
+      "exitMode": 1,
+      "assetsOutFormatted": "72.638999999606171653",
+      "gasUsed": "407819"
+    },
+    "postState": {
+      "totalShares": "0",
+      "protocolResidueWei": "1",
+      "sharePriceRay": "1000000000000000000000000000"
+    }
+  }
+}

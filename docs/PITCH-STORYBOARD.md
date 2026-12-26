@@ -1,15 +1,15 @@
-# NoirYield V3.2 — 2m45s HackQuest Pitch & Demo Video Storyboard
+# NoirYield V3.3 — 2m45s HackQuest Pitch & Demo Video Storyboard
 
 **Target Length:** 2:45 (1080p, 60fps screen capture + crisp voiceover)  
 **Target Judges:** Shielded Labs, NoirWallet (Eureka Labs / Rhea), and BNB Chain  
 **Judging Pillars Hit:** Functionality · ZEC Adoption · BNB Chain Value · User Experience · Adoption Potential  
-**Pre-Record Gate:** Confirm `/proof` returns HTTP 200 on Vercel prod (V3.2 FINAL) and `BNB-2612-013` returns `GO`.
+**Pre-Record Gate:** Confirm Vercel prod serves V3.3 (`/proof` HTTP 200, Impact section on `/`, Pool Selector in `/app`) and `BNB-2612-014` returns `GO`.
 
 ---
 
 ## Beat 1 — The Problem, Mainnet Data & Blue Ocean Hook (0:00 – 0:30)
-- **Visual:** Open NoirYield landing `/` showing tagline *"Your ZEC stays private. Your yield is real."*, live Venus `vBNB` APY, **3 empirical BSC Mainnet leakage cards** (`66.67%` same-address round-trips, `5,329` Binance-Peg ZEC transfers in 1.25h, `0.0191%` 90-day avg APY vs `0%` shielded ZEC), and `#compare` census (**23 Dec 2026: 324 total entries · 22 ZEC/NoirWallet entries · 0 Yield Vaults**).
-- **Voiceover:** *"Shielded ZEC keeps your balance private, but earns zero DeFi yield. Moving into public Venus `vBNB` exposes your wallet forever — in a reproducible BSC Mainnet snapshot, 66.67% of redeemers reused their mint EOA while over 5,300 Binance-Peg ZEC transfers moved in 1.25 hours. Out of 324 projects in this hackathon, zero build a shielded yield vault. Meet **NoirYield V3**: private positions, real Venus yield."*
+- **Visual:** Open NoirYield landing `/` showing tagline *"Your ZEC stays private. Your yield is real."*, **Ecosystem Impact & Interactive Yield Calculator (`#impact`)** (`~$9.5M/day` ZEC on BSC, `46.67%` Venus round-trips, `0x4fe9…e003` real overlap, `vUSDC 3.77%` / `vUSDT 3.54%` ~49–52d breakeven @ 50 bps), and `#compare` census (**23 Dec 2026: 324 total entries · 22 ZEC/NoirWallet entries · 0 Yield Vaults**).
+- **Voiceover:** *"Shielded ZEC earns 0% yield. Over 16 hours of live BSC Mainnet logs, we tracked 64,390 Binance-Peg ZEC transfers — roughly $9.5 million per day — while 46.67% of Venus users round-trip from the same wallet. Out of 324 hackathon entries, zero build a shielded yield vault. Meet **NoirYield V3.3**: private positions across BOTH native BNB and BEP-20 stablecoins."*
 
 ## Beat 2 — Dual-SDK NoirWallet + Strict Zcash Rails (0:30 – 0:55)
 - **Visual:** Switch to `/app` → **Zcash Bridge & Script Desk** tab.
@@ -38,6 +38,6 @@
 ## Beat 5 — Proof Ledger (`/proof`), Circuit Audit & Attack Lab (2:10 – 2:45)
 - **Visual:**
   1. Open **`/proof` Proof Ledger** → scroll past: (a) Sourcify v2 **6/6 `exact_match`** table, (b) live V3 TX ledger with 50 bps fee, (c) organic accrual snapshot & leakage study replay command, (d) closed **`BNB-2612-006`** table (**HIGH, M1, M2, M3, LOW** all patched + `docs/CIRCUIT-AUDIT.md` 22/22 tests) + `[SLOT: BNB-2612-011 Astra verdict]`.
-  2. Flash **Attack Lab** (`/app?tab=attack`): all **6/6 live refusal scenarios** (MEV 1-bit hijack, nullifier replay, ghost-leaf forgery, shared `preCommitment` issuance isolation, self-signed intent, escrow theft with public preimage) **BLOCKED**.
-  3. Terminal split showing `pnpm verify:live` → **`ALL LIVE CHECKS PASS (33/33)`** and **`103/103` tests green**.
+  2. Flash **Attack Lab** (`/app?tab=attack`): all **6/6 live refusal scenarios** **BLOCKED** + toggle **USDC Shielded Vault** in `/app` showing live **BSC Mainnet Fork proof** against real Venus `vUSDC`/`vUSDT` (block `#141552301`).
+  3. Terminal split showing `pnpm verify:live` → **`ALL LIVE CHECKS PASS (33/33)`**, **`118/118` tests green**, and **Astra `BNB-2612-013` `GO` (`0C/0H/0M/0L`)**.
 - **Voiceover:** *"All 5 findings from our red-team audit are closed with adversarial tests — epoch rotation, zero-share residue quarantine, EIP-712 anti-squatting locks, plus a formal line-by-line audit of all three Circom circuits. 93/93 tests, Sourcify 6/6 exact-match, and 33/33 live zero-key checks. Open `/proof` and verify every claim yourself."*

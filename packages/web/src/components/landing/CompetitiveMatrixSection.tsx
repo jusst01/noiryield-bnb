@@ -10,18 +10,19 @@ import { Reveal } from '@/components/ui/primitives';
 const u = 'Unverified';
 const names = ['NoirYield', 'ZeroLine v3.4', 'ZecCollat BNB', 'NoirFuel BNB', 'Direct Public Venus Deposit'];
 const rows: string[][] = [
-  ['Real DeFi yield source', 'Pooled Venus vBNB', 'Fixed-denomination gas bridge', 'Toy zUSD; no lender liquidity', 'Wallet refuel', 'Venus vBNB'],
+  ['Real DeFi yield source', 'Venus vBNB + BEP-20 vUSDC / vUSDT', 'Fixed-denomination gas bridge', 'Toy zUSD; no lender liquidity', 'Wallet refuel', 'Venus Core Pool'],
+  ['Multi-asset stablecoin vault', 'NoirYieldERC20Vault (USDC/USDT; BSC Mainnet fork verified)', u, u, u, 'Public BEP-20 deposit'],
   ['Variable-amount partial harvest', 'Spend yield; keep a change-note', 'Fixed 0.002 BNB', u, u, 'Public redemption, no private change-note'],
-  ['Selective viewing-key ZK audit', 'Proof of one note ownership', u, u, u, 'Position already public'],
-  ['Real BSC smart contracts', 'Vault, adapter and verifiers on BSC Testnet Chain 97; Sourcify exact_match', 'Sourcify exact-match', 'Testnet collateral vault', 'None', 'Venus market'],
+  ['Selective viewing-key ZK audit', 'Proof of one note ownership + CSV tax export', u, u, u, 'Position already public'],
+  ['Real BSC smart contracts', 'Vault, ERC-20 Vault, adapters & verifiers on Chain 97; Sourcify exact_match', 'Sourcify exact-match', 'Testnet collateral vault', 'None', 'Venus market'],
   ['Sticky BNB Chain TVL', 'Shares stay supplied between harvests', 'One-shot gas top-up', 'Collateral, not lender liquidity', 'No vault', 'Supplied until redemption'],
   ['Dual NoirWallet SDKs (Zcash + BSC EVM)', 'Both official SDKs', u, u, u, 'Not part of a direct deposit'],
   ['Trust / attestor assumptions', 'Venus market and Groth16 setup', 'Maker-blind ZK-HTLC', 'Single zcashAttestor; fixed $42 oracle', u, 'Venus market; public EOA'],
-  ['Current limitations (short form)', 'Testnet-only demo. All 3 audit cycles (006 + 011 + 012) patched in V3.2 FINAL (103/103 tests, Sourcify 6/6, Attack Lab 6/6). Re-audit BNB-2612-013 queued.', 'Gas bootstrap, not a yield position', 'No liquidation', 'Refuel only', 'Wallet, timing and balance visible'],
+  ['Current limitations (short form)', 'Testnet-only demo. V3.2 BNB vault cleared Astra BNB-2612-013 GO (0C/0H/0M/0L). New V3.3 ERC-20 vault audit BNB-2612-014 dispatched.', 'Gas bootstrap, not a yield position', 'No liquidation', 'Refuel only', 'Wallet, timing and balance visible'],
 ];
 
 export const SECURITY_DISCLOSURE =
-  'Testnet-only demo: do not use with real funds. Three sequential Astra/red-team audit cycles closed in NoirYield V3.2 FINAL (25 Dec 2026): Cycle 1 (BNB-2612-006: 1H/3M/1L), Cycle 2 (BNB-2612-011: 0C/2H/2M/1L — unique issuanceId, recoveryCommitment native recovery, counterparty pinning, token-unit residue isolation, opt-in dust burn), and Cycle 3 (BNB-2612-012: 0C/0H/1M/1L — beneficiary-authorized minShares on atomic lock conversion/escrow + fork-safe dynamic EIP-712 domain separator). Verified by 103/103 automated tests (35 Solidity, 24 Circom, 13 zcash-core, 31 Web), 6/6 interactive Attack Lab refusal scenarios, Sourcify v2 6/6 exact_match on Chain 97, and 33/33 zero-key live checks. Final blind re-audit BNB-2612-013 is dispatched to confirm GO before any mainnet micro-proof. Single-contributor Phase-2 beacon pending mainnet MPC ceremony.';
+  'Testnet-only demo: do not use with real funds. NoirYield V3.2 FINAL (NoirYieldVault vBNB) passed Astra blind re-audit BNB-2612-013 with Verdict GO (0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW), Sourcify v2 6/6 exact_match on Chain 97, and 33/33 zero-key live checks after closing all three cycles (006, 011, 012). V3.3 adds the modular NoirYieldERC20Vault + VenusERC20Adapter for BEP-20 USDC/USDT (reusing the exact same Groth16 circuits), verified by 15 adversarial unit tests, a live BSC Mainnet Fork proof against real Venus vUSDC (0xecA8…67C8) and vUSDT (0xfD58…0255), Chain 97 deployment with Sourcify exact_match, and scoped Astra audit BNB-2612-014 dispatched. Single-contributor Phase-2 beacon pending mainnet MPC ceremony.';
 
 export function CompetitiveMatrixSection() {
   const [rival, setRival] = useState(4);

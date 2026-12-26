@@ -21,8 +21,10 @@ export function HeroSection() {
           <h1 id="overview-title">Your ZEC stays private. Your yield is real.</h1>
           <p className="dek">
             Think of it as a savings account nobody can peek into. You deposit from shielded
-            Zcash, the money earns interest in Venus Protocol on BNB Chain, and you withdraw only
-            the interest. Nobody on-chain can tell which part of the vault is yours.
+            Zcash into <strong>BNB (Venus vBNB)</strong> or{' '}
+            <strong>stablecoins (USDC / USDT — Venus Core Pool)</strong>, earn real DeFi yield,
+            and withdraw only the interest. Nobody on-chain can tell which part of the vault is
+            yours.
           </p>
           <div className="actions">
             <Link className="launch pressable" href="/app?tab=vault&demo=1">
@@ -56,15 +58,15 @@ export function HeroSection() {
           <dd>5,664 + 1,240</dd>
         </div>
         <div>
-          <dt>Verified tests</dt>
-          <dd>103 / 103</dd>
+          <dt>Verified tests · Mainnet fork</dt>
+          <dd>118 / 118 · vUSDC/vUSDT</dd>
         </div>
         <div>
-          <dt>Testnet vault · Sourcify 6/6</dt>
+          <dt>Astra BNB-2612-013 · Sourcify</dt>
           <dd>
             {addr ? (
               <a href={`${vaultConfig.explorerUrl}/address/${addr}`} target="_blank" rel="noreferrer">
-                {addr.slice(0, 6)}…{addr.slice(-4)}
+                GO · {addr.slice(0, 6)}…{addr.slice(-4)}
               </a>
             ) : (
               'See deployment evidence'
