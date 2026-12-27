@@ -4,8 +4,8 @@
   "network": "bscTestnet",
   "rpcUrl": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
   "explorerUrl": "https://testnet.bscscan.com",
-  "deployedAt": "2026-12-26T06:29:01.139Z",
-  "deployBlock": 150678992,
+  "deployedAt": "2026-12-26T23:58:20.354Z",
+  "deployBlock": 150818620,
   "deployer": "0x796bBa9588734A31A798Ac410BDfcB9579e20530",
   "assetSymbol": "dUSDC",
   "assetDecimals": 18,
@@ -17,47 +17,47 @@
     "NoirYieldSpendVerifier": "0xfeb56e35E431fAb3dee09D77F88492fa37895384",
     "NoirYieldAuditVerifier": "0xe6C2A58FFbb17B715fe8C37EC578847337d7F533"
   },
-  "setVaultTxHash": "0xa55066a192c604b3fd4304b1237b2a1f18c69b4ba47b9c3f8bbbe736d0e56163",
-  "domain": "10486346635359506912686485171390307380800191458781194185656867476047973183276",
+  "setVaultTxHash": "0x286dd7ed24fa6bede5689dd969e39dffa5893204aece2e0e8755263ff48871d9",
+  "domain": "16427779488159788343518795163516146351934499257979992261346628961041102682299",
   "contracts": {
     "DemoBEP20USDC": {
-      "address": "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
-      "deployTxHash": "0x508be065447d2938ee475679247fe23425af098c855b956bd0644ac9b6462a85",
-      "deployBlock": 150678992,
+      "address": "0xFe98507a3d66cD547E4EB1cFB916A52C54809606",
+      "deployTxHash": "0x470efc3e62b98bcd1c6feed4e09720ccbecf50f98bf070fc8b0be32aa4c828a1",
+      "deployBlock": 150818620,
       "constructorArgs": [],
       "sourceName": "contracts/mocks/DemoBEP20USDC.sol",
       "contractName": "DemoBEP20USDC"
     },
     "MockVenusVTokenERC20": {
-      "address": "0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022",
-      "deployTxHash": "0x46413249b5e203a233bb6757b16f30fee6487a43a041a677eb83ee7f4d51240c",
-      "deployBlock": 150678995,
+      "address": "0x0DACe7018907eBDe25bE959cA10DB9B911908e25",
+      "deployTxHash": "0x6ea43e167ef7e8acfa2fe436486b5e749bbb99d14d4b495925c1d5849a8e9a01",
+      "deployBlock": 150818622,
       "constructorArgs": [
-        "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f"
+        "0xFe98507a3d66cD547E4EB1cFB916A52C54809606"
       ],
       "sourceName": "contracts/mocks/MockVenusVTokenERC20.sol",
       "contractName": "MockVenusVTokenERC20"
     },
     "VenusERC20Adapter": {
-      "address": "0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
-      "deployTxHash": "0xe4b14d02698c9d9404f5fa9642a8725522d4b94a9179d5802d2c50fa1534e1ee",
-      "deployBlock": 150678998,
+      "address": "0x2645079B0aBC14F9eBE39000d27F0355A246Dc4A",
+      "deployTxHash": "0x75aabdd6810071ed802d91630196bc21dff394f691ac332036efafb815c3a420",
+      "deployBlock": 150818625,
       "constructorArgs": [
-        "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
-        "0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022"
+        "0xFe98507a3d66cD547E4EB1cFB916A52C54809606",
+        "0x0DACe7018907eBDe25bE959cA10DB9B911908e25"
       ],
       "sourceName": "contracts/adapters/VenusERC20Adapter.sol",
       "contractName": "VenusERC20Adapter"
     },
     "NoirYieldERC20Vault": {
-      "address": "0x50A92668336041546Aff82F265c4d56d738Ed73F",
-      "deployTxHash": "0xba6cfa3a7f1724d379a20207c3a0b7872691019a3fbe36eed6b5a968d0f92841",
-      "deployBlock": 150679001,
+      "address": "0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384",
+      "deployTxHash": "0x1f706b595add8f431133d28a71a25f4eab2edfbbefedb62ceb950a10b1db80be",
+      "deployBlock": 150818628,
       "constructorArgs": [
-        "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+        "0xFe98507a3d66cD547E4EB1cFB916A52C54809606",
         "0xfeb56e35E431fAb3dee09D77F88492fa37895384",
         "0xe6C2A58FFbb17B715fe8C37EC578847337d7F533",
-        "0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
+        "0x2645079B0aBC14F9eBE39000d27F0355A246Dc4A",
         "10000000000000000"
       ],
       "libraries": {
@@ -70,73 +70,73 @@
   },
   "sourcify": {
     "DemoBEP20USDC": {
-      "address": "0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+      "address": "0xFe98507a3d66cD547E4EB1cFB916A52C54809606",
       "match": "exact_match",
       "runtimeMatch": "exact_match",
       "creationMatch": "exact_match",
-      "repoUrl": "https://repo.sourcify.dev/97/0xf5f174BFbF9f5b90A2979F17D83351ED1a2f296f",
+      "repoUrl": "https://repo.sourcify.dev/97/0xFe98507a3d66cD547E4EB1cFB916A52C54809606",
       "solcLongVersion": "0.8.24+commit.e11b9ed9",
-      "checkedAt": "2026-12-26T06:29:13.042Z"
+      "checkedAt": "2026-12-26T23:58:31.700Z"
     },
     "MockVenusVTokenERC20": {
-      "address": "0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022",
+      "address": "0x0DACe7018907eBDe25bE959cA10DB9B911908e25",
       "match": "exact_match",
       "runtimeMatch": "exact_match",
       "creationMatch": "exact_match",
-      "repoUrl": "https://repo.sourcify.dev/97/0x1A69c74EBf70fAF321D2d5a0cD69B308a0257022",
+      "repoUrl": "https://repo.sourcify.dev/97/0x0DACe7018907eBDe25bE959cA10DB9B911908e25",
       "solcLongVersion": "0.8.24+commit.e11b9ed9",
-      "checkedAt": "2026-12-26T06:29:13.042Z"
+      "checkedAt": "2026-12-26T23:58:31.700Z"
     },
     "VenusERC20Adapter": {
-      "address": "0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
+      "address": "0x2645079B0aBC14F9eBE39000d27F0355A246Dc4A",
       "match": "exact_match",
       "runtimeMatch": "exact_match",
       "creationMatch": "exact_match",
-      "repoUrl": "https://repo.sourcify.dev/97/0x3Fc0B5e77CF155FA30FE328444732A26E7d43172",
+      "repoUrl": "https://repo.sourcify.dev/97/0x2645079B0aBC14F9eBE39000d27F0355A246Dc4A",
       "solcLongVersion": "0.8.24+commit.e11b9ed9",
-      "checkedAt": "2026-12-26T06:29:13.042Z"
+      "checkedAt": "2026-12-26T23:58:31.700Z"
     },
     "NoirYieldERC20Vault": {
-      "address": "0x50A92668336041546Aff82F265c4d56d738Ed73F",
+      "address": "0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384",
       "match": "exact_match",
       "runtimeMatch": "exact_match",
       "creationMatch": "exact_match",
-      "repoUrl": "https://repo.sourcify.dev/97/0x50A92668336041546Aff82F265c4d56d738Ed73F",
+      "repoUrl": "https://repo.sourcify.dev/97/0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384",
       "solcLongVersion": "0.8.24+commit.e11b9ed9",
-      "checkedAt": "2026-12-26T06:29:13.042Z"
+      "checkedAt": "2026-12-26T23:58:31.700Z"
     }
   },
   "demoTxs": {
-    "executedAt": "2026-12-26T06:29:35.970Z",
-    "freshExitAddress": "0x17c47b4d353b4f75669F3e7339Fc13091af24990",
-    "faucetTxHash": "0x3dbeb743b48502c408cf7167e6eeb7934fac540de300abb60c4ebc5994f963fb",
+    "executedAt": "2026-12-26T23:58:49.885Z",
+    "freshExitAddress": "0xc41eA303B2c785eA76ba378BAC0928A68fdcE9B5",
+    "faucetTxHash": "0x096c6b0dec3108d4850d1a57fff1402072bbcee274c26af65af22babe4f44b5c",
     "deposit": {
-      "txHash": "0xd5998be0d46c0b1ed02bb119cfe744c56fd8572cf8c8d2259945971644735d2f",
-      "blockNumber": 150679053,
+      "txHash": "0x6ddebfe713bec5635a3b0be13d000313dbbd18aa6359b3ef4baed96db65a9819",
+      "blockNumber": 150818675,
       "leafIndex": 0,
       "assetsFormatted": "100.0",
       "shares": "99999999999788388480000"
     },
     "donateYield": {
-      "txHash": "0x4bee275567fc431acc58931a9566e08c2a21c22503526319113cf49596ce204d",
-      "blockNumber": 150679059,
+      "txHash": "0x15a8434590d03d2678c40cc26cab40c68c66f6a4b5e9895adbc2e08eb9edab4a",
+      "blockNumber": 150818679,
       "assetsFormatted": "3.77"
     },
     "partialHarvest": {
-      "txHash": "0x82f4c1cd4999180c09d23092178ca4afc5309d65b9ca7ad103697502631ca86a",
-      "blockNumber": 150679075,
+      "txHash": "0xb378d78523c77d0d2a39ff3fbcf21063bad6e56ddcc138ea94cbba0a0b779c33",
+      "blockNumber": 150818691,
       "relayerFeeBps": 50,
       "assetsOutFormatted": "31.13099999992359858",
       "relayerFeeFormatted": "0.155654999999617992",
       "changeLeafIndex": 1,
-      "gasUsed": "914945"
+      "gasUsed": "928951"
     },
     "fullExit": {
-      "txHash": "0x834b164386db5f4d88e0a96a652b2e9572b38811eb98275ec0428f7fdf466161",
-      "blockNumber": 150679081,
+      "txHash": "0x0845aba94aa0a786f06782843bbc6cfd297737575f5239a05be3382bc7c71b57",
+      "blockNumber": 150818696,
       "exitMode": 1,
       "assetsOutFormatted": "72.638999999606171653",
-      "gasUsed": "407819"
+      "gasUsed": "417822"
     },
     "postState": {
       "totalShares": "0",

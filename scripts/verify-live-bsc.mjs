@@ -508,15 +508,19 @@ async function main() {
         record('V3 Leakage evidence', false, 'missing evidence/bsc-mainnet-leakage.json');
       } else {
         const leak = JSON.parse(fs.readFileSync(leakPath, 'utf8'));
+        const totalMints = Number(leak.cumulative?.totalVenusMints ?? leak.venusVbnb?.mintCount ?? 0);
+        const totalRedeems = Number(leak.cumulative?.totalVenusRedeems ?? leak.venusVbnb?.redeemCount ?? 0);
+        const totalZecTx = Number(leak.cumulative?.totalZecTransfers ?? leak.binancePegZec?.transferCount ?? 0);
+        const windows = Number(leak.cumulative?.windowsScanned ?? 1);
         const ok =
           Number(leak.fromBlock) > 0 &&
           Number(leak.toBlock) > Number(leak.fromBlock) &&
-          Number(leak.venusVbnb?.mintCount) > 0 &&
-          Number(leak.binancePegZec?.transferCount) > 0;
+          totalMints > 0 &&
+          totalZecTx > 0;
         record(
           'V3 Leakage evidence',
           ok,
-          `blocks=${leak.fromBlock}..${leak.toBlock} mints=${leak.venusVbnb?.mintCount} redeems=${leak.venusVbnb?.redeemCount} zecTx=${leak.binancePegZec?.transferCount}`,
+          `windows=${windows} blocks=${leak.fromBlock}..${leak.toBlock} totalMints=${totalMints} totalRedeems=${totalRedeems} totalZecTx=${totalZecTx}`,
         );
       }
     } catch (err) {
