@@ -51,9 +51,9 @@ export function CopyValue({ value, label }: { value: string; label?: string }) {
 const cards = [
   {
     span: 7,
-    num: '01 · Live V3 deployment, Chain 97',
+    num: '01 · Live V3.3 deployment, Chain 97',
     title: 'Deployed, source-verified, and red-team hardened',
-    body: 'NoirYield V3 closes 1 HIGH, 3 MEDIUM (epoch rotation, residue quarantine, anti-squatting EIP-712 locks), and 1 LOW finding from BNB-2612-006. Sourcify v2 reports 6/6 exact_match (runtime + creation), and the zero-key live audit passes every check:',
+    body: 'NoirYield V3.3: active vBNB vault (V3.2, Astra BNB-2612-013 GO) plus stablecoin vault (currently empty on Chain 97, demo token + mock Venus; real Venus vUSDC/vUSDT fork-proven at block #141692353). Sourcify v2 reports 6/6 + 4/4 exact_match, 124/124 tests (54/24/13/33), and the zero-key live audit passes every check:',
     extra: 'vault' as const,
     link: { href: '/proof', text: 'Open the full Proof Ledger (/proof)' },
   },
@@ -67,8 +67,8 @@ const cards = [
   {
     span: 5,
     num: '03 · Formal Circuit Audit',
-    title: '4,925 + 978 constraints, 22 adversarial tests',
-    body: 'Line-by-line constraint audit of NoirYieldSpend, NoirYieldAudit, and DualMux Merkle proofs, backed by 22/22 witness and public-signal mutation tests.',
+    title: '5,664 + 1,240 constraints, 24 adversarial tests',
+    body: 'Line-by-line constraint audit of NoirYieldSpend, NoirYieldAudit, and DualMux Merkle proofs, backed by 24/24 witness and public-signal mutation tests.',
     link: { href: '/proof#circuits', text: 'Inspect circuit audit & test matrix' },
   },
   {

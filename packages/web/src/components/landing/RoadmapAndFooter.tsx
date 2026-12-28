@@ -30,7 +30,7 @@ const usecases = [
     span: 7,
     who: 'Builders and judges',
     title: 'Verify everything without a key',
-    body: 'Contracts are source-verified on Sourcify (6/6 exact_match), the Attack Lab runs real negative controls in your browser, and one command replays 29 live checks against Chain 97. Nothing here asks for trust first.',
+    body: 'Contracts are source-verified on Sourcify (6/6 + 4/4 exact_match), the Attack Lab runs real negative controls in your browser, and one command replays 33 live checks against Chain 97. Nothing here asks for trust first.',
     cta: { href: '/docs#deployment', text: 'Read the deployment evidence' },
   },
 ];

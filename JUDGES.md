@@ -4,12 +4,14 @@
 > **Network Status:** Live on **BSC Testnet (Chain ID 97)** using real Venus Protocol `vBNB` (`0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c`) + hourly read-only BSC Mainnet (Chain 56) multi-market leakage & yield study (`vBNB + vUSDT + vUSDC + Binance-Peg ZEC`). **Zero mainnet user funds at risk.**  
 > **Live App:** `https://noiryield-bnb-jusst.vercel.app` · **Proof Ledger:** `/proof` · **Whitepaper:** `/docs` · **Interactive Studio & 6/6 Attack Lab:** `/app`
 
+> **30-second judge path (no wallet needed):** [`/app?tab=attack`](https://noiryield-bnb-jusst.vercel.app/app?tab=attack) → run an Attack Lab refusal check → [`/proof`](https://noiryield-bnb-jusst.vercel.app/proof) for 124/124 tests (54/24/13/33), both vaults, fork block `#141692353`.
+
 ---
 
 ## 1. One-Command Zero-Key Verification
 
 ```bash
-# 1. Run all 118 automated tests across 4 packages (zcash-core 13, circuits 24, contracts 50, web 31)
+# 1. Run all 124 automated tests across 4 packages (contracts 54, circuits 24, zcash-core 13, web 33)
 pnpm test && pnpm typecheck
 
 # 1b. Replay BSC Mainnet Fork verification against real Venus vUSDC & vUSDT (zero keys)
@@ -31,11 +33,11 @@ node scripts/zcash-testnet-htlc.mjs --self-test
 
 | Claim | Where to Verify (1-Click / CLI) | Status |
 |---|---|---|
-| **Only shielded ZEC → private Venus yield vault in track** | HackQuest census (23 Dec 2026): **324 total entries**, **22 ZEC/NoirWallet entries**, **0 yield vaults** — see `/` `#compare` | VERIFIED |
-| **Live V3.2 FINAL contracts & Sourcify exact-match** | Chain 97 manifest [`packages/contracts/deployments/bscTestnet.json`](./packages/contracts/deployments/bscTestnet.json) — `NoirYieldVault` `0xe2b691930A35b048123Bd388e26ced1341738F8D`, `VenusVBNBAdapter` `0x7109863da48d0D92E36cCD650B73755553127C8A`, Sourcify v2 **6/6 `exact_match`** | VERIFIED (`pnpm verify:live`) |
+| **Shielded ZEC → private Venus yield (stablecoin-first)** | HackQuest census (23 Dec 2026): **324 total entries**, **22 ZEC/NoirWallet entries** at that date — now stale as a uniqueness claim: yield-adjacent entries since include **ZecPledge, ZecCollat, ZecFuel Vault, ShadeZEC**, so “0 yield vaults” is withdrawn. Differentiator: private Venus stablecoin/BNB yield with Groth16 partial harvest + viewing-key disclosure — see `/` `#compare` | QUALIFIED (census dated) |
+| **Active vBNB vault — live V3.2 FINAL contracts & Sourcify exact-match** | Chain 97 manifest [`packages/contracts/deployments/bscTestnet.json`](./packages/contracts/deployments/bscTestnet.json) — `NoirYieldVault` `0xe2b691930A35b048123Bd388e26ced1341738F8D`, `VenusVBNBAdapter` `0x7109863da48d0D92E36cCD650B73755553127C8A`, Sourcify v2 **6/6 `exact_match`** | VERIFIED (`pnpm verify:live`) |
 | **Astra Final Audit (`BNB-2612-013`) — V3.2 `vBNB` Vault** | All 3 cycles (`006` + `011` + `012`) closed; blind re-audit `BNB-2612-013` returned **Verdict `GO` (`0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW`)** | **GO** (`0C/0H/0M/0L`) |
-| **Multi-Asset Stablecoin Vault (`NoirYieldERC20Vault` V3.3)** | Reuses locked Groth16 verifiers for BEP-20 `USDC`/`USDT` + fee-on-transfer rejection. Live Chain 97 [`bscTestnetUsdc.json`](./packages/contracts/deployments/bscTestnetUsdc.json) (`0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384`, Sourcify **4/4 `exact_match`**, 4 live TXs) + **15/15** adversarial unit tests | **15/15 PASS** / Audit `BNB-2612-014` fix + re-audit `GO` `0C/0H/0M/0L`, fixed bytecode redeployed Chain 97 28 Dec 2026 |
-| **Live BSC Mainnet Fork Proof (`vUSDC` & `vUSDT`)** | [`evidence/mainnet-fork-vusdc-proof.json`](./evidence/mainnet-fork-vusdc-proof.json) — fork block `#141552301`, real Venus **`vUSDC`** (`0xecA8…67C8`) & **`vUSDT`** (`0xfD58…0255`): organic `exchangeRateStored` accrual + Groth16 30% harvest (`50 bps` fee) + full exit (`shares=0`) | **VERIFIED** (`pnpm --filter @noiryield/contracts test:fork:vusdc`) |
+| **Multi-Asset Stablecoin Vault (`NoirYieldERC20Vault` V3.3)** | Reuses locked Groth16 verifiers for BEP-20 `USDC`/`USDT` + fee-on-transfer rejection. Live Chain 97 [`bscTestnetUsdc.json`](./packages/contracts/deployments/bscTestnetUsdc.json) (`0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384`, adapter `VenusERC20Adapter` `0x2645079B0aBC14F9eBE39000d27F0355A246Dc4A`, Sourcify **4/4 `exact_match`**; honest status: currently empty, demo BEP-20 token + mock Venus vToken on Chain 97 — real Venus is fork-proven only) + **19/19** adversarial unit tests | **19/19 PASS** / Audit `BNB-2612-014` fix + re-audit `GO` `0C/0H/0M/0L`, fixed bytecode redeployed Chain 97 28 Dec 2026 |
+| **Live BSC Mainnet Fork Proof (`vUSDC` & `vUSDT`)** | [`evidence/mainnet-fork-vusdc-proof.json`](./evidence/mainnet-fork-vusdc-proof.json) — fork block `#141692353`, real Venus **`vUSDC`** (`0xecA8…67C8`) & **`vUSDT`** (`0xfD58…0255`): organic `exchangeRateStored` accrual + Groth16 30% harvest (`50 bps` fee) + full exit (`shares=0`) | **VERIFIED** (`pnpm --filter @noiryield/contracts test:fork:vusdc`) |
 | **Measured Ecosystem Impact & Demand Sizing** | Hourly cron (`10 * * * *`) across 13 windows / 130,000 blocks / 16.25h: **`64,390` ZEC TXs (`8,111.84 ZEC`, `~$9.5M/day` run-rate)**, **`2,864` unique addrs**, **`46.67%` Venus round-trips**, **1 real ZEC∩Venus overlap (`0x4fe9…e003`)** — see `/` `#impact` | ACTIVE (hourly cron) |
 | **Formal ZK circuit audit + adversarial witness tests** | Line-by-line audit [`docs/CIRCUIT-AUDIT.md`](./docs/CIRCUIT-AUDIT.md) (`NoirYieldSpend` **5,664** constraints + `NoirYieldAudit` **1,240** constraints + `merkleTree.circom`) + [`circuits.test.mjs`](./packages/circuits/test/circuits.test.mjs) | **24/24 PASS** |
 | **Real on-chain relayer fee economics (50 bps)** | `partialHarvest` TX `0x3f54807166491cee7b377a74557381f0e326e3a8a4465757ac66fa2c94415d27` — `relayerFeeBps = 50` (0.50%), `relayerFee = 1199981339391 wei`, `assetsOut = 239996267878209 wei` | VERIFIED (`V3 Relayer fee (50 bps)`) |

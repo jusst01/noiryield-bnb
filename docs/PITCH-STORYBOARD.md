@@ -8,8 +8,8 @@
 ---
 
 ## Beat 1 — The Problem, Mainnet Data & Blue Ocean Hook (0:00 – 0:30)
-- **Visual:** Open NoirYield landing `/` showing tagline *"Your ZEC stays private. Your yield is real."*, **Ecosystem Impact & Interactive Yield Calculator (`#impact`)** (`~$9.5M/day` ZEC on BSC, `46.67%` Venus round-trips, `0x4fe9…e003` real overlap, `vUSDC 3.77%` / `vUSDT 3.54%` ~49–52d breakeven @ 50 bps), and `#compare` census (**23 Dec 2026: 324 total entries · 22 ZEC/NoirWallet entries · 0 Yield Vaults**).
-- **Voiceover:** *"Shielded ZEC earns 0% yield. Over 16 hours of live BSC Mainnet logs, we tracked 64,390 Binance-Peg ZEC transfers — roughly $9.5 million per day — while 46.67% of Venus users round-trip from the same wallet. Out of 324 hackathon entries, zero build a shielded yield vault. Meet **NoirYield V3.3**: private positions across BOTH native BNB and BEP-20 stablecoins."*
+- **Visual:** Open NoirYield landing `/` showing tagline *"Your ZEC stays private. Your yield is real."*, **Ecosystem Impact & Interactive Yield Calculator (`#impact`)** (`~$9.5M/day` ZEC on BSC, `46.67%` Venus round-trips, `0x4fe9…e003` real overlap, `vUSDC 3.77%` / `vUSDT 3.54%` ~49–52d breakeven @ 50 bps), and `#compare` census (**23 Dec 2026 census (dated): 324 total · 22 ZEC/NoirWallet; yield-adjacent entries since include ZecPledge/ZecCollat/ZecFuel Vault/ShadeZEC — no “0 yield vaults” claim**).
+- **Voiceover:** *"Shielded ZEC earns 0% yield. Over 16 hours of live BSC Mainnet logs, we tracked 64,390 Binance-Peg ZEC transfers — roughly $9.5 million per day — while 46.67% of Venus users round-trip from the same wallet. Yield-adjacent entries exist (ZecPledge, ZecCollat, ZecFuel Vault, ShadeZEC); NoirYield's edge is private Venus stablecoin/BNB yield with Groth16 partial harvest. Meet **NoirYield V3.3**: private positions across BOTH native BNB and BEP-20 stablecoins."*
 
 ## Beat 2 — Dual-SDK NoirWallet + Strict Zcash Rails (0:30 – 0:55)
 - **Visual:** Switch to `/app` → **Zcash Bridge & Script Desk** tab.
@@ -37,7 +37,7 @@
 
 ## Beat 5 — Proof Ledger (`/proof`), Circuit Audit & Attack Lab (2:10 – 2:45)
 - **Visual:**
-  1. Open **`/proof` Proof Ledger** → scroll past: (a) Sourcify v2 **6/6 `exact_match`** table, (b) live V3 TX ledger with 50 bps fee, (c) organic accrual snapshot & leakage study replay command, (d) closed **`BNB-2612-006`** table (**HIGH, M1, M2, M3, LOW** all patched + `docs/CIRCUIT-AUDIT.md` 22/22 tests) + `[SLOT: BNB-2612-011 Astra verdict]`.
-  2. Flash **Attack Lab** (`/app?tab=attack`): all **6/6 live refusal scenarios** **BLOCKED** + toggle **USDC Shielded Vault** in `/app` showing live **BSC Mainnet Fork proof** against real Venus `vUSDC`/`vUSDT` (block `#141552301`).
-  3. Terminal split showing `pnpm verify:live` → **`ALL LIVE CHECKS PASS (33/33)`**, **`118/118` tests green**, and **Astra `BNB-2612-013` `GO` (`0C/0H/0M/0L`)**.
-- **Voiceover:** *"All 5 findings from our red-team audit are closed with adversarial tests — epoch rotation, zero-share residue quarantine, EIP-712 anti-squatting locks, plus a formal line-by-line audit of all three Circom circuits. 93/93 tests, Sourcify 6/6 exact-match, and 33/33 live zero-key checks. Open `/proof` and verify every claim yourself."*
+  1. Open **`/proof` Proof Ledger** → scroll past: (a) Sourcify v2 **6/6 `exact_match`** table, (b) live V3 TX ledger with 50 bps fee, (c) organic accrual snapshot & leakage study replay command, (d) closed **`BNB-2612-006`** table (**HIGH, M1, M2, M3, LOW** all patched + `docs/CIRCUIT-AUDIT.md` 24/24 tests) + `[SLOT: BNB-2612-011 Astra verdict]`.
+  2. Flash **Attack Lab** (`/app?tab=attack`): all **6/6 live refusal scenarios** **BLOCKED** + toggle **USDC Shielded Vault** in `/app` showing live **BSC Mainnet Fork proof** against real Venus `vUSDC`/`vUSDT` (block `#141692353`).
+  3. Terminal split showing `pnpm verify:live` → **`ALL LIVE CHECKS PASS (33/33)`**, **`124/124` tests green (54/24/13/33)**, and **Astra `BNB-2612-013` `GO` (`0C/0H/0M/0L`)**.
+- **Voiceover:** *"All 5 findings from our red-team audit are closed with adversarial tests — epoch rotation, zero-share residue quarantine, EIP-712 anti-squatting locks, plus a formal line-by-line audit of all three Circom circuits. 124/124 tests (54 contracts, 24 circuits, 13 zcash-core, 33 web), Sourcify 6/6 exact-match, and 33/33 live zero-key checks. Open `/proof` and verify every claim yourself."*

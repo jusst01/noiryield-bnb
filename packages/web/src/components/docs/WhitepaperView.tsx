@@ -269,13 +269,16 @@ function ChapterVisual({ id }: { id: string }) {
   if (id === 'purpose')
     return (
       <div className="callout" data-tone="warn" role="note">
-        <h3>Read this first: honest status (V3)</h3>
+        <h3>Read this first: honest status (V3.3)</h3>
         <p>
-          Testnet-only demo, do not use with real funds. All findings from red-team audit
-          BNB-2612-006 (<strong>1 HIGH, 3 MEDIUM, 1 LOW</strong>) are now patched in NoirYield V3
-          with 28/28 Hardhat tests, a line-by-line formal circuit audit (
-          <code>docs/CIRCUIT-AUDIT.md</code>), and 22/22 adversarial Groth16 circuit tests. An
-          independent blind re-audit by Hermes #1 Astra is queued before any mainnet micro-proof.
+          Testnet-only demo, do not use with real funds. NoirYield V3.3 has two vaults: the
+          active vBNB vault <code>0xe2b691930A35b048123Bd388e26ced1341738F8D</code> (V3.2 FINAL,
+          Astra BNB-2612-013 GO) and the stablecoin vault{' '}
+          <code>0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384</code> (currently empty on Chain 97;
+          demo BEP-20 token + mock Venus there — real Venus vUSDC/vUSDT is fork-proven at block
+          #141692353). Covered by 124/124 tests (54 contracts · 24 circuits · 13 zcash-core · 33
+          web) and a line-by-line formal circuit audit (<code>docs/CIRCUIT-AUDIT.md</code>).
+          V3.3 scoped audit BNB-2612-014 findings are fixed with re-audit GO (0C/0H/0M/0L).
         </p>
       </div>
     );
@@ -285,7 +288,7 @@ function ChapterVisual({ id }: { id: string }) {
     return (
       <div className="doc-cards">
         <article className="doc-card">
-          <h3 style={{ marginTop: 0 }}>NoirYieldSpend · 4,925 constraints</h3>
+          <h3 style={{ marginTop: 0 }}>NoirYieldSpend · 5,664 constraints</h3>
           <p>
             <strong>Public:</strong> stateRoot, nullifierHash, withdrawnShares, newCommitment,
             extDataHash, domain.
@@ -296,7 +299,7 @@ function ChapterVisual({ id }: { id: string }) {
           </p>
         </article>
         <article className="doc-card">
-          <h3 style={{ marginTop: 0 }}>NoirYieldAudit · 978 constraints</h3>
+          <h3 style={{ marginTop: 0 }}>NoirYieldAudit · 1,240 constraints</h3>
           <p>
             <strong>Public:</strong> viewingKey, depositLeaf, nullifierHash, shares, domain.
           </p>
@@ -312,8 +315,8 @@ function ChapterVisual({ id }: { id: string }) {
       <>
         <div className="doc-cards">
           <article className="doc-card">
-            <h3 style={{ marginTop: 0 }}>Live V3 on BSC Testnet Chain 97</h3>
-            <p>Includes HIGH, LOW, and all 3 MEDIUM (M1/M2/M3) patches + 50 bps relayer fee.</p>
+            <h3 style={{ marginTop: 0 }}>Live V3.3 on BSC Testnet Chain 97</h3>
+            <p>Active vBNB vault (V3.2 FINAL) + stablecoin vault 0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384 (currently empty; demo token + mock Venus on Chain 97, real Venus fork-proven at block #141692353) + 50 bps relayer fee.</p>
             <CopyValue value={vaultAddr} label="vault address" />
           </article>
           <article className="doc-card">
@@ -324,7 +327,7 @@ function ChapterVisual({ id }: { id: string }) {
           <article className="doc-card">
             <h3 style={{ marginTop: 0 }}>Verification</h3>
             <p>
-              Sourcify v2: <strong>{exactCount}/6 exact_match</strong>. Zero-key live audit:{' '}
+              Sourcify v2: <strong>{exactCount}/6 + 4/4 exact_match</strong> (vBNB + stablecoin vaults). Zero-key live audit:{' '}
               <strong>verify:live 33/33 PASS</strong>.
             </p>
             <p style={{ marginBottom: 0 }}>
@@ -335,9 +338,9 @@ function ChapterVisual({ id }: { id: string }) {
         <div className="callout" data-tone="warn" role="note">
           <h3>Security disclosure for this deployment</h3>
           <p>
-            Testnet demo only. All BNB-2612-006 findings (1 HIGH / 3 MEDIUM / 1 LOW) are patched in
-            V3 and covered by adversarial contract (28/28) and circuit (22/22) tests; formal blind
-            re-audit (Hermes #1 Astra) and mainnet Phase-2 MPC remain required before real user
+            Testnet demo only. V3.3 is covered by 124/124 tests (54 contracts · 24 circuits · 13
+            zcash-core · 33 web); Astra BNB-2612-013 (vBNB) and BNB-2612-014 re-audit (stablecoin)
+            both returned GO (0C/0H/0M/0L). Mainnet Phase-2 MPC remains required before real user
             funds.
           </p>
         </div>
@@ -385,11 +388,11 @@ function ChapterVisual({ id }: { id: string }) {
         </li>
         <li>
           <strong>Run the suites.</strong>
-          <p>72 automated tests and strict TypeScript checks across all four packages.</p>
+          <p>124 automated tests (54 contracts · 24 circuits · 13 zcash-core · 33 web) and strict TypeScript checks across all four packages.</p>
         </li>
         <li>
           <strong>Audit the live deployment.</strong>
-          <p>One command replays 29 checks against Chain 97 with zero private keys.</p>
+          <p>One command replays 33 checks against Chain 97 with zero private keys.</p>
           <CopyValue value="pnpm verify:live" label="verification command" />
         </li>
         <li>
@@ -447,7 +450,7 @@ export function WhitepaperView() {
           </div>
           <div className="paper-stat">
             <small>Groth16 constraints</small>
-            <strong>4,925 + 978</strong>
+            <strong>5,664 + 1,240</strong>
             <small>Spend and audit circuits, measured.</small>
           </div>
           <div className="paper-stat">
@@ -458,7 +461,7 @@ export function WhitepaperView() {
           <div className="paper-stat">
             <small>Live verification</small>
             <strong>33/33 checks</strong>
-            <small>Sourcify 6/6 exact_match · V3 Chain 97.</small>
+            <small>Sourcify 6/6 + 4/4 exact_match · V3.3 Chain 97 · 124/124 tests.</small>
           </div>
         </dl>
       </header>

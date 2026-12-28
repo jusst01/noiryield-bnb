@@ -164,7 +164,7 @@ export default function ProofLedgerPage() {
             <div className="paper-stat">
               <small>Automated tests</small>
               <strong>124 / 124 PASS</strong>
-              <small>54 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
+              <small>54 Solidity · 24 Circom · 13 Zcash · 33 Web (= 124).</small>
             </div>
             <div className="paper-stat">
               <small>Astra final audit (BNB-2612-013)</small>

@@ -22,7 +22,7 @@ const rows: string[][] = [
 ];
 
 export const SECURITY_DISCLOSURE =
-  'Testnet-only demo: do not use with real funds. NoirYield V3.2 FINAL (NoirYieldVault vBNB) passed Astra blind re-audit BNB-2612-013 with Verdict GO (0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW), Sourcify v2 6/6 exact_match on Chain 97, and 33/33 zero-key live checks after closing all three cycles (006, 011, 012). V3.3 adds the modular NoirYieldERC20Vault + VenusERC20Adapter for BEP-20 USDC/USDT (reusing the exact same Groth16 circuits), verified by 15 adversarial unit tests, a live BSC Mainnet Fork proof against real Venus vUSDC (0xecA8…67C8) and vUSDT (0xfD58…0255), Chain 97 deployment with Sourcify exact_match, and scoped Astra audit BNB-2612-014 findings fixed with re-audit GO (0C/0H/0M/0L), fixed bytecode redeployed on Chain 97. Single-contributor Phase-2 beacon pending mainnet MPC ceremony.';
+  'Testnet-only demo: do not use with real funds. NoirYield V3.2 FINAL (NoirYieldVault vBNB) passed Astra blind re-audit BNB-2612-013 with Verdict GO (0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW), Sourcify v2 6/6 exact_match on Chain 97, and 33/33 zero-key live checks after closing all three cycles (006, 011, 012). V3.3 adds the modular NoirYieldERC20Vault + VenusERC20Adapter for BEP-20 USDC/USDT (reusing the exact same Groth16 circuits), verified by 19 adversarial unit tests, a live BSC Mainnet Fork proof against real Venus vUSDC (0xecA8…67C8) and vUSDT (0xfD58…0255), Chain 97 deployment (currently empty; demo token + mock Venus there, real Venus fork-proven at block #141692353) with Sourcify exact_match, 124/124 tests (54/24/13/33), and scoped Astra audit BNB-2612-014 findings fixed with re-audit GO (0C/0H/0M/0L), fixed bytecode redeployed on Chain 97. Single-contributor Phase-2 beacon pending mainnet MPC ceremony.';
 
 export function CompetitiveMatrixSection() {
   const [rival, setRival] = useState(4);
@@ -32,9 +32,10 @@ export function CompetitiveMatrixSection() {
         <p className="kicker">03 / Compare</p>
         <h2 id="compare-title">Where the yield stays</h2>
         <p className="section-lede">
-          HackQuest live census, 23 Dec 2026: <strong>324 total hackathon entries</strong>, 22
-          ZEC/NoirWallet entries, and <strong>0 yield vaults</strong>. Crowded slots are
-          refuel/swap (9 projects), checkout (4 projects), and lending (4 projects). Pick a rival to
+          HackQuest census, 23 Dec 2026 (dated): <strong>324 total hackathon entries</strong>, 22
+          ZEC/NoirWallet entries then. Yield-adjacent entries since include ZecPledge, ZecCollat,
+          ZecFuel Vault, and ShadeZEC — we no longer claim “0 yield vaults.” Our edge is private
+          Venus stablecoin/BNB yield with Groth16 partial harvest. Pick a rival to
           compare side by side. Unverified means the benchmark does not establish that capability.
         </p>
       </div>
