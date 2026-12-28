@@ -17,10 +17,35 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || 'https://noiryield-bnb-jusst.vercel.app';
+const SITE_TITLE = 'NoirYield: Private positions, public yield';
+const SITE_DESCRIPTION =
+  'Institutional privacy-preserving Zcash-to-BNB yield vault backed by live Venus Protocol vBNB, in-browser BN254 Groth16 partial harvest proofs, and selective viewing-key compliance audits.';
+
 export const metadata: Metadata = {
-  title: 'NoirYield: Private positions, public yield',
-  description:
-    'Institutional privacy-preserving Zcash-to-BNB yield vault backed by live Venus Protocol vBNB, in-browser BN254 Groth16 partial harvest proofs, and selective viewing-key compliance audits.',
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'NoirYield',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: '/',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({

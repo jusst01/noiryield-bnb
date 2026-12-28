@@ -1,62 +1,91 @@
 {
   "schemaVersion": 2,
-  "measuredAt": "2026-12-28T07:10:07.330Z",
+  "measuredAt": "2026-12-28T08:10:10.089Z",
   "chainId": 56,
   "rpcUrl": "https://bsc-rpc.publicnode.com",
-  "fromBlock": 141931859,
-  "toBlock": 141941858,
+  "fromBlock": 141939847,
+  "toBlock": 141949846,
   "blockCount": 10000,
-  "fromTimestamp": "2026-12-28T05:54:59.000Z",
-  "toTimestamp": "2026-12-28T07:10:01.000Z",
+  "fromTimestamp": "2026-12-28T06:54:56.000Z",
+  "toTimestamp": "2026-12-28T08:10:01.000Z",
   "windowHours": 1.25,
-  "secondsPerBlock": 0.4502,
-  "replayCommand": "pnpm measure:leakage -- --replay-from 141931859 --replay-to 141941858",
+  "secondsPerBlock": 0.4505,
+  "replayCommand": "pnpm measure:leakage -- --replay-from 141939847 --replay-to 141949846",
   "venusVbnb": {
     "contract": "0xA07c5b74C9B40447a954e1466938b865b6BBea36",
-    "mintCount": 2,
-    "redeemCount": 0,
-    "totalMintedBnb": "1.0300",
-    "totalRedeemedBnb": "0.0000",
-    "uniqueMinters": 1,
-    "uniqueRedeemers": 0,
-    "uniqueParticipants": 1,
+    "mintCount": 7,
+    "redeemCount": 3,
+    "totalMintedBnb": "86.9161",
+    "totalRedeemedBnb": "0.0186",
+    "uniqueMinters": 4,
+    "uniqueRedeemers": 3,
+    "uniqueParticipants": 7,
     "sameAddressRoundTripCount": 0,
     "sameAddressRoundTripPct": 0,
-    "repeatMinterCount": 1,
-    "repeatMinterPct": 100,
+    "repeatMinterCount": 2,
+    "repeatMinterPct": 50,
     "publicEoaVisibilityPct": 100,
-    "liveSupplyRatePerBlock": "1009541",
-    "liveExchangeRateStored": "249476056603490562728433907",
+    "liveSupplyRatePerBlock": "1009198",
+    "liveExchangeRateStored": "249476058913364511336982550",
     "liveSupplyApyPct": 0.0071,
     "sampleMintTxs": [
       {
-        "txHash": "0x1f07a788bdf6ee43c8c6a3c5a3e92d9214f4459f229a91cff57daa6577a0a0ff",
-        "blockNumber": 141934973,
-        "minter": "0x6967…D589",
-        "amountBnb": "1.000000",
-        "explorerUrl": "https://bscscan.com/tx/0x1f07a788bdf6ee43c8c6a3c5a3e92d9214f4459f229a91cff57daa6577a0a0ff"
+        "txHash": "0x8ed2d10055d68a80d3e379b40ae6cb8fc40ffff0a219bbd58d699b92bfa52296",
+        "blockNumber": 141943866,
+        "minter": "0x79bE…86Bb",
+        "amountBnb": "0.600000",
+        "explorerUrl": "https://bscscan.com/tx/0x8ed2d10055d68a80d3e379b40ae6cb8fc40ffff0a219bbd58d699b92bfa52296"
       },
       {
-        "txHash": "0xc728fa169bc4a198290635d4eb4ccf551d8be0ca85687412ad0ccb87fb6bf69a",
-        "blockNumber": 141939207,
-        "minter": "0x6967…D589",
-        "amountBnb": "0.030000",
-        "explorerUrl": "https://bscscan.com/tx/0xc728fa169bc4a198290635d4eb4ccf551d8be0ca85687412ad0ccb87fb6bf69a"
+        "txHash": "0x8f85c5f1ba659d417e73b518eaea4e4c13680aca26218a9efcee216daa8f1d9e",
+        "blockNumber": 141944732,
+        "minter": "0x79bE…86Bb",
+        "amountBnb": "0.150000",
+        "explorerUrl": "https://bscscan.com/tx/0x8f85c5f1ba659d417e73b518eaea4e4c13680aca26218a9efcee216daa8f1d9e"
+      },
+      {
+        "txHash": "0xeb1fd6b77ca8139d485c81682269fe78001998eecd92edc311dd466fb9c1b77b",
+        "blockNumber": 141945013,
+        "minter": "0x0c8a…c479",
+        "amountBnb": "1.100000",
+        "explorerUrl": "https://bscscan.com/tx/0xeb1fd6b77ca8139d485c81682269fe78001998eecd92edc311dd466fb9c1b77b"
       }
     ],
-    "sampleRedeemTxs": []
+    "sampleRedeemTxs": [
+      {
+        "txHash": "0xb2254334b06c6b4f5af3b16fb7f84c5f4af7683b6cee8933e4876335359e0708",
+        "blockNumber": 141947548,
+        "redeemer": "0xf35F…1884",
+        "amountBnb": "0.012152",
+        "explorerUrl": "https://bscscan.com/tx/0xb2254334b06c6b4f5af3b16fb7f84c5f4af7683b6cee8933e4876335359e0708"
+      },
+      {
+        "txHash": "0xd5e82963a292dd5afa2bc0efaecec6ddf4fddffaae9e3aa2bdc8e2c6a2dd4210",
+        "blockNumber": 141948341,
+        "redeemer": "0x8D0F…52B1",
+        "amountBnb": "0.000001",
+        "explorerUrl": "https://bscscan.com/tx/0xd5e82963a292dd5afa2bc0efaecec6ddf4fddffaae9e3aa2bdc8e2c6a2dd4210"
+      },
+      {
+        "txHash": "0x0814b642ad1a6dc936e52e8c64081d0f4d50f62cd5e5d327eb0fd20b9f9f4bdc",
+        "blockNumber": 141949274,
+        "redeemer": "0xf067…F409",
+        "amountBnb": "0.006399",
+        "explorerUrl": "https://bscscan.com/tx/0x0814b642ad1a6dc936e52e8c64081d0f4d50f62cd5e5d327eb0fd20b9f9f4bdc"
+      }
+    ]
   },
   "venusMultiMarket": {
     "markets": {
       "vBNB": {
         "contract": "0xA07c5b74C9B40447a954e1466938b865b6BBea36",
         "unit": "BNB",
-        "mintCount": 2,
-        "redeemCount": 0,
-        "totalMinted": "1.0300",
-        "totalRedeemed": "0.0000",
-        "uniqueMinters": 1,
-        "uniqueRedeemers": 0,
+        "mintCount": 7,
+        "redeemCount": 3,
+        "totalMinted": "86.9161",
+        "totalRedeemed": "0.0186",
+        "uniqueMinters": 4,
+        "uniqueRedeemers": 3,
         "sameAddressRoundTripCount": 0,
         "sameAddressRoundTripPct": 0
       },
@@ -85,15 +114,15 @@
         "sameAddressRoundTripPct": 0
       }
     },
-    "mintCount": 2,
-    "redeemCount": 0,
-    "uniqueMinters": 1,
-    "uniqueRedeemers": 0,
-    "uniqueParticipants": 1,
+    "mintCount": 7,
+    "redeemCount": 3,
+    "uniqueMinters": 4,
+    "uniqueRedeemers": 3,
+    "uniqueParticipants": 7,
     "sameAddressRoundTripCount": 0,
     "sameAddressRoundTripPct": 0,
-    "repeatMinterCount": 1,
-    "repeatMinterPct": 100,
+    "repeatMinterCount": 2,
+    "repeatMinterPct": 50,
     "totalUsdtMinted": "0.00",
     "totalUsdcMinted": "0.00",
     "overlapWithZecAddressCount": 0,
@@ -103,35 +132,35 @@
     "contract": "0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb",
     "symbol": "ZEC",
     "decimals": 18,
-    "transferCount": 2380,
-    "totalVolumeZec": 523.7573,
-    "uniqueAddresses": 360,
+    "transferCount": 2938,
+    "totalVolumeZec": 1201.2527,
+    "uniqueAddresses": 382,
     "overlapWithVenusAddressCount": 0,
     "overlapWithVenusAddressesTruncated": [],
     "sampleTransferTxs": [
       {
-        "txHash": "0xf8e65e2879d42f72e6f3c67189629b8d41d786e9890b8398462cc8f57c8f43c2",
-        "blockNumber": 141931905,
-        "from": "0xcD9E…3000",
-        "to": "0x2724…cddC",
-        "amountZec": "0.0016",
-        "explorerUrl": "https://bscscan.com/tx/0xf8e65e2879d42f72e6f3c67189629b8d41d786e9890b8398462cc8f57c8f43c2"
+        "txHash": "0xeb952773a68a50b0f28b4fb98feadb054de29895b93f248f2c05629bffc66763",
+        "blockNumber": 141939857,
+        "from": "0x6701…e310",
+        "to": "0x1E0D…280C",
+        "amountZec": "0.0166",
+        "explorerUrl": "https://bscscan.com/tx/0xeb952773a68a50b0f28b4fb98feadb054de29895b93f248f2c05629bffc66763"
       },
       {
-        "txHash": "0x7d3bf7f2aceb01634ab31191c256cdcb91f4062d8e21993a77dd4f2923398e3c",
-        "blockNumber": 141931905,
-        "from": "0xff28…Ca8b",
-        "to": "0x2724…cddC",
-        "amountZec": "0.0002",
-        "explorerUrl": "https://bscscan.com/tx/0x7d3bf7f2aceb01634ab31191c256cdcb91f4062d8e21993a77dd4f2923398e3c"
+        "txHash": "0x284d56b7dc8dd52e4034faa67bed9ae52ba0223fadc17b8d266a46a38dac8fd1",
+        "blockNumber": 141939861,
+        "from": "0x5734…F2a6",
+        "to": "0x3354…F57C",
+        "amountZec": "0.0114",
+        "explorerUrl": "https://bscscan.com/tx/0x284d56b7dc8dd52e4034faa67bed9ae52ba0223fadc17b8d266a46a38dac8fd1"
       },
       {
-        "txHash": "0x02e27c4e99d428c542aec5acd4fcb452b34e585e0254a9c6ebdfa458fbe10864",
-        "blockNumber": 141931906,
-        "from": "0xE4A4…c827",
-        "to": "0x6701…e310",
-        "amountZec": "0.0509",
-        "explorerUrl": "https://bscscan.com/tx/0x02e27c4e99d428c542aec5acd4fcb452b34e585e0254a9c6ebdfa458fbe10864"
+        "txHash": "0xe5d4529fb8b262acfe5cb6dfebd267a9dfc061eeacd19c17beb8a213ea084b5d",
+        "blockNumber": 141939876,
+        "from": "0x7C75…BB7F",
+        "to": "0xBe54…e3E7",
+        "amountZec": "0.0033",
+        "explorerUrl": "https://bscscan.com/tx/0xe5d4529fb8b262acfe5cb6dfebd267a9dfc061eeacd19c17beb8a213ea084b5d"
       }
     ]
   },
@@ -548,10 +577,10 @@
         "poolId": "9f3a6015-5045-4471-ba65-ad3dc7c38269",
         "adapterStatus": "1Click ZEC→USDT ready",
         "points": 90,
-        "avg90dApyPct": 3.5219,
+        "avg90dApyPct": 3.5218,
         "min90dApyPct": 2.209,
         "max90dApyPct": 5.128,
-        "latestApyPct": 2.6133,
+        "latestApyPct": 2.6098,
         "breakevenDaysAt50Bps": 52
       },
       {
@@ -565,14 +594,14 @@
         "avg90dApyPct": 3.7391,
         "min90dApyPct": 1.4821,
         "max90dApyPct": 10.1135,
-        "latestApyPct": 2.7269,
+        "latestApyPct": 2.7267,
         "breakevenDaysAt50Bps": 49
       }
     ],
     "mainnetVenusApi": {
       "supplyApyPct": 0.0071,
-      "liquidityUsd": 219806580,
-      "exchangeRateMantissa": "249476057041720898598743802"
+      "liquidityUsd": 218200045,
+      "exchangeRateMantissa": "249476059055615066249948832"
     },
     "testnetVenusVbnb": {
       "contract": "0x2E7222e51c0f6e98610A1543Aa3836E092CDe62c",
@@ -583,21 +612,21 @@
     }
   },
   "cumulative": {
-    "windowsScanned": 62,
+    "windowsScanned": 63,
     "firstBlock": 141444436,
-    "lastBlock": 141941858,
-    "totalBlocksScanned": 620000,
-    "totalHoursCovered": 77.5,
-    "totalVenusMints": 140,
-    "totalVenusRedeems": 778,
-    "uniqueVenusMinters": 33,
-    "uniqueVenusRedeemers": 48,
-    "uniqueVenusParticipants": 67,
-    "sameAddressRoundTripCount": 14,
-    "sameAddressRoundTripPct": 29.17,
-    "totalZecTransfers": 282579,
-    "totalZecVolume": 28881.6341,
-    "uniqueZecAddresses": 6525,
+    "lastBlock": 141949846,
+    "totalBlocksScanned": 630000,
+    "totalHoursCovered": 78.75,
+    "totalVenusMints": 147,
+    "totalVenusRedeems": 781,
+    "uniqueVenusMinters": 36,
+    "uniqueVenusRedeemers": 50,
+    "uniqueVenusParticipants": 71,
+    "sameAddressRoundTripCount": 15,
+    "sameAddressRoundTripPct": 30,
+    "totalZecTransfers": 285517,
+    "totalZecVolume": 30082.8868,
+    "uniqueZecAddresses": 6581,
     "overlapWithZecAddressCount": 4,
     "overlapWithZecAddressesTruncated": [
       "0x4fe9…e003",
@@ -605,6 +634,6 @@
       "0x897a…9765",
       "0x0000…2578"
     ],
-    "updatedAt": "2026-12-28T07:10:07.326Z"
+    "updatedAt": "2026-12-28T08:10:10.085Z"
   }
 }
