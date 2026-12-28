@@ -129,6 +129,8 @@ export function BridgeScriptDesk({
     '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
   );
   const [quoteRefund, setQuoteRefund] = useState(DEFAULT_TRANSPARENT_TEST_ADDR);
+  const [quoteMode, setQuoteMode] = useState<'dry' | 'live'>('dry');
+  const [copiedDepositAddr, setCopiedDepositAddr] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [quoteResult, setQuoteResult] = useState<OneClickQuoteResponse | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -329,7 +331,7 @@ export function BridgeScriptDesk({
           amount: quoteAmount.trim(),
           recipient: quoteRecipient.trim(),
           refundTo: quoteRefund.trim(),
-          dry: true,
+          dry: quoteMode === 'dry',
           slippageToleranceBps: 100,
         }),
       });
@@ -339,6 +341,10 @@ export function BridgeScriptDesk({
       }
       setQuoteResult(json);
       const q = json.quote ?? {};
+      if (typeof q.depositAddress === 'string' && q.depositAddress.trim()) {
+        setStatusAddress(q.depositAddress.trim());
+      }
+      setCopiedDepositAddr(false);
       const outFormatted =
         typeof q.amountOutFormatted === 'string'
           ? q.amountOutFormatted
@@ -676,19 +682,51 @@ export function BridgeScriptDesk({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void fetchLiveQuote()}
-            disabled={quoting}
-            className="ny-btn ny-btn-primary shrink-0 px-4 py-2.5 text-sm"
-          >
-            {quoting ? (
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-            ) : (
-              <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
-            )}
-            <span>{quoting ? 'Fetching Live Quote…' : 'Fetch Live 1Click Quote'}</span>
-          </button>
+          <div className="flex flex-col gap-2 sm:items-end">
+            <div className="flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setQuoteMode('dry')}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  quoteMode === 'dry'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                Preview (dry: true)
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuoteMode('live')}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  quoteMode === 'live'
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                Live Deposit (dry: false)
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchLiveQuote()}
+              disabled={quoting}
+              className="ny-btn ny-btn-primary shrink-0 px-4 py-2.5 text-sm"
+            >
+              {quoting ? (
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+              ) : (
+                <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
+              )}
+              <span>
+                {quoting
+                  ? 'Fetching Quote…'
+                  : quoteMode === 'live'
+                    ? 'Create Live 1Click Deposit'
+                    : 'Fetch Live 1Click Quote'}
+              </span>
+            </button>
+          </div>
         </div>
 
         <PlainIntro
@@ -746,6 +784,12 @@ export function BridgeScriptDesk({
             />
           </label>
         </div>
+
+        {quoteMode === 'live' && (
+          <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+            <strong>Live Mainnet mode (dry: false):</strong> Generates a real NEAR Intents 1Click deposit address on Mainnet for ZEC ↔ BNB/USDC/USDT execution. Verify recipient &amp; refund addresses carefully before sending real funds.
+          </div>
+        )}
 
         {quoteError && (
           <div className="mt-3 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--status-danger-text)]">
@@ -812,6 +856,35 @@ export function BridgeScriptDesk({
                 </span>
               </div>
             </div>
+
+            {typeof quoteResult.quote.depositAddress === 'string' &&
+              quoteResult.quote.depositAddress.length > 0 && (
+                <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-amber-200">
+                      LIVE 1Click Deposit Address (send exact input amount)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(String(quoteResult.quote?.depositAddress ?? ''));
+                        setCopiedDepositAddr(true);
+                      }}
+                      className="ny-btn ny-btn-secondary px-2.5 py-1 text-[11px]"
+                    >
+                      {copiedDepositAddr ? 'Copied!' : 'Copy Address'}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 break-all font-mono text-[12px] text-[var(--text-primary)]">
+                    {String(quoteResult.quote.depositAddress)}
+                  </p>
+                  {quoteResult.quote.deadline !== undefined && (
+                    <p className="mt-1 text-[11px] text-amber-200/80">
+                      Deadline: {String(quoteResult.quote.deadline)} · Status address auto-filled below.
+                    </p>
+                  )}
+                </div>
+              )}
 
             {boundOneClickQuote && (
               <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 font-mono text-[11px] text-[var(--accent-zcash)]">

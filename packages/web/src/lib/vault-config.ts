@@ -7,10 +7,16 @@ export const BSC_TESTNET_VENUS_VBNB = '0x2E7222e51c0f6e98610A1543Aa3836E092CDe62
 // data-seed-prebsc rejects eth_getLogs with -32005 "limit exceeded" even for
 // 10-block ranges (verified live 2026-12-21); publicnode serves getLogs fine.
 export const DEFAULT_BSC_TESTNET_RPC = 'https://bsc-testnet-rpc.publicnode.com';
+// Only RPCs verified to support eth_getLogs with CORS=* (data-seed-prebsc-* return -32005 limit exceeded on eth_getLogs).
 export const BSC_TESTNET_RPC_FALLBACKS = [
   'https://bsc-testnet-rpc.publicnode.com',
+  'https://bsc-prebsc-dataseed.bnbchain.org',
+] as const;
+// Write / point-read RPCs (data-seed-prebsc-1-s1 is reliable for non-getLogs calls).
+export const BSC_TESTNET_TX_RPC_FALLBACKS = [
+  'https://bsc-testnet-rpc.publicnode.com',
+  'https://bsc-prebsc-dataseed.bnbchain.org',
   'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
-  'https://data-seed-prebsc-2-s1.bnbchain.org:8545',
 ] as const;
 export const DEFAULT_BSC_TESTNET_EXPLORER = 'https://testnet.bscscan.com';
 export const ONECLICK_API_BASE = 'https://1click.chaindefuser.com/v0';

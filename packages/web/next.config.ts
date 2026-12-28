@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['poseidon-lite'],
   transpilePackages: [
     '@noiryield/zcash-core',
     '@rhea-finance/zcash-wallet-adapter',

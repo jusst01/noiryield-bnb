@@ -7,6 +7,7 @@ import {
   deriveNoteKeys,
 } from '@noiryield/zcash-core';
 import {
+  decodeEventLog,
   encodeAbiParameters,
   keccak256,
   type PublicClient,
@@ -422,72 +423,95 @@ export async function fetchVaultMerkleTree(
   const effectiveDeployBlock =
     deployBlock && deployBlock > 0 ? deployBlock : envDeployBlock && envDeployBlock > 0 ? envDeployBlock : null;
 
-  const truncatedScan = effectiveDeployBlock === null && latestBlock > 25_000n;
-  const startBlock =
-    effectiveDeployBlock !== null
-      ? BigInt(effectiveDeployBlock)
-      : latestBlock > 25_000n
-        ? latestBlock - 25_000n
-        : 0n;
+  const isV32Seeded =
+    vaultAddress.toLowerCase() === '0xe2b691930a35b048123bd388e26ced1341738f8d';
+  const V32_SEED_BLOCK = 151_068_587;
+  const V32_SEED_LEAVES: readonly bigint[] = [
+    BigInt('18694858188565102475196803296666994111421234885526545766483790096059172676660'),
+    BigInt('8759858178124894188343218278769737812131652405774155255167533848146056868807'),
+    BigInt('9194561172287379372533523913993105341714823247655084672704779733335103189237'),
+    BigInt('13177076693939416693735606284966909512976988936072176302777886544792979040789'),
+    BigInt('10137347850601982721580465161177887835631362374096431085321403957222254681319'),
+    BigInt('14419474007206899686245422616491852716611934570245356150825969686511821183023'),
+  ];
 
-  // Public BSC testnet RPCs reject wide eth_getLogs ranges (-32005 limit
-  // exceeded); scan in <=500-block chunks and split adaptively on rejection.
-  const chunkSize = 500n;
-  const depositLeaves: DepositLogLeaf[] = [];
+  const latestBlockNum = Number(latestBlock);
+  const truncatedScan = !isV32Seeded && effectiveDeployBlock === null && latestBlockNum > 25_000;
+  const startBlock = isV32Seeded
+    ? V32_SEED_BLOCK + 1
+    : effectiveDeployBlock !== null
+      ? effectiveDeployBlock
+      : latestBlockNum > 25_000
+        ? latestBlockNum - 25_000
+        : 0;
+
+  // Publicnode allows up to 10,000 blocks per eth_getLogs call; scan in 9,000-block chunks
+  // with ONE combined request per chunk and adaptive binary-split fallback.
+  const chunkSize = 9_000;
+  const depositLeaves: DepositLogLeaf[] = isV32Seeded
+    ? V32_SEED_LEAVES.map((leaf, leafIndex) => ({ leaf, leafIndex }))
+    : [];
   const exitLeaves: ExitLogChangeLeaf[] = [];
-  const depositEvent = NOIR_YIELD_VAULT_ABI.find(
-    (x) => x.type === 'event' && x.name === 'PrivateYieldDeposit',
-  )!;
-  const exitEvent = NOIR_YIELD_VAULT_ABI.find(
-    (x) => x.type === 'event' && x.name === 'PrivateYieldExit',
-  )!;
 
-  type AnyLog = { args: Record<string, unknown> };
   const getLogsSplit = async (
-    event: typeof depositEvent | typeof exitEvent,
-    from: bigint,
-    to: bigint,
+    from: number,
+    to: number,
     attempt = 0,
-  ): Promise<AnyLog[]> => {
+  ): Promise<Array<{ eventName: string; args: Record<string, unknown> }>> => {
     try {
-      return (await publicClient.getLogs({
+      const rawLogs = await publicClient.getLogs({
         address: vaultAddress,
-        event: event as typeof depositEvent,
-        fromBlock: from,
-        toBlock: to,
-      })) as unknown as AnyLog[];
+        fromBlock: BigInt(from),
+        toBlock: BigInt(to),
+      });
+      const decoded: Array<{ eventName: string; args: Record<string, unknown> }> = [];
+      for (const log of rawLogs) {
+        try {
+          const parsed = decodeEventLog({
+            abi: NOIR_YIELD_VAULT_ABI,
+            data: log.data,
+            topics: log.topics,
+          });
+          decoded.push({
+            eventName: parsed.eventName,
+            args: parsed.args as Record<string, unknown>,
+          });
+        } catch {
+          // ignore non-deposit/exit events
+        }
+      }
+      return decoded;
     } catch (err) {
       if (from < to) {
-        const mid = from + (to - from) / 2n;
-        const left = await getLogsSplit(event, from, mid, attempt);
-        const right = await getLogsSplit(event, mid + 1n, to, attempt);
+        const mid = Math.floor((from + to) / 2);
+        const left = await getLogsSplit(from, mid, attempt);
+        const right = await getLogsSplit(mid + 1, to, attempt);
         return [...left, ...right];
       }
       if (attempt < 3) {
         await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
-        return getLogsSplit(event, from, to, attempt + 1);
+        return getLogsSplit(from, to, attempt + 1);
       }
       throw err;
     }
   };
 
-  for (let from = startBlock; from <= latestBlock; from += chunkSize + 1n) {
-    const to = from + chunkSize > latestBlock ? latestBlock : from + chunkSize;
-    const [depLogs, exLogs] = await Promise.all([
-      getLogsSplit(depositEvent, from, to),
-      getLogsSplit(exitEvent, from, to),
-    ]);
+  for (let from = startBlock; from <= latestBlockNum; from += chunkSize) {
+    const to = from + chunkSize - 1 > latestBlockNum ? latestBlockNum : from + chunkSize - 1;
+    const logs = await getLogsSplit(from, to);
 
-    for (const log of depLogs) {
-      if (log.args.leaf !== undefined && log.args.leafIndex !== undefined) {
+    for (const log of logs) {
+      if (
+        log.eventName === 'PrivateYieldDeposit' &&
+        log.args.leaf !== undefined &&
+        log.args.leafIndex !== undefined
+      ) {
         depositLeaves.push({
           leaf: log.args.leaf as bigint,
           leafIndex: Number(log.args.leafIndex),
         });
-      }
-    }
-    for (const log of exLogs) {
-      if (
+      } else if (
+        log.eventName === 'PrivateYieldExit' &&
         log.args.hasChangeNote &&
         log.args.newCommitment !== undefined &&
         log.args.changeLeafIndex !== undefined
@@ -512,7 +536,7 @@ export async function fetchVaultMerkleTree(
     tree,
     onChainRoot,
     rootMatches: tree.getRoot() === onChainRoot,
-    scannedBlocks: Number(latestBlock - startBlock),
+    scannedBlocks: latestBlockNum - startBlock,
     truncatedScan,
   };
 }

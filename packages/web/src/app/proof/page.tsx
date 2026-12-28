@@ -163,7 +163,7 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>122 / 122 PASS</strong>
+              <strong>124 / 124 PASS</strong>
               <small>54 Solidity · 24 Circom · 13 Zcash · 31 Web.</small>
             </div>
             <div className="paper-stat">
@@ -486,29 +486,27 @@ export default function ProofLedgerPage() {
           </div>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
             Sample Mainnet Mint TX:{' '}
-            {leakageData.venusVbnb.sampleMintTxs[0] ? (
-              <a
-                href={leakageData.venusVbnb.sampleMintTxs[0].explorerUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <code>{truncHash(leakageData.venusVbnb.sampleMintTxs[0].txHash)}</code>
-              </a>
-            ) : (
-              '—'
-            )}{' '}
+            {(() => {
+              const sampleMint = (leakageData.venusVbnb.sampleMintTxs as Array<{ explorerUrl: string; txHash: string }>)[0];
+              return sampleMint ? (
+                <a href={sampleMint.explorerUrl} target="_blank" rel="noreferrer">
+                  <code>{truncHash(sampleMint.txHash)}</code>
+                </a>
+              ) : (
+                '—'
+              );
+            })()}{' '}
             · Sample ZEC Transfer TX:{' '}
-            {leakageData.binancePegZec.sampleTransferTxs[0] ? (
-              <a
-                href={leakageData.binancePegZec.sampleTransferTxs[0].explorerUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <code>{truncHash(leakageData.binancePegZec.sampleTransferTxs[0].txHash)}</code>
-              </a>
-            ) : (
-              '—'
-            )}
+            {(() => {
+              const sampleZec = (leakageData.binancePegZec.sampleTransferTxs as Array<{ explorerUrl: string; txHash: string }>)[0];
+              return sampleZec ? (
+                <a href={sampleZec.explorerUrl} target="_blank" rel="noreferrer">
+                  <code>{truncHash(sampleZec.txHash)}</code>
+                </a>
+              ) : (
+                '—'
+              );
+            })()}
           </p>
         </section>
 

@@ -393,7 +393,11 @@ export function VaultWorkspace({
           label: `Judge Relay Deposit #${leafIndex}`,
         });
         addNote(finalNote, false);
-        const synced = await resyncMerkleRoot();
+        const synced = await resyncMerkleRoot({
+          minLeafCount: finalNote.leafIndex + 1,
+          hintBlock: Number(receipt.blockNumber),
+          knownLeaf: { leafIndex: finalNote.leafIndex, leaf: finalNote.leaf },
+        });
         pushActivity({
           kind: 'deposit',
           title: `Judge-relayed ${formatWeiToBnb(amountWei, 4)} tBNB deposit`,
@@ -759,7 +763,14 @@ export function VaultWorkspace({
             depositTxHash: harvestTxHash,
           };
         }
-        const postHarvestSync = await resyncMerkleRoot();
+        const postHarvestSync = await resyncMerkleRoot({
+          minLeafCount: confirmedChangeNote.leafIndex + 1,
+          hintBlock: Number(harvestReceipt.blockNumber),
+          knownLeaf: {
+            leafIndex: confirmedChangeNote.leafIndex,
+            leaf: confirmedChangeNote.leaf,
+          },
+        });
         treeAfterHarvest = postHarvestSync.tree;
       } else {
         treeAfterHarvest = treeForHarvest.clone();

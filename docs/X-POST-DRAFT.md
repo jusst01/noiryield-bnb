@@ -19,7 +19,7 @@ NoirYield turns shielded ZEC liquidity into real **Venus Protocol** yield across
 - HackQuest census (23 Dec 2026): **324 total entries · 22 ZEC/NoirWallet entries · 0 Yield Vaults**.
 - **118/118** automated tests (50 Solidity, 24 Circom, 13 zcash-core, 31 Web), **BSC Mainnet Fork VERIFIED** against real Venus `vUSDC` (3.77%) & `vUSDT` (3.54%) at block `#141552301`, Sourcify v2 **6/6 + 4/4 `exact_match`**, `pnpm verify:live` **33/33 PASS**.
   BNB Vault V3.2 (**Astra `BNB-2612-013` GO**): `0xe2b691930A35b048123Bd388e26ced1341738F8D`
-  USDC/USDT Vault V3.3: `0x2dC814846956e0813d66ea98136D041012E7Bd05`
+  USDC/USDT Vault V3.3: `0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384`
 
 Honest security disclosure: V3.2 `vBNB` passed Astra `BNB-2612-013` **GO (`0C/0H/0M/0L`)**. `[PENDING: BNB-2612-014 scoped ERC-20 audit]`. Testnet-only demo — single-contributor Phase-2 beacon pending mainnet MPC ceremony.
 
