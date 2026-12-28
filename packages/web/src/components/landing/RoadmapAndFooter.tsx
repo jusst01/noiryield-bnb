@@ -172,7 +172,7 @@ export function RoadmapAndFooter() {
               <Link href="/docs">Whitepaper</Link>
               <Link href="/docs#deployment">Deployment</Link>
               <a
-                href="https://testnet.bscscan.com/address/0x62E08dE70C857E1A3033EF84fA91CFc2eb5E88ca"
+                href="https://testnet.bscscan.com/address/0xe2b691930A35b048123Bd388e26ced1341738F8D"
                 target="_blank"
                 rel="noreferrer"
               >

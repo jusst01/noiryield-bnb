@@ -18,11 +18,11 @@ const rows: string[][] = [
   ['Sticky BNB Chain TVL', 'Shares stay supplied between harvests', 'One-shot gas top-up', 'Collateral, not lender liquidity', 'No vault', 'Supplied until redemption'],
   ['Dual NoirWallet SDKs (Zcash + BSC EVM)', 'Both official SDKs', u, u, u, 'Not part of a direct deposit'],
   ['Trust / attestor assumptions', 'Venus market and Groth16 setup', 'Maker-blind ZK-HTLC', 'Single zcashAttestor; fixed $42 oracle', u, 'Venus market; public EOA'],
-  ['Current limitations (short form)', 'Testnet-only demo. V3.2 BNB vault cleared Astra BNB-2612-013 GO (0C/0H/0M/0L). New V3.3 ERC-20 vault audit BNB-2612-014 dispatched.', 'Gas bootstrap, not a yield position', 'No liquidation', 'Refuel only', 'Wallet, timing and balance visible'],
+  ['Current limitations (short form)', 'Testnet-only demo. V3.2 BNB vault cleared Astra BNB-2612-013 GO (0C/0H/0M/0L). V3.3 ERC-20 vault audit BNB-2612-014 findings fixed, re-audit GO (0C/0H/0M/0L), fixed bytecode live on Chain 97.', 'Gas bootstrap, not a yield position', 'No liquidation', 'Refuel only', 'Wallet, timing and balance visible'],
 ];
 
 export const SECURITY_DISCLOSURE =
-  'Testnet-only demo: do not use with real funds. NoirYield V3.2 FINAL (NoirYieldVault vBNB) passed Astra blind re-audit BNB-2612-013 with Verdict GO (0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW), Sourcify v2 6/6 exact_match on Chain 97, and 33/33 zero-key live checks after closing all three cycles (006, 011, 012). V3.3 adds the modular NoirYieldERC20Vault + VenusERC20Adapter for BEP-20 USDC/USDT (reusing the exact same Groth16 circuits), verified by 15 adversarial unit tests, a live BSC Mainnet Fork proof against real Venus vUSDC (0xecA8…67C8) and vUSDT (0xfD58…0255), Chain 97 deployment with Sourcify exact_match, and scoped Astra audit BNB-2612-014 dispatched. Single-contributor Phase-2 beacon pending mainnet MPC ceremony.';
+  'Testnet-only demo: do not use with real funds. NoirYield V3.2 FINAL (NoirYieldVault vBNB) passed Astra blind re-audit BNB-2612-013 with Verdict GO (0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW), Sourcify v2 6/6 exact_match on Chain 97, and 33/33 zero-key live checks after closing all three cycles (006, 011, 012). V3.3 adds the modular NoirYieldERC20Vault + VenusERC20Adapter for BEP-20 USDC/USDT (reusing the exact same Groth16 circuits), verified by 15 adversarial unit tests, a live BSC Mainnet Fork proof against real Venus vUSDC (0xecA8…67C8) and vUSDT (0xfD58…0255), Chain 97 deployment with Sourcify exact_match, and scoped Astra audit BNB-2612-014 findings fixed with re-audit GO (0C/0H/0M/0L), fixed bytecode redeployed on Chain 97. Single-contributor Phase-2 beacon pending mainnet MPC ceremony.';
 
 export function CompetitiveMatrixSection() {
   const [rival, setRival] = useState(4);
