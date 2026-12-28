@@ -27,6 +27,13 @@ import {
   setOneClickFetch,
 } from '../src/lib/oneclick-proxy';
 import { JUDGE_RELAY_LIMITS, ONECLICK_EXTENDED_ASSETS } from '../src/lib/vault-config';
+import {
+  V32_LOCKED_VAULT_ADDRESS,
+  V32_SEED_LEAVES,
+  getVaultMerkleSnapshot,
+  resetMerkleIndexerCache,
+} from '../src/lib/merkle-indexer';
+import { PoseidonMerkleTree } from '../src/lib/zk-prover';
 
 const VALID_TXID = 'a'.repeat(64);
 const VALID_PRECOMMITMENT = '123456789012345678901234567890';
@@ -915,5 +922,59 @@ describe('/api/oneclick/quote and /api/oneclick/status', () => {
     expect(body.depositAddress).toBe('t1dep123');
     expect(body.status).toBe('PENDING_DEPOSIT');
     expect(mockFetch.mock.calls[0]?.[0]).toContain('depositAddress=t1dep123');
+  });
+});
+
+describe('merkle-indexer (/api/vault/merkle)', () => {
+  afterEach(() => {
+    resetMerkleIndexerCache();
+  });
+
+  it('serves cached seeded V3.2 leaves with 0 eth_getLogs calls when onChainRoot matches', async () => {
+    const seedTree = new PoseidonMerkleTree();
+    for (const leaf of V32_SEED_LEAVES) seedTree.insert(leaf);
+    const seedRoot = seedTree.getRoot();
+
+    const getLogs = vi.fn();
+    const mockClient = {
+      getBlockNumber: vi.fn().mockResolvedValue(151_069_000n),
+      readContract: vi.fn().mockImplementation(async ({ functionName }: { functionName: string }) => {
+        if (functionName === 'nextLeafIndex') return V32_SEED_LEAVES.length;
+        if (functionName === 'getLastRoot') return seedRoot;
+        throw new Error(`unexpected ${functionName}`);
+      }),
+      getLogs,
+    };
+
+    const snap = await getVaultMerkleSnapshot({
+      vaultAddress: V32_LOCKED_VAULT_ADDRESS as `0x${string}`,
+      client: mockClient as never,
+    });
+
+    expect(snap.rootMatches).toBe(true);
+    expect(snap.cacheHit).toBe(true);
+    expect(snap.leaves.length).toBe(V32_SEED_LEAVES.length);
+    expect(getLogs).not.toHaveBeenCalled();
+  });
+
+  it('reports rootMatches=false honestly if on-chain root diverges and no new logs exist', async () => {
+    const mockClient = {
+      getBlockNumber: vi.fn().mockResolvedValue(151_069_100n),
+      readContract: vi.fn().mockImplementation(async ({ functionName }: { functionName: string }) => {
+        if (functionName === 'nextLeafIndex') return V32_SEED_LEAVES.length + 1;
+        if (functionName === 'getLastRoot') return 999n;
+        throw new Error(`unexpected ${functionName}`);
+      }),
+      getLogs: vi.fn().mockResolvedValue([]),
+    };
+
+    const snap = await getVaultMerkleSnapshot({
+      vaultAddress: V32_LOCKED_VAULT_ADDRESS as `0x${string}`,
+      client: mockClient as never,
+    });
+
+    expect(snap.cacheHit).toBe(false);
+    expect(snap.rootMatches).toBe(false);
+    expect(mockClient.getLogs).toHaveBeenCalledTimes(1);
   });
 });

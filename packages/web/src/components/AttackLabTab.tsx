@@ -429,7 +429,7 @@ export function AttackLabTab() {
           abi: NOIR_YIELD_VAULT_ABI,
           functionName: 'createAuthorizedAtomicYieldLock',
           account: maker,
-          value: 500_000_000_000_000n,
+          value: 0n,
           args: [
             {
               maker,

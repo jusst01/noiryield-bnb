@@ -1,0 +1,296 @@
+import {
+  createPublicClient,
+  decodeEventLog,
+  fallback,
+  http,
+  type PublicClient,
+} from 'viem';
+import { bscTestnet } from 'viem/chains';
+import {
+  BSC_TESTNET_RPC_FALLBACKS,
+  NOIR_YIELD_VAULT_ABI,
+  getVaultConfig,
+} from './vault-config';
+import { poseidon2 } from 'poseidon-lite';
+
+const TREE_DEPTH = 12;
+const POSEIDON_ZEROS: readonly bigint[] = (() => {
+  const zeros: bigint[] = [0n];
+  for (let i = 1; i < TREE_DEPTH; i += 1) {
+    const prev = zeros[i - 1]!;
+    zeros.push(poseidon2([prev, prev]));
+  }
+  return zeros;
+})();
+
+export const V32_LOCKED_VAULT_ADDRESS =
+  '0xe2b691930a35b048123bd388e26ced1341738f8d';
+
+// Immutable historical leaves 0..5 confirmed live on BSC Testnet Chain 97 (blocks 150581519..151068587).
+// Reconstructed root is ALWAYS verified against live on-chain vault.getLastRoot().
+export const V32_SEED_LAST_BLOCK = 151_068_587;
+export const V32_SEED_LEAVES: readonly bigint[] = [
+  BigInt('18694858188565102475196803296666994111421234885526545766483790096059172676660'),
+  BigInt('8759858178124894188343218278769737812131652405774155255167533848146056868807'),
+  BigInt('9194561172287379372533523913993105341714823247655084672704779733335103189237'),
+  BigInt('13177076693939416693735606284966909512976988936072176302777886544792979040789'),
+  BigInt('10137347850601982721580465161177887835631362374096431085321403957222254681319'),
+  BigInt('14419474007206899686245422616491852716611934570245356150825969686511821183023'),
+];
+
+interface MerkleCacheEntry {
+  vaultAddress: string;
+  leaves: bigint[];
+  lastScannedBlock: number;
+}
+
+export interface VaultMerkleSnapshot {
+  vaultAddress: string;
+  leaves: string[];
+  onChainRoot: string;
+  computedRoot: string;
+  rootMatches: boolean;
+  nextLeafIndex: number;
+  scannedToBlock: number;
+  cacheHit: boolean;
+  rpcCallsUsed: number;
+}
+
+const CHUNK_SIZE = 9_000; // Strictly below publicnode's 10,000-block eth_getLogs cap
+const CONCURRENCY = 3;
+
+let cache: MerkleCacheEntry | null = null;
+let defaultClient: PublicClient | null = null;
+
+function getDefaultClient(): PublicClient {
+  if (!defaultClient) {
+    const cfg = getVaultConfig();
+    const urls = [
+      cfg.rpcUrl,
+      ...BSC_TESTNET_RPC_FALLBACKS.filter((u) => u !== cfg.rpcUrl),
+    ];
+    defaultClient = createPublicClient({
+      chain: bscTestnet,
+      transport: fallback(
+        urls.map((url) => http(url, { retryCount: 1, timeout: 10_000 })),
+      ),
+    }) as PublicClient;
+  }
+  return defaultClient;
+}
+
+function initCache(vaultAddress: string, deployBlock: number | null | undefined): MerkleCacheEntry {
+  if (vaultAddress.toLowerCase() === V32_LOCKED_VAULT_ADDRESS) {
+    return {
+      vaultAddress: vaultAddress.toLowerCase(),
+      leaves: [...V32_SEED_LEAVES],
+      lastScannedBlock: V32_SEED_LAST_BLOCK,
+    };
+  }
+  const start = deployBlock && deployBlock > 0 ? deployBlock - 1 : 0;
+  return {
+    vaultAddress: vaultAddress.toLowerCase(),
+    leaves: [],
+    lastScannedBlock: start,
+  };
+}
+
+function computeRootFromLeaves(leaves: readonly bigint[]): bigint {
+  if (leaves.length === 0) {
+    const topZero = POSEIDON_ZEROS[TREE_DEPTH - 1]!;
+    return poseidon2([topZero, topZero]);
+  }
+  let level: bigint[] = [...leaves];
+  for (let d = 0; d < TREE_DEPTH; d += 1) {
+    const zero = POSEIDON_ZEROS[d]!;
+    const next: bigint[] = [];
+    for (let i = 0; i < level.length; i += 2) {
+      next.push(poseidon2([level[i]!, level[i + 1] ?? zero]));
+    }
+    level = next;
+  }
+  return level[0]!;
+}
+
+export function resetMerkleIndexerCache(): void {
+  cache = null;
+}
+
+export async function getVaultMerkleSnapshot(opts?: {
+  minLeafCount?: number;
+  hintBlock?: number;
+  vaultAddress?: `0x${string}`;
+  deployBlock?: number | null;
+  client?: PublicClient;
+}): Promise<VaultMerkleSnapshot> {
+  const cfg = getVaultConfig();
+  const vaultAddress = (opts?.vaultAddress ?? cfg.vaultAddress) as `0x${string}` | null;
+  if (!vaultAddress) {
+    throw new Error('NoirYieldVault address is not configured.');
+  }
+
+  const client = opts?.client ?? getDefaultClient();
+  const lower = vaultAddress.toLowerCase();
+  if (!cache || cache.vaultAddress !== lower) {
+    cache = initCache(lower, opts?.deployBlock ?? cfg.deployBlock);
+  }
+
+  const [latestBlock, onChainNextLeafIdxRaw, onChainRootRaw] = await Promise.all([
+    client.getBlockNumber(),
+    client.readContract({
+      address: vaultAddress,
+      abi: NOIR_YIELD_VAULT_ABI,
+      functionName: 'nextLeafIndex',
+    }),
+    client.readContract({
+      address: vaultAddress,
+      abi: NOIR_YIELD_VAULT_ABI,
+      functionName: 'getLastRoot',
+    }),
+  ]);
+
+  const onChainNextLeafIndex = Number(onChainNextLeafIdxRaw);
+  const onChainRoot = onChainRootRaw as bigint;
+  const minLeafCount = opts?.minLeafCount ?? 0;
+
+  let rpcCallsUsed = 3;
+  let computedRoot = computeRootFromLeaves(cache.leaves);
+
+  if (
+    cache.leaves.length >= onChainNextLeafIndex &&
+    cache.leaves.length >= minLeafCount &&
+    computedRoot === onChainRoot
+  ) {
+    return {
+      vaultAddress,
+      leaves: cache.leaves.map((l) => l.toString()),
+      onChainRoot: onChainRoot.toString(),
+      computedRoot: computedRoot.toString(),
+      rootMatches: true,
+      nextLeafIndex: onChainNextLeafIndex,
+      scannedToBlock: Number(cache.lastScannedBlock),
+      cacheHit: true,
+      rpcCallsUsed,
+    };
+  }
+
+  // Scan forward from lastScannedBlock + 1 in 9,000-block chunks using ONE combined getLogs call per chunk.
+  const latestBlockNum = Number(latestBlock);
+  const targetBlock =
+    opts?.hintBlock && opts.hintBlock > latestBlockNum
+      ? opts.hintBlock
+      : latestBlockNum;
+  const scanFrom = cache.lastScannedBlock + 1;
+
+  if (scanFrom <= targetBlock) {
+    const ranges: Array<[number, number]> = [];
+    for (let from = scanFrom; from <= targetBlock; from += CHUNK_SIZE) {
+      const to = from + CHUNK_SIZE - 1 > targetBlock ? targetBlock : from + CHUNK_SIZE - 1;
+      ranges.push([from, to]);
+    }
+
+    const fetchChunkWithSplit = async (
+      from: number,
+      to: number,
+      attempt = 0,
+    ): Promise<Array<{ idx: number; leaf: bigint }>> => {
+      rpcCallsUsed += 1;
+      try {
+        const logs = await client.getLogs({
+          address: vaultAddress,
+          fromBlock: BigInt(from),
+          toBlock: BigInt(to),
+        });
+        const found: Array<{ idx: number; leaf: bigint }> = [];
+        for (const log of logs) {
+          try {
+            const decoded = decodeEventLog({
+              abi: NOIR_YIELD_VAULT_ABI,
+              data: log.data,
+              topics: log.topics,
+            });
+            if (decoded.eventName === 'PrivateYieldDeposit') {
+              found.push({
+                idx: Number(decoded.args.leafIndex),
+                leaf: decoded.args.leaf,
+              });
+            } else if (
+              decoded.eventName === 'PrivateYieldExit' &&
+              decoded.args.hasChangeNote
+            ) {
+              found.push({
+                idx: Number(decoded.args.changeLeafIndex),
+                leaf: decoded.args.newCommitment,
+              });
+            }
+          } catch {
+            // Skip unrelated events (yield donations, atomic lock events, etc.)
+          }
+        }
+        return found;
+      } catch (err) {
+        if (from < to) {
+          const mid = Math.floor((from + to) / 2);
+          const [left, right] = await Promise.all([
+            fetchChunkWithSplit(from, mid, attempt),
+            fetchChunkWithSplit(mid + 1, to, attempt),
+          ]);
+          return [...left, ...right];
+        }
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 300 * 2 ** attempt));
+          return fetchChunkWithSplit(from, to, attempt + 1);
+        }
+        throw err;
+      }
+    };
+
+    const collected = new Map<number, bigint>();
+    cache.leaves.forEach((leaf, idx) => collected.set(idx, leaf));
+
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < ranges.length) {
+        const item = ranges[cursor++];
+        if (!item) break;
+        const found = await fetchChunkWithSplit(item[0], item[1]);
+        for (const entry of found) {
+          collected.set(entry.idx, entry.leaf);
+        }
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, ranges.length) }, () => worker()),
+    );
+
+    const maxIdx = Math.max(
+      collected.size > 0 ? Math.max(...collected.keys()) : -1,
+      onChainNextLeafIndex - 1,
+    );
+    const merged: bigint[] = [];
+    for (let i = 0; i <= maxIdx; i += 1) {
+      const val = collected.get(i);
+      if (val === undefined) break; // keep contiguous prefix only
+      merged.push(val);
+    }
+
+    cache.leaves = merged;
+    if (merged.length >= onChainNextLeafIndex && computeRootFromLeaves(merged) === onChainRoot) {
+      cache.lastScannedBlock = targetBlock;
+    }
+    computedRoot = computeRootFromLeaves(cache.leaves);
+  }
+
+  return {
+    vaultAddress,
+    leaves: cache.leaves.map((l) => l.toString()),
+    onChainRoot: onChainRoot.toString(),
+    computedRoot: computedRoot.toString(),
+    rootMatches: computedRoot === onChainRoot,
+    nextLeafIndex: onChainNextLeafIndex,
+    scannedToBlock: Number(cache.lastScannedBlock),
+    cacheHit: false,
+    rpcCallsUsed,
+  };
+}

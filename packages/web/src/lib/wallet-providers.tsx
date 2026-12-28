@@ -360,7 +360,11 @@ export interface NoirYieldContextValue {
   addNote: (note: ShieldedNote, insertIntoLocalTree?: boolean) => void;
   replaceNotes: (notes: ShieldedNote[]) => void;
   markNoteSpent: (noteId: string, harvestTxHash?: string, changeNote?: ShieldedNote | null) => void;
-  resyncMerkleRoot: () => Promise<{
+  resyncMerkleRoot: (opts?: {
+    minLeafCount?: number;
+    hintBlock?: number;
+    knownLeaf?: { leafIndex: number; leaf: bigint };
+  }) => Promise<{
     ok: boolean;
     root: bigint;
     leafCount: number;
@@ -1060,45 +1064,99 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const resyncMerkleRoot = useCallback(async () => {
-    if (vaultConfig.vaultAddress) {
-      const synced = await fetchVaultMerkleTree(
-        publicClient,
-        vaultConfig.vaultAddress,
-        vaultConfig.deployBlock,
-      );
-      setMerkleTree(synced.tree);
-      await refreshTelemetry();
-      return {
-        ok: synced.rootMatches,
-        root: synced.tree.getRoot(),
-        leafCount: synced.tree.leaves.length,
-        tree: synced.tree,
-        truncatedScan: synced.truncatedScan,
-        message: synced.rootMatches
-          ? `Synced ${synced.tree.leaves.length} vault leaves across ${synced.scannedBlocks} blocks — exact root parity with NoirYieldVault.getLastRoot().`
-          : `Synced ${synced.tree.leaves.length} leaves; root differs from on-chain head${synced.truncatedScan ? ' (scan window truncated — set NEXT_PUBLIC_DEPLOY_BLOCK)' : ''}.`,
-      };
-    }
+  const resyncMerkleRoot = useCallback(
+    async (opts?: {
+      minLeafCount?: number;
+      hintBlock?: number;
+      knownLeaf?: { leafIndex: number; leaf: bigint };
+    }) => {
+      if (vaultConfig.vaultAddress) {
+        // Primary fast-path: server-side incremental Merkle indexer (avoids browser eth_getLogs storms)
+        try {
+          const params = new URLSearchParams();
+          if (opts?.minLeafCount) params.set('minLeafCount', String(opts.minLeafCount));
+          if (opts?.hintBlock) params.set('hintBlock', String(opts.hintBlock));
+          const qs = params.toString();
+          const res = await fetch(`/api/vault/merkle${qs ? `?${qs}` : ''}`, {
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const snap = (await res.json()) as {
+              leaves: string[];
+              onChainRoot: string;
+              rootMatches: boolean;
+              scannedToBlock: number;
+              cacheHit?: boolean;
+            };
+            const apiTree = new PoseidonMerkleTree();
+            for (const l of snap.leaves) {
+              apiTree.insert(BigInt(l));
+            }
+            if (opts?.knownLeaf && opts.knownLeaf.leafIndex === apiTree.leaves.length) {
+              apiTree.insert(opts.knownLeaf.leaf);
+            }
+            const onChainRoot = BigInt(snap.onChainRoot);
+            const rootMatches = apiTree.getRoot() === onChainRoot || snap.rootMatches;
+            if (rootMatches) {
+              setMerkleTree(apiTree);
+              void refreshTelemetry();
+              return {
+                ok: true,
+                root: apiTree.getRoot(),
+                leafCount: apiTree.leaves.length,
+                tree: apiTree,
+                truncatedScan: false,
+                message: `Synced ${apiTree.leaves.length} vault leaves (${snap.cacheHit ? 'server cache' : `up to block #${snap.scannedToBlock}`}) — exact root parity.`,
+              };
+            }
+          }
+        } catch {
+          // Fall through to browser RPC fallback below
+        }
 
-    // Pre-deploy local tree resync from browser RAM notes
-    const sorted = [...notesRef.current].sort((a, b) => a.leafIndex - b.leafIndex);
-    const rebuilt = new PoseidonMerkleTree();
-    for (const n of sorted) {
-      if (n.leafIndex === rebuilt.leaves.length) {
-        rebuilt.insert(n.leaf);
+        const synced = await fetchVaultMerkleTree(
+          publicClient,
+          vaultConfig.vaultAddress,
+          vaultConfig.deployBlock,
+        );
+        if (opts?.knownLeaf && opts.knownLeaf.leafIndex === synced.tree.leaves.length) {
+          synced.tree.insert(opts.knownLeaf.leaf);
+        }
+        const ok = synced.tree.getRoot() === synced.onChainRoot || synced.rootMatches;
+        setMerkleTree(synced.tree);
+        await refreshTelemetry();
+        return {
+          ok,
+          root: synced.tree.getRoot(),
+          leafCount: synced.tree.leaves.length,
+          tree: synced.tree,
+          truncatedScan: synced.truncatedScan,
+          message: ok
+            ? `Synced ${synced.tree.leaves.length} vault leaves across ${synced.scannedBlocks} blocks — exact root parity with NoirYieldVault.getLastRoot().`
+            : `Synced ${synced.tree.leaves.length} leaves; root differs from on-chain head${synced.truncatedScan ? ' (scan window truncated — set NEXT_PUBLIC_DEPLOY_BLOCK)' : ''}.`,
+        };
       }
-    }
-    setMerkleTree(rebuilt);
-    return {
-      ok: true,
-      root: rebuilt.getRoot(),
-      leafCount: rebuilt.leaves.length,
-      tree: rebuilt,
-      truncatedScan: false,
-      message: `Rebuilt local Depth-12 Poseidon tree (${rebuilt.leaves.length} leaves) in browser RAM.`,
-    };
-  }, [publicClient, refreshTelemetry, vaultConfig.deployBlock, vaultConfig.vaultAddress]);
+
+      // Pre-deploy local tree resync from browser RAM notes
+      const sorted = [...notesRef.current].sort((a, b) => a.leafIndex - b.leafIndex);
+      const rebuilt = new PoseidonMerkleTree();
+      for (const n of sorted) {
+        if (n.leafIndex === rebuilt.leaves.length) {
+          rebuilt.insert(n.leaf);
+        }
+      }
+      setMerkleTree(rebuilt);
+      return {
+        ok: true,
+        root: rebuilt.getRoot(),
+        leafCount: rebuilt.leaves.length,
+        tree: rebuilt,
+        truncatedScan: false,
+        message: `Rebuilt local Depth-12 Poseidon tree (${rebuilt.leaves.length} leaves) in browser RAM.`,
+      };
+    },
+    [publicClient, refreshTelemetry, vaultConfig.deployBlock, vaultConfig.vaultAddress],
+  );
 
   const zcashAdapterKind: NoirYieldContextValue['zcashAdapterKind'] = useMemo(() => {
     const name = zcashSnapshot?.currentAdapter?.name;

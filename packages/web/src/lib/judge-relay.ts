@@ -5,6 +5,7 @@ import {
   createPublicClient,
   createWalletClient,
   decodeEventLog,
+  fallback,
   http,
   zeroAddress,
 } from 'viem';
@@ -19,6 +20,7 @@ import {
 } from './relay-queue';
 import {
   BSC_TESTNET_CHAIN_ID,
+  BSC_TESTNET_TX_RPC_FALLBACKS,
   JUDGE_RELAY_LIMITS,
   NOIR_YIELD_VAULT_ABI,
   getVaultConfig,
@@ -225,7 +227,13 @@ function createViemExecutor(
   vaultAddress: `0x${string}`,
 ): JudgeRelayExecutor {
   const account = privateKeyToAccount(sponsorKey);
-  const transport = http(config.rpcUrl);
+  const rpcUrls = [
+    config.rpcUrl,
+    ...BSC_TESTNET_TX_RPC_FALLBACKS.filter((u) => u !== config.rpcUrl),
+  ];
+  const transport = fallback(
+    rpcUrls.map((url) => http(url, { retryCount: 1, timeout: 10_000 })),
+  );
   const publicClient = createPublicClient({ chain: bscTestnet, transport });
   const walletClient = createWalletClient({ account, chain: bscTestnet, transport });
 
@@ -247,6 +255,7 @@ function createViemExecutor(
           functionName: 'depositToPrivateYield',
           args: [preCommitment],
           value: amountWei,
+          gas: 1_400_000n,
           nonce,
         });
       }).catch((err) => {
@@ -271,6 +280,7 @@ function createViemExecutor(
           abi: NOIR_YIELD_VAULT_ABI,
           functionName: 'donateYield',
           value: amountWei,
+          gas: 450_000n,
           nonce,
         });
       }).catch((err) => {
@@ -304,6 +314,7 @@ function createViemExecutor(
             args.newCommitment,
             args.ext,
           ],
+          gas: 1_400_000n,
           nonce,
         });
       }).catch((err) => {
@@ -329,6 +340,7 @@ function createViemExecutor(
           functionName: 'createAtomicYieldLock',
           args: [hashlock, preCommitment, recoveryCommitment, 1n, timelock],
           value: amountWei,
+          gas: 450_000n,
           nonce,
         });
       }).catch((err) => {
@@ -367,6 +379,7 @@ function createViemExecutor(
             abi: NOIR_YIELD_VAULT_ABI,
             functionName: 'settleAtomicLockToYield',
             args: [lockId!, preimage],
+            gas: 1_400_000n,
             nonce,
           });
         });
