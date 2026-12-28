@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Check, ExternalLink, ShieldCheck } from 'lucide-react';
 import { SiteNavbar } from '@/components/landing/SiteNavbar';
 import { CopyValue } from '@/components/landing/ProofAndTrustSection';
+import { LiveCounters } from '@/components/proof/LiveCounters';
 import { getUsdcVaultConfig, getVaultConfig } from '@/lib/vault-config';
 import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 import organicData from '../../../../../evidence/venus-organic-accrual.json';
@@ -154,6 +155,7 @@ export default function ProofLedgerPage() {
               Run the Attack Lab
             </Link>
             <Link href="/docs">Read the Whitepaper</Link>
+            <Link href="/verify">Verify a receipt yourself</Link>
           </div>
           <dl className="paper-stats">
             <div className="paper-stat">
@@ -178,6 +180,22 @@ export default function ProofLedgerPage() {
             </div>
           </dl>
         </header>
+
+        <section id="live-counters" className="doc-chapter">
+          <p className="kicker">00 / Live machine counters (Chain 97, read now)</p>
+          <h2>Vault activity, counted from its own events</h2>
+          <p>
+            No user traction is claimed. These are machine counters summed server-side from
+            the vault&apos;s own <code>PrivateYieldDeposit</code> /{' '}
+            <code>PrivateYieldExit</code> events since deployment, plus the organic
+            note&apos;s age. Every figure can be re-derived from the raw JSON or checked
+            independently at <Link href="/verify">/verify</Link>.
+          </p>
+          <LiveCounters
+            organicNoteDepositedAt={organicData.note.depositedAt}
+            organicLeafIndex={organicData.note.leafIndex}
+          />
+        </section>
 
         <section id="contracts" className="doc-chapter">
           <p className="kicker">01 / Live V3.2 deployment (BSC Testnet Chain 97)</p>

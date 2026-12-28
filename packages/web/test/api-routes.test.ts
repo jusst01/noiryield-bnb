@@ -34,6 +34,7 @@ import {
   resetMerkleIndexerCache,
 } from '../src/lib/merkle-indexer';
 import { PoseidonMerkleTree } from '../src/lib/zk-prover';
+import { aggregateExits } from '../src/lib/vault-counters';
 
 const VALID_TXID = 'a'.repeat(64);
 const VALID_PRECOMMITMENT = '123456789012345678901234567890';
@@ -955,6 +956,20 @@ describe('merkle-indexer (/api/vault/merkle)', () => {
     expect(snap.cacheHit).toBe(true);
     expect(snap.leaves.length).toBe(V32_SEED_LEAVES.length);
     expect(getLogs).not.toHaveBeenCalled();
+
+    // /api/vault/counters aggregation: change-note exits are partial
+    // harvests, fee/assets sums are exact bigint totals.
+    const agg = aggregateExits([
+      { hasChangeNote: true, assetsOut: 240n, relayerFee: 1n },
+      { hasChangeNote: false, assetsOut: 960n, relayerFee: 0n },
+    ]);
+    expect(agg).toEqual({
+      exitEvents: 2,
+      partialHarvests: 1,
+      fullExits: 1,
+      totalAssetsOutWei: 1200n,
+      totalRelayerFeeWei: 1n,
+    });
   });
 
   it('reports rootMatches=false honestly if on-chain root diverges and no new logs exist', async () => {
