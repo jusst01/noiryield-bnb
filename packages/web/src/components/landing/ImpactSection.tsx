@@ -38,7 +38,7 @@ const FLYWHEEL = [
   {
     actor: 'NoirWallet',
     role: 'Daily utility beyond storage',
-    text: 'Dual official SDK integration turns NoirWallet from a 0% idle storage app into a daily shielded-yield entry point supporting both BNB and BEP-20 stablecoins.',
+    text: 'Complements NoirWallet native lending (7.38K ZEC / $6.11M supplied at <0.01% APY, 2.16% utilization on 29 Dec 2026) with a BNB Chain Venus stablecoin yield rail (>350× higher) plugged in via both official SDKs.',
   },
   {
     actor: 'BNB Chain · Venus',

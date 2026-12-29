@@ -8,6 +8,7 @@ import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 import organicData from '../../../../../evidence/venus-organic-accrual.json';
 import zcashHtlcData from '../../../../../evidence/zcash-testnet-htlc.json';
 import forkData from '../../../../../evidence/mainnet-fork-vusdc-proof.json';
+import mainnetBridgeData from '../../../../../evidence/mainnet-1click-proof.json';
 
 function formatWeiShort(weiStr: string | undefined): string {
   if (!weiStr) return '—';
@@ -165,8 +166,8 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>128 / 128 PASS</strong>
-              <small>54 Solidity · 24 Circom · 13 Zcash · 33 Web (= 124).</small>
+              <strong>129 / 129 PASS</strong>
+              <small>54 Solidity · 24 Circom · 13 Zcash · 38 Web.</small>
             </div>
             <div className="paper-stat">
               <small>Astra final audit (BNB-2612-013)</small>
@@ -492,6 +493,18 @@ export default function ProofLedgerPage() {
                 </tr>
                 <tr>
                   <td>
+                    <strong>NoirWallet Lending (app.zknoir.com/lending)</strong>
+                  </td>
+                  <td>—</td>
+                  <td>{mainnetBridgeData.noirWalletLendingSnapshot.zecSupplyApyDisplay}</td>
+                  <td>—</td>
+                  <td>
+                    {mainnetBridgeData.noirWalletLendingSnapshot.zecSupplied} ({mainnetBridgeData.noirWalletLendingSnapshot.zecSuppliedUsd}) supplied ·{' '}
+                    {mainnetBridgeData.noirWalletLendingSnapshot.zecUtilizationPct}% util · ${mainnetBridgeData.noirWalletLendingSnapshot.platformDailyRewardsUsd} rewards (29 Dec 2026)
+                  </td>
+                </tr>
+                <tr>
+                  <td>
                     <strong>Shielded ZEC (Idle)</strong>
                   </td>
                   <td>0.0000%</td>
@@ -502,6 +515,18 @@ export default function ProofLedgerPage() {
               </tbody>
             </table>
           </div>
+          <p className="hero-hint" style={{ marginTop: '0.85rem' }}>
+            Collaborative sponsor context:{' '}
+            <a href={mainnetBridgeData.noirWalletLendingSnapshot.sourceUrl} target="_blank" rel="noreferrer">
+              app.zknoir.com/lending
+            </a>{' '}
+            shows <strong>{mainnetBridgeData.noirWalletLendingSnapshot.zecSupplied} ({mainnetBridgeData.noirWalletLendingSnapshot.zecSuppliedUsd})</strong>{' '}
+            supplied at <strong>{mainnetBridgeData.noirWalletLendingSnapshot.zecSupplyApyDisplay}</strong> APY
+            (only {mainnetBridgeData.noirWalletLendingSnapshot.zecBorrowed} / {mainnetBridgeData.noirWalletLendingSnapshot.zecUtilizationPct}% borrowed,
+            NoirWallet extension displays <code>Lending APR {mainnetBridgeData.noirWalletLendingSnapshot.noirWalletExtensionAprDisplay}</code>).
+            NoirYield complements NoirWallet with a BNB Chain Venus stablecoin yield rail ({' '}
+            <strong>3.54%–3.77%</strong>, <strong>&gt;350×</strong> higher) without EOA balance doxxing.
+          </p>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
             Sample Mainnet Mint TX:{' '}
             {(() => {
@@ -529,35 +554,153 @@ export default function ProofLedgerPage() {
         </section>
 
         <section id="zcash" className="doc-chapter">
-          <p className="kicker">05 / Zcash Testnet (TAZ) OP_SHA256 HTLC flow</p>
-          <h2>Cross-chain Zcash P2SH status</h2>
-          <div className="callout" data-tone={zcashHtlcData.status === 'broadcast_verified' ? undefined : 'warn'}>
+          <p className="kicker">05 / Live Mainnet cross-chain execution &amp; Zcash P2SH</p>
+          <h2>Live Mainnet ZEC → BSC USDC Proof &amp; Zcash P2SH Status</h2>
+          <div className="callout">
             <h3>
-              <ShieldCheck size={17} aria-hidden="true" style={{ verticalAlign: '-3px' }} /> Status:{' '}
-              {zcashHtlcData.status}
+              <ShieldCheck size={17} aria-hidden="true" style={{ verticalAlign: '-3px' }} /> VERIFIED
+              ON-CHAIN · Live Mainnet Zcash Shielded → BSC Mainnet USDC
             </h3>
             <p>
-              Transaction format: <strong>{zcashHtlcData.txVersion}</strong> · Consensus branch:{' '}
-              <code>{zcashHtlcData.consensusBranchId}</code> (NU7) · Offline cryptographic
-              self-test: <strong>{zcashHtlcData.selfTestPassed ? 'PASS' : 'PENDING'}</strong>.
+              Executed end-to-end on <strong>29 Dec 2026</strong> via{' '}
+              <strong>NoirWallet Shielded ZEC → NEAR Intents 1Click (<code>dry: false</code>) → BSC Mainnet USDC (Chain 56)</strong>.
+              Zero placeholder quotes — every leg settles with public explorer proofs:
             </p>
-            <p style={{ overflowWrap: 'anywhere' }}>
-              Funding address (<code>tm...</code>): <code>{zcashHtlcData.fundingAddress}</code>
-              <br />
-              Compiled P2SH preview (<code>t2...</code>):{' '}
-              <code>{zcashHtlcData.p2shPreview?.p2shAddress ?? '—'}</code>
-            </p>
-            {zcashHtlcData.status !== 'broadcast_verified' ? (
-              <>
-                <p>
-                  {zcashHtlcData.faucetComplianceNote}
-                </p>
-                <CopyValue
-                  value={zcashHtlcData.broadcastCommand ?? 'node scripts/zcash-testnet-htlc.mjs --broadcast'}
-                  label="Zcash broadcast command"
-                />
-              </>
-            ) : null}
+            <div className="doc-table" tabIndex={0} role="region" aria-label="Verified Mainnet ZEC to BSC USDC execution trail">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Stage</th>
+                    <th scope="col">Verified Details</th>
+                    <th scope="col">Explorer / API</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong>1 · NoirWallet Shielding</strong>
+                    </td>
+                    <td>
+                      Zcash v6 · Block{' '}
+                      <code>#{mainnetBridgeData.stage1ZcashShielding.blockHeight.toLocaleString('en-US')}</code> ·{' '}
+                      <code>+{mainnetBridgeData.stage1ZcashShielding.shieldedValueDeltaZatoshis.toLocaleString('en-US')}</code>{' '}
+                      zatoshis into shielded pool
+                    </td>
+                    <td>
+                      <a
+                        href={mainnetBridgeData.stage1ZcashShielding.explorerUrls.blockchair}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <code>{truncHash(mainnetBridgeData.stage1ZcashShielding.txid)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                      {' · '}
+                      <a
+                        href={mainnetBridgeData.stage1ZcashShielding.explorerUrls.privateZecblock}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        zecblock
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>2 · Shield Send → 1Click</strong>
+                    </td>
+                    <td>
+                      Zcash v6 Orchard (<code>{mainnetBridgeData.stage2ZcashShieldSendTo1Click.sizeBytes}B</code>,{' '}
+                      <strong>{mainnetBridgeData.stage2ZcashShieldSendTo1Click.transparentInputs} transparent inputs</strong>) ·
+                      Block{' '}
+                      <code>#{mainnetBridgeData.stage2ZcashShieldSendTo1Click.blockHeight.toLocaleString('en-US')}</code> ·{' '}
+                      <code>{mainnetBridgeData.stage2ZcashShieldSendTo1Click.amountInFormatted} ZEC</code>{' '}
+                      (${Number(mainnetBridgeData.stage2ZcashShieldSendTo1Click.amountInUsd).toFixed(2)}) →{' '}
+                      <code>{truncHash(mainnetBridgeData.stage2ZcashShieldSendTo1Click.depositAddress)}</code>
+                    </td>
+                    <td>
+                      <a
+                        href={mainnetBridgeData.stage2ZcashShieldSendTo1Click.explorerUrls.blockchair}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <code>{truncHash(mainnetBridgeData.stage2ZcashShieldSendTo1Click.txid)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                      {' · '}
+                      <a
+                        href={mainnetBridgeData.stage2ZcashShieldSendTo1Click.explorerUrls.zcashexplorer}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        zcashexplorer
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>3 · BSC Mainnet Settlement</strong>
+                    </td>
+                    <td>
+                      1Click <strong>{mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.status}</strong> in{' '}
+                      <strong>1m 40s</strong> (<code>{mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.slippageBps} bps</code>{' '}
+                      positive slippage) · Block{' '}
+                      <code>#{mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.bscBlockNumber.toLocaleString('en-US')}</code>{' '}
+                      (<code>status: {mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.bscReceiptStatus}</code>) ·{' '}
+                      <strong>
+                        {Number(mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.amountOutFormatted).toFixed(6)}{' '}
+                        {mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.assetSymbol}
+                      </strong>{' '}
+                      → <code>{truncHash(mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.recipient)}</code>
+                    </td>
+                    <td>
+                      <a
+                        href={mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.bscExplorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <code>{truncHash(mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.bscTxHash)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                      {' · '}
+                      <a
+                        href={mainnetBridgeData.stage3OneClickAndBscMainnetSettlement.oneClickStatusUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        1Click API
+                      </a>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="doc-cards" style={{ marginTop: '1.2rem' }}>
+            <article className="doc-card">
+              <p className="kicker">Optional Zcash Testnet (TAZ) OP_SHA256 P2SH HTLC</p>
+              <h3 style={{ marginTop: '0.2rem' }}>
+                Status: {zcashHtlcData.status} (Self-test {zcashHtlcData.selfTestPassed ? 'PASS' : 'PENDING'})
+              </h3>
+              <p>
+                Format: <strong>{zcashHtlcData.txVersion}</strong> · Branch:{' '}
+                <code>{zcashHtlcData.consensusBranchId}</code> (NU7).
+                <br />
+                Funding (<code>tm...</code>): <code>{zcashHtlcData.fundingAddress}</code>
+                <br />
+                P2SH (<code>t2...</code>): <code>{zcashHtlcData.p2shPreview?.p2shAddress ?? '—'}</code>
+              </p>
+              {zcashHtlcData.status !== 'broadcast_verified' ? (
+                <>
+                  <p style={{ marginBottom: '0.6rem' }}>{zcashHtlcData.faucetComplianceNote}</p>
+                  <CopyValue
+                    value={zcashHtlcData.broadcastCommand ?? 'node scripts/zcash-testnet-htlc.mjs --broadcast'}
+                    label="Zcash broadcast command"
+                  />
+                </>
+              ) : null}
+            </article>
           </div>
         </section>
 

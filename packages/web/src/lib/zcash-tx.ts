@@ -23,6 +23,7 @@ export interface ZcashTxInspection {
   timestamp: string | null;
   confirmations: number | null;
   feeZatoshis: number | null;
+  shieldedValueDeltaZatoshis?: number | null;
   counts: ZcashPoolCounts;
   explorerUrls: {
     blockchair: string;
@@ -78,16 +79,43 @@ function parseBlockchairResponse(
   const inputs = Array.isArray(entry.inputs) ? entry.inputs : [];
   const outputs = Array.isArray(entry.outputs) ? entry.outputs : [];
 
+  const shieldedValueDelta =
+    typeof tx.shielded_value_delta === 'number' && Number.isFinite(tx.shielded_value_delta)
+      ? tx.shielded_value_delta
+      : null;
+  const version = typeof tx.version === 'number' ? tx.version : 0;
+
+  let shieldedSpends =
+    asCount(tx.vshielded_spend_count) ||
+    asCount(tx.vjoinsplit_count) ||
+    asCount(tx.has_shielded_inputs);
+  let shieldedOutputs =
+    asCount(tx.vshielded_output_count) || asCount(tx.has_shielded_outputs);
+  let orchardActions = asCount(tx.orchard_action_count);
+
+  const transparentInputs = Math.max(asCount(tx.input_count), inputs.length);
+  const transparentOutputs = Math.max(asCount(tx.output_count), outputs.length);
+
+  if (shieldedSpends + shieldedOutputs + orchardActions === 0) {
+    if (shieldedValueDelta !== null && shieldedValueDelta !== 0) {
+      if (version >= 5) {
+        orchardActions = 1;
+      } else if (shieldedValueDelta < 0) {
+        shieldedSpends = 1;
+      } else {
+        shieldedOutputs = 1;
+      }
+    } else if (version >= 5 && transparentInputs === 0 && transparentOutputs === 0) {
+      orchardActions = 1;
+    }
+  }
+
   const counts: ZcashPoolCounts = {
-    transparentInputs: Math.max(asCount(tx.input_count), inputs.length),
-    transparentOutputs: Math.max(asCount(tx.output_count), outputs.length),
-    shieldedSpends:
-      asCount(tx.vshielded_spend_count) ||
-      asCount(tx.vjoinsplit_count) ||
-      asCount(tx.has_shielded_inputs),
-    shieldedOutputs:
-      asCount(tx.vshielded_output_count) || asCount(tx.has_shielded_outputs),
-    orchardActions: asCount(tx.orchard_action_count),
+    transparentInputs,
+    transparentOutputs,
+    shieldedSpends,
+    shieldedOutputs,
+    orchardActions,
   };
 
   return {
@@ -99,6 +127,7 @@ function parseBlockchairResponse(
     timestamp: typeof tx.time === 'string' ? tx.time : null,
     confirmations: null,
     feeZatoshis: typeof tx.fee === 'number' ? tx.fee : null,
+    shieldedValueDeltaZatoshis: shieldedValueDelta,
     counts,
     explorerUrls: buildExplorerUrls(txid),
   };

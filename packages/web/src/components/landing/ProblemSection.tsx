@@ -5,8 +5,8 @@ import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 
 const problems = [
   {
-    title: 'Shielded ZEC earns nothing sitting still',
-    text: 'A shielded balance keeps your savings private. Left in the wallet it earns 0% interest, so privacy quietly costs you the yield.',
+    title: 'Shielded ZEC earns ~0% sitting still',
+    text: 'A shielded balance keeps your savings private, but native borrow demand is low: app.zknoir.com/lending held 7.38K ZEC ($6.11M) at <0.01% APY (2.16% utilization, 29 Dec 2026). NoirYield pairs with NoirWallet to unlock real Venus stablecoin yield.',
   },
   {
     title: 'Public DeFi shows everyone your position',

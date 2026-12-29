@@ -18,7 +18,7 @@ export function HeroSection() {
         <div>
           <span className="hero-status-pill">
             <ShieldCheck size={14} aria-hidden="true" />
-            BSC Testnet 97 · Astra Audit GO · 128/128 Tests
+            BSC Testnet 97 · Astra Audit GO · 129/129 Tests
           </span>
           <h1 id="overview-title">Private savings, real DeFi yield.</h1>
           <p className="dek">
@@ -62,7 +62,7 @@ export function HeroSection() {
         </div>
         <div>
           <dt>Automated test suite</dt>
-          <dd>128 / 128 PASS</dd>
+          <dd>129 / 129 PASS</dd>
         </div>
         <div>
           <dt>Security &amp; Sourcify</dt>

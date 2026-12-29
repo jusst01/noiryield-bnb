@@ -809,6 +809,75 @@ describe('/api/zcash/tx', () => {
     expect(body.explorerUrls.blockchair).toContain(VALID_TXID);
     expect(body.explorerUrls.zcashexplorer).toContain(VALID_TXID);
   });
+
+  it('infers Orchard actions from Blockchair v6 shielded_value_delta for shielding and deshielding TXs', async () => {
+    const deshieldTxid = 'b'.repeat(64);
+    const shieldTxid = 'c'.repeat(64);
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              [deshieldTxid]: {
+                transaction: {
+                  hash: deshieldTxid,
+                  block_id: 3726830,
+                  time: '2026-12-29 05:59:02',
+                  version: 6,
+                  fee: 3600,
+                  input_count: 0,
+                  output_count: 1,
+                  shielded_value_delta: -383600,
+                },
+                inputs: [],
+                outputs: [{}],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              [shieldTxid]: {
+                transaction: {
+                  hash: shieldTxid,
+                  block_id: 3726777,
+                  time: '2026-12-29 05:40:23',
+                  version: 6,
+                  fee: 15000,
+                  input_count: 2,
+                  output_count: 1,
+                  shielded_value_delta: 542880,
+                },
+                inputs: [{}, {}],
+                outputs: [{}],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    setZcashTxFetch(mockFetch);
+
+    const r1 = await handleZcashTx(new Request(`http://localhost/api/zcash/tx?txid=${deshieldTxid}`));
+    expect(r1.status).toBe(200);
+    const b1 = await r1.json();
+    expect(b1.exposure).toBe('mixed');
+    expect(b1.counts.orchardActions).toBe(1);
+    expect(b1.counts.transparentInputs).toBe(0);
+    expect(b1.shieldedValueDeltaZatoshis).toBe(-383600);
+
+    const r2 = await handleZcashTx(new Request(`http://localhost/api/zcash/tx?txid=${shieldTxid}`));
+    expect(r2.status).toBe(200);
+    const b2 = await r2.json();
+    expect(b2.exposure).toBe('mixed');
+    expect(b2.counts.orchardActions).toBe(1);
+    expect(b2.shieldedValueDeltaZatoshis).toBe(542880);
+  });
 });
 
 describe('/api/oneclick/quote and /api/oneclick/status', () => {

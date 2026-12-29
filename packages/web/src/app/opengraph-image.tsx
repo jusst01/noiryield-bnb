@@ -71,7 +71,7 @@ export default function OpenGraphImage() {
             fontSize: 20,
           }}
         >
-          <span>128/128 Tests · Astra Audit GO · Sourcify exact_match</span>
+          <span>129/129 Tests · Astra Audit GO · Sourcify exact_match</span>
           <span style={{ color: '#EDF4F0' }}>noiryield-bnb-jusst.vercel.app</span>
         </div>
       </div>

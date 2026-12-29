@@ -51,7 +51,7 @@ const cards = [
     span: 7,
     num: 'Live V3.3 deployment · Chain 97',
     title: 'Deployed, source-verified, and red-team hardened',
-    body: 'Active vBNB vault (V3.2, Astra BNB-2612-013 GO) plus BEP-20 stablecoin vault (demo token + mock Venus on Chain 97; real Venus vUSDC/vUSDT fork-proven at block #141692353). Sourcify v2 reports 6/6 + 4/4 exact_match and 128/128 tests (54/24/13/37).',
+    body: 'Active vBNB vault (V3.2, Astra BNB-2612-013 GO), BEP-20 stablecoin vault (real Venus vUSDC/vUSDT fork-proven at block #141692353), plus live Mainnet Zcash Shielded → BSC Mainnet USDC proof (0x17d7…7327, block #142,124,216). Sourcify v2 reports 6/6 + 4/4 exact_match and 129/129 tests (54/24/13/38).',
     extra: 'vault' as const,
     link: { href: '/proof', text: 'Open the full Proof Ledger (/proof)' },
   },

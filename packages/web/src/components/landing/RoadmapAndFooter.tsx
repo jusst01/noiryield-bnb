@@ -28,7 +28,7 @@ const usecases = [
     span: 7,
     who: 'Builders and judges',
     title: 'Verify everything without a key',
-    body: 'Sourcify exact_match on both vaults (6/6 + 4/4), 128/128 automated tests, 6 live Attack Lab controls, /verify independent receipt checker, and verify:live 33/33.',
+    body: 'Sourcify exact_match on both vaults (6/6 + 4/4), 129/129 automated tests, 6 live Attack Lab controls, /verify independent receipt checker, and verify:live 33/33.',
     cta: { href: '/proof', text: 'Open Proof Ledger' },
   },
 ];
@@ -36,7 +36,7 @@ const usecases = [
 const phases = [
   {
     name: 'Shipped on testnet & fork-proven',
-    body: 'NoirYield V3.2 vBNB vault + V3.3 ERC-20 USDC/USDT vault live on Chain 97 (Sourcify 6/6 + 4/4), Astra GO (0C/0H/0M/0L), verify:live 33/33, 128/128 tests, BSC Mainnet fork verified on real vUSDC & vUSDT.',
+    body: 'NoirYield V3.2 vBNB vault + V3.3 ERC-20 USDC/USDT vault live on Chain 97 (Sourcify 6/6 + 4/4), Astra GO (0C/0H/0M/0L), verify:live 33/33, 129/129 tests, BSC Mainnet fork verified on real vUSDC & vUSDT.',
     done: true,
     tag: 'Live now',
   },

@@ -1,0 +1,82 @@
+{
+  "status": "verified_on_chain",
+  "executedAtUtc": "2026-12-29T06:00:42.000Z",
+  "route": "NoirWallet Shielded ZEC (Zcash Mainnet) → NEAR Intents 1Click (dry: false) → BSC Mainnet USDC (Chain 56)",
+  "stage1ZcashShielding": {
+    "txid": "2bdf76f2e68d871fdc2d67be8c9d8ce34db71481b3ea806f0c9b21b74c118ac7",
+    "blockHeight": 3726777,
+    "timestampUtc": "2026-12-29T05:40:23Z",
+    "txVersion": 6,
+    "sizeBytes": 6340,
+    "shieldedValueDeltaZatoshis": 542880,
+    "explorerUrls": {
+      "blockchair": "https://blockchair.com/zcash/transaction/2bdf76f2e68d871fdc2d67be8c9d8ce34db71481b3ea806f0c9b21b74c118ac7",
+      "zcashexplorer": "https://mainnet.zcashexplorer.app/transactions/2bdf76f2e68d871fdc2d67be8c9d8ce34db71481b3ea806f0c9b21b74c118ac7",
+      "privateZecblock": "https://private.zecblock.com/#tx=2bdf76f2e68d871fdc2d67be8c9d8ce34db71481b3ea806f0c9b21b74c118ac7"
+    }
+  },
+  "stage2ZcashShieldSendTo1Click": {
+    "txid": "12870ca71fb7c7bf48fcaebcf4db76766784f5be3177843e39ee07e8e4ae339e",
+    "blockHeight": 3726830,
+    "timestampUtc": "2026-12-29T05:59:02Z",
+    "txVersion": 6,
+    "sizeBytes": 9200,
+    "transparentInputs": 0,
+    "transparentOutputs": 1,
+    "feeZatoshis": 3600,
+    "shieldedValueDeltaZatoshis": -383600,
+    "depositAddress": "t1ashYCDQzZmC1ZCm9N5kVJ67aL2TejgKui",
+    "refundAddress": "t1M2TFDb1hVM6cw7AcuzFKtxdRBnGnGp1cK",
+    "amountInZatoshis": "380000",
+    "amountInFormatted": "0.0038",
+    "amountInUsd": "3.129338",
+    "explorerUrls": {
+      "blockchair": "https://blockchair.com/zcash/transaction/12870ca71fb7c7bf48fcaebcf4db76766784f5be3177843e39ee07e8e4ae339e",
+      "zcashexplorer": "https://mainnet.zcashexplorer.app/transactions/12870ca71fb7c7bf48fcaebcf4db76766784f5be3177843e39ee07e8e4ae339e",
+      "privateZecblock": "https://private.zecblock.com/#tx=12870ca71fb7c7bf48fcaebcf4db76766784f5be3177843e39ee07e8e4ae339e"
+    }
+  },
+  "stage3OneClickAndBscMainnetSettlement": {
+    "status": "SUCCESS",
+    "updatedAtUtc": "2026-12-29T06:00:42.000Z",
+    "settlementSecondsFromZcashBlock": 100,
+    "oneClickStatusUrl": "https://1click.chaindefuser.com/v0/status?depositAddress=t1ashYCDQzZmC1ZCm9N5kVJ67aL2TejgKui",
+    "quoteSignature": "ed25519:5WZBivfq979uU1Sb4QvDvG47DCKgtrb74DJPML7LntH7KEkXr25xUKaG4DN7bNGuenF3MsQ8UmwnticwSRsTQyd3",
+    "intentHashes": [
+      "VPEib29iS3zUuJMUfYjxX5k7k5DE1d8x2ZHaM3xLzx8",
+      "Ch1Zbiq5rAm3sFHjaUn9aKZKfTayMQXi5Cvn48NigVo5"
+    ],
+    "nearTxHashes": [
+      "CfLxZG1zTovunoRWoSj7nAgMwBeT2zsaz52XeMWdwsFa",
+      "9x9Uw8WVT9CU4Ah4s97TDhQHQ6u45LkapLrh1j3UBZJZ",
+      "G8xrHEixQaAcHCCCghrFsDSitvkR4vLXkPVzKuKcsctV",
+      "9EbBTV4FUPwDJCPARGuSzU3PYZgqjwCcx6uMYuxCSCoJ"
+    ],
+    "bscChainId": 56,
+    "bscTxHash": "0x17d763ef4ff6ba16ab1cbdb605f02e7a2e73ebe09a14f5911c20050a37517327",
+    "bscBlockNumber": 142124216,
+    "bscReceiptStatus": "0x1",
+    "assetSymbol": "USDC",
+    "assetContract": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+    "amountOutRaw": "3103925629595397293",
+    "amountOutFormatted": "3.103925629595397293",
+    "amountOutUsd": "3.102972724427",
+    "slippageBps": -9,
+    "recipient": "0xac7e877ebBa85AC08417e6934ff4723A94A0f6cd",
+    "bscExplorerUrl": "https://bscscan.com/tx/0x17d763ef4ff6ba16ab1cbdb605f02e7a2e73ebe09a14f5911c20050a37517327"
+  },
+  "noirWalletLendingSnapshot": {
+    "observedAtUtc": "2026-12-29T05:48:00Z",
+    "sourceUrl": "https://app.zknoir.com/lending",
+    "zecSupplied": "7.38K ZEC",
+    "zecSuppliedUsd": "$6.11M",
+    "zecSupplyApyDisplay": "<0.01%",
+    "noirWalletExtensionAprDisplay": "0.00%",
+    "zecBorrowed": "159.7 ZEC",
+    "zecBorrowedUsd": "$132.10K",
+    "zecUtilizationPct": 2.16,
+    "zecBorrowApyPct": 0.31,
+    "platformDailyRewardsUsd": 0,
+    "framing": "Complementary BNB Chain yield rail for NoirWallet: native ZEC borrow demand is currently low (2.16% utilization), so NoirYield pairs with NoirWallet to route shielded ZEC into Venus stablecoin markets (3.54%–3.77% 90d avg, >350x higher) without EOA balance doxxing."
+  }
+}
