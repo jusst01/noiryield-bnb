@@ -56,6 +56,6 @@ describe('pre-launch security headers & crawl metadata', () => {
 
     const entries = sitemap();
     const urls = entries.map((e) => new URL(e.url).pathname);
-    expect(urls).toEqual(['/', '/app', '/proof', '/docs']);
+    expect(urls).toEqual(['/', '/app', '/proof', '/docs', '/verify']);
   });
 });

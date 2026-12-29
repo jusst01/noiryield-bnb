@@ -5,7 +5,7 @@
   "chainId": 97,
   "targetHarvestWindow": "2027-01-12 to 2027-01-13 (pure organic Venus accrual, zero donateYield)",
   "active": true,
-  "updatedAt": "2026-12-28T00:15:02.013Z",
+  "updatedAt": "2026-12-29T00:15:01.838Z",
   "note": {
     "depositTxHash": "0xd9dabc1d531f72966b35d05ee35866d06f37565c6900715b0df715a0b4bd2964",
     "blockNumber": 150581590,
@@ -83,6 +83,23 @@
       "totalShares": "10499993723703006633",
       "noteRedeemableWei": "10029354461703973",
       "accruedWei": "29354461703973",
+      "leafExists": true,
+      "nullifierSpent": false
+    },
+    {
+      "dateUtc": "2026-12-29",
+      "recordedAt": "2026-12-29T00:15:01.838Z",
+      "blockNumber": 151204097,
+      "blockTimestamp": "2026-12-29T00:15:01.000Z",
+      "exchangeRateStored": "12017647952452171442883810598",
+      "exchangeRateDelta": "50860594363226220509932854",
+      "supplyRatePerBlock": "5024257989",
+      "supplyApyPct": 5.4231,
+      "sharePriceRay": "1004250201009208927923082592",
+      "totalManagedAssetsWei": "12546460515303924",
+      "totalShares": "12493361218843185009",
+      "noteRedeemableWei": "10042499440874821",
+      "accruedWei": "42499440874821",
       "leafExists": true,
       "nullifierSpent": false
     }
