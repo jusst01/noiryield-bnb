@@ -107,6 +107,7 @@ export function VaultWorkspace({
   } = useNoirYield();
 
   const [selectedPool, setSelectedPool] = useState<'BNB' | 'USDC'>('BNB');
+  const [vaultView, setVaultView] = useState<'demo' | 'manual' | 'wallets'>('demo');
   const [flowSteps, setFlowSteps] = useState<FlowStepStatus[]>(INITIAL_FLOW_STEPS);
   const [flowRunning, setFlowRunning] = useState(false);
   const [flowBanner, setFlowBanner] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
@@ -957,41 +958,74 @@ export function VaultWorkspace({
   };
 
   return (
-    <div className="ny-fade-enter space-y-6">
-      {/* MULTI-ASSET SHIELDED POOL SELECTOR */}
-      <div
-        className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-2"
-        role="tablist"
-        aria-label="Select shielded yield vault pool"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={selectedPool === 'BNB'}
-          onClick={() => setSelectedPool('BNB')}
-          className={`flex-1 rounded-lg px-4 py-2.5 text-left text-sm font-medium transition ${
-            selectedPool === 'BNB'
-              ? 'bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/40'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] border border-transparent'
-          }`}
+    <div className="ny-fade-enter space-y-5">
+      {/* COMPACT TOOLBAR: POOL SELECTOR + TASK SUB-NAV */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div
+          className="studio-subnav w-fit"
+          role="tablist"
+          aria-label="Select shielded yield vault pool"
         >
-          <strong>BNB Shielded Vault</strong>{' '}
-          <span className="ml-1 text-xs opacity-80">Venus vBNB · Live Chain 97</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={selectedPool === 'USDC'}
-          onClick={() => setSelectedPool('USDC')}
-          className={`flex-1 rounded-lg px-4 py-2.5 text-left text-sm font-medium transition ${
-            selectedPool === 'USDC'
-              ? 'bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/40'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] border border-transparent'
-          }`}
-        >
-          <strong>USDC Shielded Vault</strong>{' '}
-          <span className="ml-1 text-xs opacity-80">BEP-20 · Venus vUSDC 3.77% Mainnet APY</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedPool === 'BNB'}
+            data-active={selectedPool === 'BNB' ? 'true' : 'false'}
+            onClick={() => setSelectedPool('BNB')}
+            className="studio-subnav-btn"
+          >
+            BNB · vBNB
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedPool === 'USDC'}
+            data-active={selectedPool === 'USDC' ? 'true' : 'false'}
+            onClick={() => setSelectedPool('USDC')}
+            className="studio-subnav-btn"
+          >
+            USDC · vUSDC
+          </button>
+        </div>
+
+        {selectedPool === 'BNB' && (
+          <div
+            className="studio-subnav"
+            role="tablist"
+            aria-label="BNB vault actions"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={vaultView === 'demo'}
+              data-active={vaultView === 'demo' ? 'true' : 'false'}
+              onClick={() => setVaultView('demo')}
+              className="studio-subnav-btn"
+            >
+              60s Live Demo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={vaultView === 'manual'}
+              data-active={vaultView === 'manual' ? 'true' : 'false'}
+              onClick={() => setVaultView('manual')}
+              className="studio-subnav-btn"
+            >
+              Deposit &amp; Harvest
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={vaultView === 'wallets'}
+              data-active={vaultView === 'wallets' ? 'true' : 'false'}
+              onClick={() => setVaultView('wallets')}
+              className="studio-subnav-btn"
+            >
+              Wallets &amp; Notes ({notes.length})
+            </button>
+          </div>
+        )}
       </div>
 
       {selectedPool === 'USDC' ? (
@@ -999,6 +1033,7 @@ export function VaultWorkspace({
       ) : (
         <>
       {/* 1-CLICK JUDGE LIVE FLOW — PRIMARY EMPHASIS PANEL */}
+      {vaultView === 'demo' && (
       <section className="ny-panel flow-hero p-5 sm:p-6" id="oneclick-flow">
         <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="max-w-2xl">
@@ -1152,40 +1187,33 @@ export function VaultWorkspace({
             )}
           </div>
         )}
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4 text-xs">
+          <span className="text-[var(--text-muted)]">Need manual steps or your own wallet?</span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setVaultView('manual')}
+              className="ny-btn ny-btn-secondary px-3 py-1.5 text-xs"
+            >
+              Open Manual Deposit &amp; Exit
+            </button>
+            <button
+              type="button"
+              onClick={() => setVaultView('wallets')}
+              className="ny-btn ny-btn-ghost px-3 py-1.5 text-xs"
+            >
+              Wallets &amp; Notes ({notes.length})
+            </button>
+          </div>
+        </div>
       </section>
+      )}
 
       {/* DUAL-SDK WALLET CONNECTION STRIP */}
-      <details className="ny-panel wallet-advanced p-5">
-        <summary className="cursor-pointer font-semibold">
-          <span>Advanced, optional: connect your own wallet</span>
-          <span className="ny-badge ny-badge-neutral">Not needed for the demo</span>
-        </summary>
-        <div className="wallet-compare">
-          <article data-main="true">
-            <strong>Demo path (recommended first)</strong>
-            <p>
-              The 1-click flow above uses sponsored testnet money and a throwaway signer in your
-              browser. No install, no seed phrase, nothing real at risk. This is how judges and
-              first-time visitors should start.
-            </p>
-            <ul>
-              <li>Best for: seeing the full journey in about a minute.</li>
-              <li>Your real wallets are never touched.</li>
-            </ul>
-          </article>
-          <article>
-            <strong>Your own wallet (this panel)</strong>
-            <p>
-              Connect Noir Wallet or a BSC wallet when you want to sign with your own keys: fund
-              from your shielded Zcash balance, or deposit testnet BNB you control.
-            </p>
-            <ul>
-              <li>Best for: testing the real signing path end to end.</li>
-              <li>Still testnet only. Never send mainnet funds here.</li>
-            </ul>
-          </article>
-        </div>
-      <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {vaultView === 'wallets' && (
+      <div className="space-y-5">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Zcash Dual-SDK Panel */}
         <div className="ny-panel p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1385,9 +1413,13 @@ export function VaultWorkspace({
           )}
         </div>
       </section>
-      </details>
+
+      {/* BROWSER-RAM SHIELDED NOTE VAULT & BACKUP/RESTORE */}
+      </div>
+      )}
 
       {/* INTERACTIVE DEPOSIT & PARTIAL HARVEST / PRIVATE EXIT */}
+      {vaultView === 'manual' && (
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Deposit Column */}
         <div className="ny-panel flex flex-col justify-between p-5 lg:col-span-5">
@@ -1733,8 +1765,10 @@ export function VaultWorkspace({
           </div>
         </div>
       </section>
+      )}
 
       {/* BROWSER-RAM SHIELDED NOTE VAULT & BACKUP/RESTORE */}
+      {vaultView === 'wallets' && (
       <section className="ny-panel p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
@@ -1904,6 +1938,7 @@ export function VaultWorkspace({
           </div>
         )}
       </section>
+      )}
         </>
       )}
     </div>

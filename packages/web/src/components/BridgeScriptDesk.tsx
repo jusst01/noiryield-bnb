@@ -123,6 +123,7 @@ export function BridgeScriptDesk({
   } = useNoirYield();
 
   // 1Click Quote Desk state
+  const [bridgeView, setBridgeView] = useState<'oneclick' | 'zip321' | 'htlc'>('oneclick');
   const [direction, setDirection] = useState<QuoteDirection>('ZEC_TO_BNB');
   const [quoteAmount, setQuoteAmount] = useState('10000000');
   const [quoteRecipient, setQuoteRecipient] = useState(
@@ -666,8 +667,43 @@ export function BridgeScriptDesk({
   const memoOverLimit = memoPreview.utf8Bytes > MAX_ZIP302_MEMO_BYTES;
 
   return (
-    <div className="ny-fade-enter space-y-6">
+    <div className="ny-fade-enter space-y-5">
+      {/* SUB-NAV: ONE FOCUSED BRIDGE TOOL AT A TIME */}
+      <div className="studio-subnav" role="tablist" aria-label="Bridge and script tools">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={bridgeView === 'oneclick'}
+          data-active={bridgeView === 'oneclick' ? 'true' : 'false'}
+          onClick={() => setBridgeView('oneclick')}
+          className="studio-subnav-btn"
+        >
+          1Click Swap (ZEC ↔ BNB/USDC)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={bridgeView === 'zip321'}
+          data-active={bridgeView === 'zip321' ? 'true' : 'false'}
+          onClick={() => setBridgeView('zip321')}
+          className="studio-subnav-btn"
+        >
+          ZIP-321 Payment QR
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={bridgeView === 'htlc'}
+          data-active={bridgeView === 'htlc' ? 'true' : 'false'}
+          onClick={() => setBridgeView('htlc')}
+          className="studio-subnav-btn"
+        >
+          HTLC Atomic Script
+        </button>
+      </div>
+
       {/* SECTION 1: LIVE BIDIRECTIONAL 1CLICK QUOTE DESK */}
+      {bridgeView === 'oneclick' && (
       <section className="ny-panel p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
@@ -924,8 +960,10 @@ export function BridgeScriptDesk({
           </pre>
         )}
       </section>
+      )}
 
       {/* SECTION 2: ZIP-321 QR + 512B ZIP-302 MEMO STUDIO */}
+      {bridgeView === 'zip321' && (
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="ny-panel p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1158,8 +1196,10 @@ export function BridgeScriptDesk({
           </div>
         </div>
       </section>
+      )}
 
       {/* SECTION 3: NATIVE ZCASH OP_SHA256 + OP_CLTV P2SH COMPILER & ATOMIC LOCK DEMO */}
+      {bridgeView === 'htlc' && (
       <section className="ny-panel p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
@@ -1423,6 +1463,7 @@ OP_ENDIF`}
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

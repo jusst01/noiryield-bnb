@@ -10,9 +10,9 @@
    Motion: transform+opacity only, ease-out, under 300ms, reduced-motion safe. */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, MousePointerClick } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, MousePointerClick } from 'lucide-react';
 
-/** Plain-language intro shown before any click in a panel. */
+/** Plain-language intro shown before any click in a panel, kept calm and compact. */
 export function PlainIntro({
   what,
   youDo,
@@ -26,27 +26,40 @@ export function PlainIntro({
 }) {
   return (
     <div className="plain-intro">
-      <p>{what}</p>
-      <dl className="plain-facts">
-        <div>
-          <dt>
-            <MousePointerClick size={13} aria-hidden="true" /> What you do
-          </dt>
-          <dd>{youDo}</dd>
-        </div>
-        <div>
-          <dt>
-            <Eye size={13} aria-hidden="true" /> Everyone sees
-          </dt>
-          <dd>{everyoneSees}</dd>
-        </div>
-        <div>
-          <dt>
-            <EyeOff size={13} aria-hidden="true" /> Only you know
-          </dt>
-          <dd>{onlyYouKnow}</dd>
-        </div>
-      </dl>
+      <p className="plain-intro-summary">{what}</p>
+      <details className="plain-details">
+        <summary>
+          <span className="inline-flex items-center gap-2">
+            <span className="font-medium text-[var(--text-primary)]">Privacy breakdown</span>
+            <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]" aria-hidden="true">
+              <MousePointerClick size={12} />
+              <Eye size={12} />
+              <EyeOff size={12} />
+            </span>
+          </span>
+          <ChevronDown size={14} className="plain-details-chevron" aria-hidden="true" />
+        </summary>
+        <dl className="plain-facts">
+          <div>
+            <dt>
+              <MousePointerClick size={13} aria-hidden="true" /> What you do
+            </dt>
+            <dd>{youDo}</dd>
+          </div>
+          <div>
+            <dt>
+              <Eye size={13} aria-hidden="true" /> Everyone sees
+            </dt>
+            <dd>{everyoneSees}</dd>
+          </div>
+          <div>
+            <dt>
+              <EyeOff size={13} aria-hidden="true" /> Only you know
+            </dt>
+            <dd>{onlyYouKnow}</dd>
+          </div>
+        </dl>
+      </details>
     </div>
   );
 }

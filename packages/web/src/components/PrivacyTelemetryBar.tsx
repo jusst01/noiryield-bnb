@@ -74,121 +74,96 @@ export function PrivacyTelemetryBar() {
       : `${merkleTree.leaves.length} local leaves`;
 
   return (
-    <header className="border-b border-[var(--border-subtle)] bg-[#0B0D12]">
-      <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6">
-        <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-          {/* LEFT ZONE — PRIVATE IN BROWSER RAM / ZCASH SHIELDED */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] px-3.5 py-2">
-            <div className="flex min-w-0 items-center gap-2.5">
+    <header className="border-b border-[var(--border-subtle)] bg-[#0b0e14]">
+      <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* LEFT CLUSTER — PRIVATE IN BROWSER RAM */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
               <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F4B728]/15 text-[var(--accent-zcash)]"
+                className="h-2 w-2 rounded-full bg-[var(--status-verified)]"
                 aria-hidden="true"
-              >
-                <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold tracking-[0.05em] text-[var(--accent-zcash)] uppercase">
-                    Private · Browser RAM
-                  </span>
-                  <span
-                    className={`ny-badge ${
-                      zcashAdapterKind === 'noir'
-                        ? 'ny-badge-verified'
-                        : zcashAdapterKind === 'sandbox'
-                          ? 'ny-badge-amber'
-                          : 'ny-badge-neutral'
-                    }`}
-                  >
-                    {zcashBadgeLabel}
-                  </span>
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--text-secondary)]">
-                  <span className="font-mono text-[var(--text-primary)]" title={zcashSnapshot?.shieldedAddress ?? undefined}>
-                    {zcashAddressDisplay}
-                  </span>
-                  <span className="ny-num">
-                    {activeNotes.length} active note{activeNotes.length === 1 ? '' : 's'}
-                  </span>
-                  {primaryNote && (
-                    <span className="hidden font-mono text-[var(--text-muted)] sm:inline">
-                      vk:{shortHex(primaryNote.viewingKey, 6, 4)}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div
-              className="ny-badge ny-badge-verified ny-num shrink-0"
+              />
+              <Lock className="h-3 w-3 text-[var(--accent-zcash)]" strokeWidth={1.75} aria-hidden="true" />
+              <span>Private RAM</span>
+            </span>
+            <span
+              className="ny-badge ny-badge-verified ny-num"
               title="spendSecret, noteSalt, and Merkle paths remain exclusively inside client WebAssembly memory."
             >
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
               <span>{bytesSecretSentToServer}B secret sent</span>
-            </div>
+            </span>
+            <span
+              className={`ny-badge ${
+                zcashAdapterKind === 'noir'
+                  ? 'ny-badge-verified'
+                  : zcashAdapterKind === 'sandbox'
+                    ? 'ny-badge-amber'
+                    : 'ny-badge-neutral'
+              }`}
+            >
+              {zcashBadgeLabel}
+            </span>
+            <span
+              className="font-mono text-[var(--text-secondary)]"
+              title={zcashSnapshot?.shieldedAddress ?? undefined}
+            >
+              {zcashAddressDisplay}
+            </span>
+            <span className="ny-num text-[var(--text-muted)]">
+              {activeNotes.length} active note{activeNotes.length === 1 ? '' : 's'}
+            </span>
+            {primaryNote && (
+              <span className="hidden font-mono text-[var(--text-muted)] xl:inline">
+                vk:{shortHex(primaryNote.viewingKey, 6, 4)}
+              </span>
+            )}
           </div>
 
           {/* CENTER BOUNDARY MARKER */}
-          <div className="hidden items-center justify-center lg:flex">
-            <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
-              <Cpu className="h-3.5 w-3.5 text-[var(--accent-zcash)]" strokeWidth={1.75} />
-              <span className="whitespace-nowrap">BN254 Groth16 Only</span>
-              <ArrowRight className="h-3 w-3 text-[var(--text-muted)]" strokeWidth={1.75} />
-            </div>
+          <div className="hidden items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] lg:flex">
+            <Cpu className="h-3 w-3 text-[var(--accent-zcash)]" strokeWidth={1.75} />
+            <span className="whitespace-nowrap">BN254 Groth16</span>
+            <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
           </div>
 
-          {/* RIGHT ZONE — PUBLIC ON BSC TESTNET (CHAIN 97) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F0B90B]/12 text-[var(--accent-bnb)]"
-                aria-hidden="true"
-              >
-                <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold tracking-[0.05em] text-[var(--accent-bnb)] uppercase">
-                    Public · BSC Testnet 97
-                  </span>
-                  <span
-                    className={`ny-badge ${
-                      telemetry.vault.deployed ? 'ny-badge-verified' : 'ny-badge-bnb'
-                    }`}
-                  >
-                    {telemetry.vault.deployed
-                      ? 'LIVE VAULT'
-                      : 'LIVE VENUS · PRE-DEPLOY WASM'}
-                  </span>
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--text-secondary)]">
-                  <span className="ny-num">
-                    Venus vBNB APY:{' '}
-                    <strong className="font-semibold text-[var(--status-verified-text)]">
-                      {supplyApyDisplay}
-                    </strong>
-                  </span>
-                  <span className="ny-num font-mono text-[var(--text-primary)]">
-                    {blockDisplay}
-                  </span>
-                  <span className="hidden ny-num text-[var(--text-muted)] xl:inline">
-                    {totalManagedDisplay}
-                  </span>
-                  <span
-                    className="hidden font-mono text-[var(--text-muted)] sm:inline"
-                    title={`Depth-12 Poseidon Root: ${activeRoot.toString()}`}
-                  >
-                    root:{shortHex(activeRoot, 6, 4)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
+          {/* RIGHT CLUSTER — PUBLIC ON BSC TESTNET (CHAIN 97) */}
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+              <Globe className="h-3 w-3 text-[var(--accent-bnb)]" strokeWidth={1.75} aria-hidden="true" />
+              <span>Chain 97</span>
+            </span>
+            <span
+              className={`ny-badge ${
+                telemetry.vault.deployed ? 'ny-badge-verified' : 'ny-badge-bnb'
+              }`}
+            >
+              {telemetry.vault.deployed ? 'LIVE VAULT' : 'PRE-DEPLOY'}
+            </span>
+            <span className="ny-num text-[var(--text-secondary)]">
+              Venus vBNB APY:{' '}
+              <strong className="font-semibold text-[var(--status-verified-text)]">
+                {supplyApyDisplay}
+              </strong>
+            </span>
+            <span className="ny-num font-mono text-[var(--text-primary)]">
+              {blockDisplay}
+            </span>
+            <span className="hidden ny-num text-[var(--text-muted)] xl:inline">
+              {totalManagedDisplay}
+            </span>
+            <span
+              className="hidden font-mono text-[var(--text-muted)] 2xl:inline"
+              title={`Depth-12 Poseidon Root: ${activeRoot.toString()}`}
+            >
+              root:{shortHex(activeRoot, 6, 4)}
+            </span>
             <button
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="ny-btn ny-btn-ghost h-11 w-11 shrink-0 p-0"
+              className="ny-btn ny-btn-ghost h-8 min-h-8 w-8 shrink-0 p-0"
               aria-label="Refresh live BSC Testnet and Venus vBNB telemetry"
               title="Refresh live Chain 97 RPC telemetry"
             >
@@ -200,7 +175,7 @@ export function PrivacyTelemetryBar() {
           </div>
         </div>
         {rpcDown && (
-          <div className="ny-banner ny-banner-warn mt-3" role="status" aria-live="polite">
+          <div className="ny-banner ny-banner-warn mt-2" role="status" aria-live="polite">
             <span>
               Chain 97 RPC is not answering right now
               {telemetry.lastUpdated

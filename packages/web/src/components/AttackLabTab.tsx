@@ -41,6 +41,7 @@ interface AttackResult {
 }
 
 export function AttackLabTab() {
+  const [labView, setLabView] = useState<'attacks' | 'telemetry'>('attacks');
   const {
     vaultConfig,
     publicClient,
@@ -676,8 +677,33 @@ export function AttackLabTab() {
   ];
 
   return (
-    <div className="ny-fade-enter space-y-6">
+    <div className="ny-fade-enter space-y-5">
+      {/* SUB-NAV: ATTACK CONTROLS VS VENUS TELEMETRY & SOURCIFY */}
+      <div className="studio-subnav" role="tablist" aria-label="Security lab views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={labView === 'attacks'}
+          data-active={labView === 'attacks' ? 'true' : 'false'}
+          onClick={() => setLabView('attacks')}
+          className="studio-subnav-btn"
+        >
+          6 Live Attack Controls
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={labView === 'telemetry'}
+          data-active={labView === 'telemetry' ? 'true' : 'false'}
+          onClick={() => setLabView('telemetry')}
+          className="studio-subnav-btn"
+        >
+          Venus Telemetry &amp; Sourcify (6/6)
+        </button>
+      </div>
+
       {/* SECTION 1: ADVERSARIAL NEGATIVE CONTROLS */}
+      {labView === 'attacks' && (
       <section className="ny-panel p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -885,8 +911,11 @@ export function AttackLabTab() {
           ))}
         </div>
       </section>
+      )}
 
       {/* SECTION 2: LIVE VENUS PROTOCOL vBNB ON-CHAIN TELEMETRY */}
+      {labView === 'telemetry' && (
+      <>
       <section className="ny-panel p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1118,6 +1147,8 @@ export function AttackLabTab() {
           </table>
         </div>
       </section>
+      </>
+      )}
     </div>
   );
 }

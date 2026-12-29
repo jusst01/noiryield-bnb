@@ -74,6 +74,7 @@ export function ViewingKeyAuditTab() {
     pushActivity,
   } = useNoirYield();
 
+  const [auditView, setAuditView] = useState<'prove' | 'inspect'>('prove');
   const [ephemeralPreviewNote, setEphemeralPreviewNote] = useState<ShieldedNote | null>(null);
 
   const targetNote: ShieldedNote | null = useMemo(() => {
@@ -489,8 +490,34 @@ ${lastAuditReceipt.canonicalMessage}
   };
 
   return (
-    <div className="ny-fade-enter space-y-6">
+    <div className="ny-fade-enter space-y-5">
+      {/* SUB-NAV: PROOF & RECEIPT VS TX INSPECTOR */}
+      <div className="studio-subnav" role="tablist" aria-label="Audit proof views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={auditView === 'prove'}
+          data-active={auditView === 'prove' ? 'true' : 'false'}
+          onClick={() => setAuditView('prove')}
+          className="studio-subnav-btn"
+        >
+          Generate Proof &amp; Receipt
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={auditView === 'inspect'}
+          data-active={auditView === 'inspect' ? 'true' : 'false'}
+          onClick={() => setAuditView('inspect')}
+          className="studio-subnav-btn"
+        >
+          Inspect Zcash &amp; BSC TX
+        </button>
+      </div>
+
       {/* SECTION 1: IN-BROWSER NOIRYIELDAUDIT GROTH16 PROVER */}
+      {auditView === 'prove' && (
+      <>
       <section className="ny-panel p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -846,8 +873,11 @@ ${lastAuditReceipt.canonicalMessage}
           </div>
         )}
       </section>
+      </>
+      )}
 
       {/* SECTION 3: SIDE-BY-SIDE LIVE ZCASH MAINNET + BSC TESTNET TX INSPECTOR */}
+      {auditView === 'inspect' && (
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Live Zcash Mainnet TX Inspector */}
         <div className="ny-panel p-5">
@@ -1110,6 +1140,7 @@ ${lastAuditReceipt.canonicalMessage}
           )}
         </div>
       </section>
+      )}
     </div>
   );
 }

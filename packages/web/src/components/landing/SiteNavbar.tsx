@@ -70,12 +70,12 @@ export function SiteNavbar() {
             );
           })}
           <Link
-            className="launch pressable"
+            className={pathname === '/app' ? 'studio-active-pill pressable' : 'launch pressable'}
             href="/app"
             onClick={() => setOpen(false)}
             aria-current={pathname === '/app' ? 'page' : undefined}
           >
-            Launch Studio
+            {pathname === '/app' ? 'Studio' : 'Launch Studio'}
           </Link>
         </nav>
       </div>

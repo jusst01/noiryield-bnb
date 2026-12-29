@@ -12,13 +12,18 @@ const STAGES = [
   { n: '4', title: 'Exit privately', plain: 'Withdraw the rest to a brand-new wallet with no history connecting it to you.' },
 ];
 
-export function GuidedStrip() {
-  const [open, setOpen] = useState(true);
+export function GuidedStrip({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <section className="guided-strip" aria-label="What this studio does">
       <button type="button" className="guided-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <span><strong>New here? This is a private savings account demo.</strong> One click below runs the full journey with testnet money, no wallet needed. That demo is the main path. Connecting your own wallet is optional and explained further down. Here is what will happen:</span>
-        <ChevronDown size={18} aria-hidden="true" data-open={open} />
+        <span className="flex flex-wrap items-center gap-2 text-sm">
+          <strong className="font-medium text-[var(--text-primary)]">
+            New here? See how the 4-step private yield flow works
+          </strong>
+          <span className="ny-badge ny-badge-neutral">4 steps</span>
+        </span>
+        <ChevronDown size={16} aria-hidden="true" data-open={open} />
       </button>
       {open && (
         <ol className="guided-stages">
