@@ -702,263 +702,316 @@ export function BridgeScriptDesk({
         </button>
       </div>
 
-      {/* SECTION 1: LIVE BIDIRECTIONAL 1CLICK QUOTE DESK */}
+      {/* SECTION 1: 2-COLUMN DEFI SWAP & STATUS WORKSPACE */}
       {bridgeView === 'oneclick' && (
-      <section className="ny-panel p-5 sm:p-6">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-                NEAR Intents 1Click Cross-Chain Quote Desk
-              </h2>
-              <span className="ny-badge ny-badge-verified">MAINNET QUOTE · LIVE API</span>
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* LEFT COLUMN — SWAP FORM CARD */}
+        <div className="ny-panel p-5 sm:p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                  1Click Cross-Chain Swap
+                </h2>
+                <span className="ny-badge ny-badge-verified">MAINNET LIVE API</span>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                NEAR Intents 1Click routing across Zcash Mainnet &amp; BNB Chain.
+              </p>
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Live bidirectional routing via <code className="font-mono text-[var(--text-primary)]">POST /api/oneclick/quote</code> (<code className="font-mono">1click.chaindefuser.com/v0/quote</code>) across Zcash Mainnet and BNB Chain assets.
-            </p>
-          </div>
 
-          <div className="flex flex-col gap-2 sm:items-end">
-            <div className="flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-[11px]">
+            <div className="flex rounded-lg border border-[var(--border-subtle)] bg-[#0d1017] p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setQuoteMode('dry')}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                className={`rounded-md px-2.5 py-1.5 font-medium transition ${
                   quoteMode === 'dry'
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)]'
+                    ? 'bg-[#1a2130] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
-                Preview (dry: true)
+                Preview (dry)
               </button>
               <button
                 type="button"
                 onClick={() => setQuoteMode('live')}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                className={`rounded-md px-2.5 py-1.5 font-medium transition ${
                   quoteMode === 'live'
                     ? 'bg-amber-500/20 text-amber-300'
-                    : 'text-[var(--text-muted)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
-                Live Deposit (dry: false)
+                Live Deposit
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void fetchLiveQuote()}
-              disabled={quoting}
-              className="ny-btn ny-btn-primary shrink-0 px-4 py-2.5 text-sm"
-            >
-              {quoting ? (
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-              ) : (
-                <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
-              )}
-              <span>
-                {quoting
-                  ? 'Fetching Quote…'
-                  : quoteMode === 'live'
-                    ? 'Create Live 1Click Deposit'
-                    : 'Fetch Live 1Click Quote'}
-              </span>
-            </button>
           </div>
+
+          <PlainIntro
+            what="Swap between shielded ZEC and BNB Chain assets via live 1Click liquidity. Preview mode returns a quote only; Live Deposit creates a real Mainnet deposit address."
+            youDo="Pick a pair, check the amount conversion, then fetch a quote or create a live deposit address."
+            everyoneSees="Public market prices and swap deposit addresses."
+            onlyYouKnow="That you requested the quote, and your addresses stay in this tab until you bind a quote."
+          />
+
+          {/* Pair / Direction Selector */}
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {DIRECTION_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleDirectionChange(opt.id)}
+                className={`ny-btn px-3 py-2 text-xs ${
+                  direction === opt.id
+                    ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
+                    : 'ny-btn-secondary'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Stacked Clean Inputs */}
+          <div className="mt-4 space-y-3">
+            <label className="block text-xs text-[var(--text-secondary)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>Input Amount — {activePreset.unitLabel}</span>
+                {(() => {
+                  const parsed = Number(quoteAmount);
+                  if (!Number.isFinite(parsed) || parsed <= 0 || !quoteAmount.trim()) return null;
+                  const human = direction.startsWith('ZEC_')
+                    ? `${(parsed / 1e8).toFixed(4)} ZEC`
+                    : `${(parsed / 1e18).toFixed(4)} BNB`;
+                  return (
+                    <span className="ny-num font-mono text-[11px] font-medium text-[var(--accent-zcash)]">
+                      ≈ {human}
+                    </span>
+                  );
+                })()}
+              </div>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={quoteAmount}
+                onChange={(e) => setQuoteAmount(e.target.value)}
+                className="ny-input ny-num mt-1.5 w-full px-3.5 py-2.5 font-mono"
+              />
+            </label>
+
+            <label className="block text-xs text-[var(--text-secondary)]">
+              <span>Destination Recipient</span>
+              <input
+                type="text"
+                value={quoteRecipient}
+                onChange={(e) => setQuoteRecipient(e.target.value)}
+                className="ny-input mt-1.5 w-full px-3.5 py-2.5 font-mono"
+              />
+            </label>
+
+            <label className="block text-xs text-[var(--text-secondary)]">
+              <span>Refund Address</span>
+              <input
+                type="text"
+                value={quoteRefund}
+                onChange={(e) => setQuoteRefund(e.target.value)}
+                className="ny-input mt-1.5 w-full px-3.5 py-2.5 font-mono"
+              />
+            </label>
+          </div>
+
+          {quoteMode === 'live' && (
+            <div className="mt-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+              <strong>Live Mainnet mode (dry: false):</strong> Generates a real NEAR Intents 1Click deposit address on Mainnet for ZEC ↔ BNB/USDC/USDT execution. Verify recipient &amp; refund addresses carefully before sending real funds.
+            </div>
+          )}
+
+          {quoteError && (
+            <div className="mt-3.5 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--status-danger-text)]">
+              {quoteError}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void fetchLiveQuote()}
+            disabled={quoting}
+            className="ny-btn ny-btn-primary mt-4 w-full py-3 text-sm"
+          >
+            {quoting ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+            ) : (
+              <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            <span>
+              {quoting
+                ? 'Fetching Quote…'
+                : quoteMode === 'live'
+                  ? 'Create Live 1Click Deposit Address'
+                  : 'Fetch Live 1Click Quote'}
+            </span>
+          </button>
         </div>
 
-        <PlainIntro
-          what="Ask the live 1Click market: what would swapping between shielded ZEC and BNB pay out right now? This only fetches a price quote. It moves no money."
-          youDo="Pick a direction and amount, then fetch the quote."
-          everyoneSees="Public market prices for the pair."
-          onlyYouKnow="That you asked, and the addresses you typed stay in this tab until you bind a quote."
-        />
-        {/* Direction Pills */}
-        <div className="mt-4 flex flex-wrap gap-2">
-          {DIRECTION_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => handleDirectionChange(opt.id)}
-              className={`ny-btn px-3.5 py-2 text-xs ${
-                direction === opt.id
-                  ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
-                  : 'ny-btn-secondary'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-          <label className="block text-xs text-[var(--text-secondary)]">
-            <span>Input Amount — {activePreset.unitLabel}</span>
-            <input
-              type="text"
-              value={quoteAmount}
-              onChange={(e) => setQuoteAmount(e.target.value)}
-              className="ny-input ny-num mt-1.5 w-full px-3 py-2 font-mono"
-            />
-          </label>
-
-          <label className="block text-xs text-[var(--text-secondary)]">
-            <span>Destination Recipient</span>
-            <input
-              type="text"
-              value={quoteRecipient}
-              onChange={(e) => setQuoteRecipient(e.target.value)}
-              className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
-            />
-          </label>
-
-          <label className="block text-xs text-[var(--text-secondary)]">
-            <span>Refund Address</span>
-            <input
-              type="text"
-              value={quoteRefund}
-              onChange={(e) => setQuoteRefund(e.target.value)}
-              className="ny-input mt-1.5 w-full px-3 py-2 font-mono"
-            />
-          </label>
-        </div>
-
-        {quoteMode === 'live' && (
-          <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
-            <strong>Live Mainnet mode (dry: false):</strong> Generates a real NEAR Intents 1Click deposit address on Mainnet for ZEC ↔ BNB/USDC/USDT execution. Verify recipient &amp; refund addresses carefully before sending real funds.
-          </div>
-        )}
-
-        {quoteError && (
-          <div className="mt-3 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--status-danger-text)]">
-            {quoteError}
-          </div>
-        )}
-
-        {quoteResult?.quote && (
-          <div className="ny-well mt-4 p-4">
+        {/* RIGHT COLUMN — ROUTE SUMMARY, DEPOSIT ADDRESS & SWAP STATUS */}
+        <div className="flex flex-col gap-5 lg:col-span-5">
+          {/* Route & Deposit Details Card */}
+          <div className="ny-panel p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Route &amp; Deposit Details
+              </h3>
+              {quoteResult?.quote ? (
                 <span className="ny-badge ny-badge-verified">
                   HTTP {quoteResult.upstreamStatus} LIVE QUOTE
                 </span>
-                <span className="font-mono text-xs text-[var(--text-secondary)]">
-                  {quoteResult.direction.replace(/_/g, ' ')}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleBindQuoteToVault}
-                className="ny-btn ny-btn-secondary border-[var(--accent-zcash-border)] px-3 py-1.5 text-xs text-[var(--accent-zcash)]"
-              >
-                <Link2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Bind Quote zecMemoHash to Vault Exit</span>
-              </button>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-              <div>
-                <span className="block text-[var(--text-muted)]">Amount In</span>
-                <span className="ny-num font-mono text-sm font-semibold text-[var(--text-primary)]">
-                  {String(quoteResult.quote.amountInFormatted ?? quoteResult.quote.amountIn ?? '—')}
-                </span>
-                {quoteResult.quote.amountInUsd !== undefined && (
-                  <span className="ny-num block text-[11px] text-[var(--text-muted)]">
-                    ${String(quoteResult.quote.amountInUsd)}
-                  </span>
-                )}
-              </div>
-              <div>
-                <span className="block text-[var(--text-muted)]">Quoted Amount Out</span>
-                <span className="ny-num font-mono text-sm font-semibold text-[var(--status-verified-text)]">
-                  {String(quoteResult.quote.amountOutFormatted ?? quoteResult.quote.amountOut ?? '—')}
-                </span>
-                {quoteResult.quote.amountOutUsd !== undefined && (
-                  <span className="ny-num block text-[11px] text-[var(--text-muted)]">
-                    ${String(quoteResult.quote.amountOutUsd)}
-                  </span>
-                )}
-              </div>
-              <div>
-                <span className="block text-[var(--text-muted)]">Min Out (1% Slippage)</span>
-                <span className="ny-num font-mono text-[var(--text-primary)]">
-                  {String(quoteResult.quote.minAmountOut ?? '—')}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[var(--text-muted)]">Estimated Settlement</span>
-                <span className="ny-num font-mono text-[var(--text-primary)]">
-                  {quoteResult.quote.timeEstimate !== undefined
-                    ? `~${String(quoteResult.quote.timeEstimate)}s`
-                    : '—'}
-                </span>
-              </div>
-            </div>
-
-            {typeof quoteResult.quote.depositAddress === 'string' &&
-              quoteResult.quote.depositAddress.length > 0 && (
-                <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-amber-200">
-                      LIVE 1Click Deposit Address (send exact input amount)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(String(quoteResult.quote?.depositAddress ?? ''));
-                        setCopiedDepositAddr(true);
-                      }}
-                      className="ny-btn ny-btn-secondary px-2.5 py-1 text-[11px]"
-                    >
-                      {copiedDepositAddr ? 'Copied!' : 'Copy Address'}
-                    </button>
-                  </div>
-                  <p className="mt-1.5 break-all font-mono text-[12px] text-[var(--text-primary)]">
-                    {String(quoteResult.quote.depositAddress)}
-                  </p>
-                  {quoteResult.quote.deadline !== undefined && (
-                    <p className="mt-1 text-[11px] text-amber-200/80">
-                      Deadline: {String(quoteResult.quote.deadline)} · Status address auto-filled below.
-                    </p>
-                  )}
-                </div>
+              ) : (
+                <span className="ny-badge ny-badge-neutral">AWAITING QUOTE</span>
               )}
+            </div>
 
-            {boundOneClickQuote && (
-              <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 font-mono text-[11px] text-[var(--accent-zcash)]">
-                Currently bound to Vault Exit: {boundOneClickQuote.summary} · zecMemoHash{' '}
-                {shortHex(boundOneClickQuote.zecMemoHash, 10, 8)}
-              </p>
+            {quoteResult?.quote ? (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="ny-well p-3">
+                    <span className="block text-[var(--text-muted)]">Amount In</span>
+                    <span className="ny-num mt-0.5 block font-mono text-sm font-semibold text-[var(--text-primary)]">
+                      {String(quoteResult.quote.amountInFormatted ?? quoteResult.quote.amountIn ?? '—')}
+                    </span>
+                    {quoteResult.quote.amountInUsd !== undefined && (
+                      <span className="ny-num block text-[11px] text-[var(--text-muted)]">
+                        ${String(quoteResult.quote.amountInUsd)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="ny-well p-3">
+                    <span className="block text-[var(--text-muted)]">Quoted Amount Out</span>
+                    <span className="ny-num mt-0.5 block font-mono text-sm font-semibold text-[var(--status-verified-text)]">
+                      {String(quoteResult.quote.amountOutFormatted ?? quoteResult.quote.amountOut ?? '—')}
+                    </span>
+                    {quoteResult.quote.amountOutUsd !== undefined && (
+                      <span className="ny-num block text-[11px] text-[var(--text-muted)]">
+                        ${String(quoteResult.quote.amountOutUsd)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="ny-well p-3">
+                    <span className="block text-[var(--text-muted)]">Min Out (1% Slippage)</span>
+                    <span className="ny-num mt-0.5 block font-mono text-[var(--text-primary)]">
+                      {String(quoteResult.quote.minAmountOut ?? '—')}
+                    </span>
+                  </div>
+                  <div className="ny-well p-3">
+                    <span className="block text-[var(--text-muted)]">Estimated Settlement</span>
+                    <span className="ny-num mt-0.5 block font-mono text-[var(--text-primary)]">
+                      {quoteResult.quote.timeEstimate !== undefined
+                        ? `~${String(quoteResult.quote.timeEstimate)}s`
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                {typeof quoteResult.quote.depositAddress === 'string' &&
+                  quoteResult.quote.depositAddress.length > 0 && (
+                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-amber-200">
+                          LIVE 1Click Deposit Address
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(
+                              String(quoteResult.quote?.depositAddress ?? ''),
+                            );
+                            setCopiedDepositAddr(true);
+                          }}
+                          className="ny-btn ny-btn-secondary min-h-8 px-2.5 py-1 text-[11px]"
+                        >
+                          {copiedDepositAddr ? 'Copied!' : 'Copy Address'}
+                        </button>
+                      </div>
+                      <p className="mt-2 break-all font-mono text-[12px] text-[var(--text-primary)]">
+                        {String(quoteResult.quote.depositAddress)}
+                      </p>
+                      {quoteResult.quote.deadline !== undefined && (
+                        <p className="mt-1.5 text-[11px] text-amber-200/80">
+                          Send exact input amount before {String(quoteResult.quote.deadline)}. Status address auto-filled below.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                <button
+                  type="button"
+                  onClick={handleBindQuoteToVault}
+                  className="ny-btn ny-btn-secondary w-full border-[var(--accent-zcash-border)] px-3 py-2 text-xs text-[var(--accent-zcash)]"
+                >
+                  <Link2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Bind Quote zecMemoHash to Vault Exit</span>
+                </button>
+
+                {boundOneClickQuote && (
+                  <p className="border-t border-[var(--border-subtle)] pt-2.5 font-mono text-[11px] text-[var(--accent-zcash)]">
+                    Bound to Vault Exit: {boundOneClickQuote.summary} · zecMemoHash{' '}
+                    {shortHex(boundOneClickQuote.zecMemoHash, 10, 8)}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <ol className="mt-4 space-y-2.5 text-xs text-[var(--text-secondary)]">
+                <li className="ny-well flex items-start gap-2.5 p-3">
+                  <span className="font-mono font-semibold text-[var(--accent-zcash)]">1</span>
+                  <span>Pick pair &amp; amount on the left (live ZEC/BNB conversion updates as you type).</span>
+                </li>
+                <li className="ny-well flex items-start gap-2.5 p-3">
+                  <span className="font-mono font-semibold text-[var(--accent-zcash)]">2</span>
+                  <span>Choose <strong>Preview (dry)</strong> to check prices or <strong>Live Deposit</strong> for a real Mainnet route.</span>
+                </li>
+                <li className="ny-well flex items-start gap-2.5 p-3">
+                  <span className="font-mono font-semibold text-[var(--accent-zcash)]">3</span>
+                  <span>Click the button on the left to load your live quote &amp; deposit address here.</span>
+                </li>
+              </ol>
             )}
           </div>
-        )}
 
-        {/* Compact Swap Status Lookup */}
-        <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row sm:items-center">
-          <input
-            type="text"
-            value={statusAddress}
-            onChange={(e) => setStatusAddress(e.target.value)}
-            placeholder="Optional: Check live 1Click swap status by depositAddress…"
-            className="ny-input flex-1 px-3 py-2 font-mono text-xs"
-          />
-          <button
-            type="button"
-            onClick={() => void handleLookupStatus()}
-            disabled={statusLoading || !statusAddress.trim()}
-            className="ny-btn ny-btn-secondary shrink-0 px-3.5 py-2 text-xs"
-          >
-            {statusLoading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+          {/* Swap Status Tracker Card */}
+          <div className="ny-panel p-5">
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+              Track 1Click Swap Status
+            </h3>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Paste a 1Click deposit address to monitor settlement state in real time.
+            </p>
+            <div className="mt-3 flex flex-col gap-2">
+              <input
+                type="text"
+                value={statusAddress}
+                onChange={(e) => setStatusAddress(e.target.value)}
+                placeholder="1Click depositAddress…"
+                className="ny-input w-full px-3 py-2 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => void handleLookupStatus()}
+                disabled={statusLoading || !statusAddress.trim()}
+                className="ny-btn ny-btn-secondary w-full px-3.5 py-2 text-xs"
+              >
+                {statusLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                )}
+                <span>Check 1Click Status</span>
+              </button>
+            </div>
+            {statusResult && (
+              <pre className="ny-well mt-3 max-h-48 overflow-auto p-3 font-mono text-[11px] text-[var(--text-secondary)]">
+                {statusResult}
+              </pre>
             )}
-            <span>Check 1Click Status</span>
-          </button>
+          </div>
         </div>
-        {statusResult && (
-          <pre className="ny-well mt-2 max-h-40 overflow-auto p-3 font-mono text-[11px] text-[var(--text-secondary)]">
-            {statusResult}
-          </pre>
-        )}
       </section>
       )}
 
