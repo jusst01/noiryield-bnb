@@ -4,10 +4,16 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, Lock, Sprout, Wallet } from 'lucide-react';
 import { AnimatedNumber } from '@/components/ui/primitives';
+import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
+
+const vUsdcAvg =
+  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC')?.avg90dApyPct ?? 3.731;
+const vUsdtAvg =
+  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT')?.avg90dApyPct ?? 3.508;
 
 const POOLS = [
-  { key: 'usdc', label: 'USDC', market: 'Venus vUSDC', fixedApy: 3.7651, tag: '90d Mainnet avg' },
-  { key: 'usdt', label: 'USDT', market: 'Venus vUSDT', fixedApy: 3.537, tag: '90d Mainnet avg' },
+  { key: 'usdc', label: 'USDC', market: 'Venus vUSDC', fixedApy: vUsdcAvg, tag: '90d Mainnet avg' },
+  { key: 'usdt', label: 'USDT', market: 'Venus vUSDT', fixedApy: vUsdtAvg, tag: '90d Mainnet avg' },
   { key: 'bnb', label: 'BNB', market: 'Venus vBNB', fixedApy: null, tag: 'Live Chain 97 RPC' },
 ] as const;
 
@@ -128,9 +134,9 @@ export function JourneySimulator({
           </strong>
         </div>
         <div>
-          <small>Breakeven · EOA leaks</small>
+          <small>50 bps breakeven</small>
           <strong className="vault-display-num">
-            {breakevenDays !== null ? `~${breakevenDays}d` : '—'} · 0
+            {breakevenDays !== null ? `~${breakevenDays} days` : '—'}
           </strong>
         </div>
       </div>

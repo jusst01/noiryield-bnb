@@ -436,7 +436,10 @@ export default function ProofLedgerPage() {
                   {(leakageData.cumulative?.totalZecTransfers ?? leakageData.binancePegZec.transferCount).toLocaleString('en-US')}{' '}
                   tx
                 </strong>{' '}
-                (Venus overlap: {leakageData.venusMultiMarket.overlapWithZecAddressCount}).
+                (Venus overlap:{' '}
+                {leakageData.cumulative?.overlapWithZecAddressCount ??
+                  leakageData.venusMultiMarket.overlapWithZecAddressCount}
+                ).
               </p>
             </article>
             <article className="doc-card">

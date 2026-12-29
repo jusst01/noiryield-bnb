@@ -28,10 +28,11 @@ export function LiveCounters({
 }) {
   const [counters, setCounters] = useState<VaultCounters | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
+    setNowMs(Date.now());
     fetch('/api/vault/counters')
       .then(async (res) => {
         const body = (await res.json()) as VaultCounters & { message?: string };
@@ -80,7 +81,7 @@ export function LiveCounters({
         </div>
         <div className="paper-stat">
           <small>Organic note age (leaf {organicLeafIndex}, unspent)</small>
-          <strong>{ageLabel(organicNoteDepositedAt, nowMs)}</strong>
+          <strong>{nowMs !== null ? ageLabel(organicNoteDepositedAt, nowMs) : '…'}</strong>
           <small>Since {organicNoteDepositedAt.slice(0, 10)} · zero donateYield.</small>
         </div>
       </dl>

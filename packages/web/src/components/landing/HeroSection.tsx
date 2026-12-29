@@ -5,6 +5,12 @@ import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { AnimatedNumber } from '@/components/ui/primitives';
 import { JourneySimulator } from './JourneySimulator';
+import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
+
+const vUsdcApy =
+  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC')?.avg90dApyPct ?? 3.731;
+const vUsdtApy =
+  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT')?.avg90dApyPct ?? 3.508;
 
 export function HeroSection() {
   const { telemetry, vaultConfig } = useNoirYield();
@@ -23,7 +29,7 @@ export function HeroSection() {
           <h1 id="overview-title">Private savings, real DeFi yield.</h1>
           <p className="dek">
             Route shielded Zcash into Venus Protocol{' '}
-            <strong>USDC (3.77%)</strong>, <strong>USDT (3.54%)</strong>, or live{' '}
+            <strong>USDC ({vUsdcApy.toFixed(2)}%)</strong>, <strong>USDT ({vUsdtApy.toFixed(2)}%)</strong>, or live{' '}
             <strong>vBNB</strong> vaults. Harvest only the interest to a fresh wallet using an
             in-browser Groth16 proof — your deposit stays hidden and compounding.
           </p>
@@ -58,7 +64,7 @@ export function HeroSection() {
         </div>
         <div>
           <dt>Mainnet fork stablecoin yield</dt>
-          <dd>3.77% vUSDC · 3.54% vUSDT</dd>
+          <dd>{vUsdcApy.toFixed(2)}% vUSDC · {vUsdtApy.toFixed(2)}% vUSDT</dd>
         </div>
         <div>
           <dt>Automated test suite</dt>

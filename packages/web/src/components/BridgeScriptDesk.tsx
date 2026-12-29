@@ -97,6 +97,41 @@ const DIRECTION_OPTIONS: Array<{
 const USD_PRESETS = ['5', '10', '25', '50'] as const;
 const TOKEN_PRESETS = ['0.01', '0.05', '0.1', '0.5'] as const;
 
+const SAMPLE_DUMMY_ADDRESSES = new Set([
+  '0x71C7656EC7ab88b098defB751B7401B5f6d8976F'.toLowerCase(),
+  't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F'.toLowerCase(),
+]);
+
+function formatUsdShort(val: unknown): string {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return String(val ?? '—');
+  return `$${num.toFixed(2)}`;
+}
+
+function formatAmountShort(val: unknown, maxDecimals = 6): string {
+  const str = String(val ?? '—');
+  const num = Number(str);
+  if (!Number.isFinite(num)) return str;
+  if (num === 0) return '0';
+  return num.toFixed(maxDecimals).replace(/\.?0+$/, '');
+}
+
+function formatAtomicUnits(raw: unknown, decimals: number, symbol: string): string {
+  if (raw === undefined || raw === null) return '—';
+  const str = String(raw).trim();
+  if (!/^\d+$/.test(str)) return str;
+  const value = BigInt(str);
+  const scale = 10n ** BigInt(decimals);
+  const whole = value / scale;
+  const frac = value % scale;
+  const fracStr = frac
+    .toString()
+    .padStart(decimals, '0')
+    .slice(0, 6)
+    .replace(/0+$/, '');
+  return `${whole.toString()}${fracStr ? `.${fracStr}` : ''} ${symbol}`;
+}
+
 function decimalToBaseUnits(value: string, decimals: number): string | null {
   const cleaned = value.trim();
   if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
@@ -159,15 +194,19 @@ export function BridgeScriptDesk({
     BNB: number | null;
     updatedAt: string | null;
   }>({ ZEC: null, BNB: null, updatedAt: null });
-  const [quoteRecipient, setQuoteRecipient] = useState(
-    '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
-  );
-  const [quoteRefund, setQuoteRefund] = useState(DEFAULT_TRANSPARENT_TEST_ADDR);
+  const [quoteRecipient, setQuoteRecipient] = useState('');
+  const [quoteRefund, setQuoteRefund] = useState('');
   const [quoteMode, setQuoteMode] = useState<'dry' | 'live'>('dry');
   const [copiedDepositAddr, setCopiedDepositAddr] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [quoteResult, setQuoteResult] = useState<OneClickQuoteResponse | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [oneClickPayLoading, setOneClickPayLoading] = useState(false);
+  const [oneClickPayResult, setOneClickPayResult] = useState<{
+    ok: boolean;
+    txId?: string;
+    message: string;
+  } | null>(null);
 
   const [statusAddress, setStatusAddress] = useState('');
   const [statusLoading, setStatusLoading] = useState(false);
@@ -408,6 +447,25 @@ export function BridgeScriptDesk({
     setQuoteError(null);
   };
 
+  // Sync connected wallet addresses into empty recipient/refund inputs (never prefill dummy constants)
+  useEffect(() => {
+    if (direction === 'BNB_TO_ZEC') {
+      if (!quoteRecipient && zcashSnapshot?.transparentAddress) {
+        setQuoteRecipient(zcashSnapshot.transparentAddress);
+      }
+      if (!quoteRefund && evmAddress) {
+        setQuoteRefund(evmAddress);
+      }
+    } else {
+      if (!quoteRecipient && evmAddress) {
+        setQuoteRecipient(evmAddress);
+      }
+      if (!quoteRefund && zcashSnapshot?.transparentAddress) {
+        setQuoteRefund(zcashSnapshot.transparentAddress);
+      }
+    }
+  }, [direction, evmAddress, quoteRecipient, quoteRefund, zcashSnapshot?.transparentAddress]);
+
   const handleDirectionChange = (next: QuoteDirection) => {
     setDirection(next);
     const preset = DIRECTION_OPTIONS.find((d) => d.id === next)!;
@@ -415,12 +473,13 @@ export function BridgeScriptDesk({
       setAmountInput(preset.defaultAmount);
     }
     if (next === 'BNB_TO_ZEC') {
-      setQuoteRecipient(zcashSnapshot?.transparentAddress ?? preset.defaultRecipient);
-      setQuoteRefund(evmAddress ?? preset.defaultRefund);
+      setQuoteRecipient(zcashSnapshot?.transparentAddress ?? '');
+      setQuoteRefund(evmAddress ?? '');
     } else {
-      setQuoteRecipient(evmAddress ?? preset.defaultRecipient);
-      setQuoteRefund(zcashSnapshot?.transparentAddress ?? preset.defaultRefund);
+      setQuoteRecipient(evmAddress ?? '');
+      setQuoteRefund(zcashSnapshot?.transparentAddress ?? '');
     }
+    setOneClickPayResult(null);
     setQuoteError(null);
   };
 
@@ -433,8 +492,32 @@ export function BridgeScriptDesk({
       );
       return;
     }
+    const effectiveRecipient =
+      quoteRecipient.trim() || (quoteMode === 'dry' ? activeDirectionMeta.defaultRecipient : '');
+    const effectiveRefund =
+      quoteRefund.trim() || (quoteMode === 'dry' ? activeDirectionMeta.defaultRefund : '');
+
+    if (quoteMode === 'live') {
+      if (!effectiveRecipient || !effectiveRefund) {
+        setQuoteError(
+          'Enter your real Destination Recipient and Refund Address before creating a Live Mainnet deposit address.',
+        );
+        return;
+      }
+      if (
+        SAMPLE_DUMMY_ADDRESSES.has(effectiveRecipient.toLowerCase()) ||
+        SAMPLE_DUMMY_ADDRESSES.has(effectiveRefund.toLowerCase())
+      ) {
+        setQuoteError(
+          'Example placeholder addresses are blocked in Live Deposit mode to protect your funds. Paste your own wallet addresses.',
+        );
+        return;
+      }
+    }
+
     setQuoting(true);
     setQuoteError(null);
+    setOneClickPayResult(null);
     try {
       const res = await fetch('/api/oneclick/quote', {
         method: 'POST',
@@ -442,8 +525,8 @@ export function BridgeScriptDesk({
         body: JSON.stringify({
           direction,
           amount: amountDerived.atomicAmount,
-          recipient: quoteRecipient.trim(),
-          refundTo: quoteRefund.trim(),
+          recipient: effectiveRecipient,
+          refundTo: effectiveRefund,
           dry: quoteMode === 'dry',
           slippageToleranceBps: 100,
         }),
@@ -474,6 +557,71 @@ export function BridgeScriptDesk({
       setQuoteError(err instanceof Error ? err.message : 'Failed to fetch live 1Click quote.');
     } finally {
       setQuoting(false);
+    }
+  };
+
+  const handlePay1ClickWithNoirWallet = async () => {
+    const depositAddress =
+      typeof quoteResult?.quote?.depositAddress === 'string'
+        ? quoteResult.quote.depositAddress.trim()
+        : '';
+    if (!depositAddress || direction === 'BNB_TO_ZEC') return;
+
+    const amountZec = String(
+      quoteResult?.quote?.amountInFormatted ?? amountDerived.tokenAmountStr ?? '',
+    ).trim();
+    if (!/^\d+(?:\.\d+)?$/.test(amountZec) || Number(amountZec) <= 0) {
+      setOneClickPayResult({
+        ok: false,
+        message: 'Quoted ZEC amount is missing or invalid. Refresh the Live Deposit quote first.',
+      });
+      return;
+    }
+
+    const hasNoirExtension =
+      typeof window !== 'undefined' &&
+      Boolean((window as unknown as { noirwallet?: { zcash?: unknown } }).noirwallet?.zcash);
+    if (zcashAdapterKind !== 'noir' && !hasNoirExtension) {
+      setOneClickPayResult({
+        ok: false,
+        message:
+          'Noir Wallet browser extension not detected/unlocked. Install or unlock Noir Wallet, or click Copy Address above to pay manually.',
+      });
+      return;
+    }
+
+    setOneClickPayLoading(true);
+    setOneClickPayResult(null);
+    try {
+      // Strictly omit memo for transparent t1 1Click deposit address while funding from Shielded pool
+      const res = await sendShieldedZec({
+        to: depositAddress,
+        amount: amountZec,
+        fundingSource: 'shielded',
+        requireRealWallet: true,
+      });
+      setOneClickPayResult({
+        ok: true,
+        txId: res.txId,
+        message: `Shielded ${amountZec} ZEC sent via Noir Wallet! Track settlement status below.`,
+      });
+      setStatusAddress(depositAddress);
+      pushActivity({
+        kind: 'bridge',
+        title: `1Click Live Deposit paid via Noir Wallet`,
+        detail: `${amountZec} ZEC (fundingSource: 'shielded') → ${shortHex(depositAddress, 10, 6)} · TX ${shortHex(res.txId, 10, 6)}.`,
+        badge: 'NOIR WALLET LIVE',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Noir Wallet shielded send failed.';
+      setOneClickPayResult({
+        ok: false,
+        message: msg.toLowerCase().includes('not detected') || msg.toLowerCase().includes('not installed')
+          ? 'Noir Wallet browser extension not detected/unlocked. Install or unlock Noir Wallet, or click Copy Address above to pay manually.'
+          : msg,
+      });
+    } finally {
+      setOneClickPayLoading(false);
     }
   };
 
@@ -962,6 +1110,11 @@ export function BridgeScriptDesk({
                 type="text"
                 value={quoteRecipient}
                 onChange={(e) => setQuoteRecipient(e.target.value)}
+                placeholder={
+                  direction === 'BNB_TO_ZEC'
+                    ? 't1... (your Zcash address; leave blank for dry preview)'
+                    : '0x... (your BSC address; leave blank for dry preview)'
+                }
                 className="ny-input mt-1.5 w-full px-3.5 py-2.5 font-mono"
               />
             </label>
@@ -972,6 +1125,11 @@ export function BridgeScriptDesk({
                 type="text"
                 value={quoteRefund}
                 onChange={(e) => setQuoteRefund(e.target.value)}
+                placeholder={
+                  direction === 'BNB_TO_ZEC'
+                    ? '0x... (your BSC refund address; leave blank for dry preview)'
+                    : 't1... (your Noir Wallet Legacy ZEC address; leave blank for dry preview)'
+                }
                 className="ny-input mt-1.5 w-full px-3.5 py-2.5 font-mono"
               />
             </label>
@@ -1032,30 +1190,49 @@ export function BridgeScriptDesk({
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="ny-well p-3">
                     <span className="block text-[var(--text-muted)]">Amount In</span>
-                    <span className="ny-num mt-0.5 block font-mono text-sm font-semibold text-[var(--text-primary)]">
-                      {String(quoteResult.quote.amountInFormatted ?? quoteResult.quote.amountIn ?? '—')}
+                    <span
+                      className="ny-num mt-0.5 block font-mono text-sm font-semibold text-[var(--text-primary)]"
+                      title={String(quoteResult.quote.amountInFormatted ?? quoteResult.quote.amountIn ?? '')}
+                    >
+                      {formatAmountShort(quoteResult.quote.amountInFormatted ?? quoteResult.quote.amountIn)}
                     </span>
                     {quoteResult.quote.amountInUsd !== undefined && (
                       <span className="ny-num block text-[11px] text-[var(--text-muted)]">
-                        ${String(quoteResult.quote.amountInUsd)}
+                        {formatUsdShort(quoteResult.quote.amountInUsd)}
                       </span>
                     )}
                   </div>
                   <div className="ny-well p-3">
                     <span className="block text-[var(--text-muted)]">Quoted Amount Out</span>
-                    <span className="ny-num mt-0.5 block font-mono text-sm font-semibold text-[var(--status-verified-text)]">
-                      {String(quoteResult.quote.amountOutFormatted ?? quoteResult.quote.amountOut ?? '—')}
+                    <span
+                      className="ny-num mt-0.5 block font-mono text-sm font-semibold text-[var(--status-verified-text)]"
+                      title={String(quoteResult.quote.amountOutFormatted ?? quoteResult.quote.amountOut ?? '')}
+                    >
+                      {formatAmountShort(quoteResult.quote.amountOutFormatted ?? quoteResult.quote.amountOut)}
                     </span>
                     {quoteResult.quote.amountOutUsd !== undefined && (
                       <span className="ny-num block text-[11px] text-[var(--text-muted)]">
-                        ${String(quoteResult.quote.amountOutUsd)}
+                        {formatUsdShort(quoteResult.quote.amountOutUsd)}
                       </span>
                     )}
                   </div>
                   <div className="ny-well p-3">
                     <span className="block text-[var(--text-muted)]">Min Out (1% Slippage)</span>
-                    <span className="ny-num mt-0.5 block font-mono text-[var(--text-primary)]">
-                      {String(quoteResult.quote.minAmountOut ?? '—')}
+                    <span
+                      className="ny-num mt-0.5 block font-mono text-[var(--text-primary)]"
+                      title={String(quoteResult.quote.minAmountOut ?? '')}
+                    >
+                      {formatAtomicUnits(
+                        quoteResult.quote.minAmountOut,
+                        quoteResult.direction === 'BNB_TO_ZEC' ? 8 : 18,
+                        quoteResult.direction === 'BNB_TO_ZEC'
+                          ? 'ZEC'
+                          : quoteResult.direction === 'ZEC_TO_USDC'
+                            ? 'USDC'
+                            : quoteResult.direction === 'ZEC_TO_USDT'
+                              ? 'USDT'
+                              : 'BNB',
+                      )}
                     </span>
                   </div>
                   <div className="ny-well p-3">
@@ -1095,6 +1272,49 @@ export function BridgeScriptDesk({
                         <p className="mt-1.5 text-[11px] opacity-85">
                           Send exact input amount before {String(quoteResult.quote.deadline)}. Status address auto-filled below.
                         </p>
+                      )}
+                      {direction !== 'BNB_TO_ZEC' && (
+                        <div className="mt-3 space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => void handlePay1ClickWithNoirWallet()}
+                            disabled={oneClickPayLoading}
+                            className="ny-btn ny-btn-primary w-full py-2 text-xs"
+                          >
+                            {oneClickPayLoading ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            )}
+                            <span>
+                              {oneClickPayLoading
+                                ? 'Opening Noir Wallet…'
+                                : 'Pay with Noir Wallet (Shielded)'}
+                            </span>
+                          </button>
+                          {oneClickPayResult && (
+                            <div
+                              className={`rounded-lg border px-3 py-2 text-[11px] ${
+                                oneClickPayResult.ok
+                                  ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                                  : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+                              }`}
+                            >
+                              <p>{oneClickPayResult.message}</p>
+                              {oneClickPayResult.txId && (
+                                <a
+                                  href={`https://blockchair.com/zcash/transaction/${oneClickPayResult.txId}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-1 inline-flex items-center gap-1 font-mono underline"
+                                >
+                                  <span>{shortHex(oneClickPayResult.txId, 12, 8)}</span>
+                                  <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}

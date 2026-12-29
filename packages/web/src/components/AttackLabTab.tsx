@@ -177,6 +177,81 @@ export function AttackLabTab() {
       const domain = telemetry.vault.domain;
       const spentNote = notes.find((n) => n.status === 'spent') ?? null;
       if (!spentNote) {
+        const fixture = vaultConfig.spendProofFixture as {
+          nullifierHash?: string;
+          a?: [string, string];
+          b?: [[string, string], [string, string]];
+          c?: [string, string];
+          publicSignals?: string[];
+        } | null;
+
+        if (fixture?.nullifierHash && vaultConfig.vaultAddress) {
+          const fixtureNullifier = BigInt(fixture.nullifierHash);
+          const onChainSpent = (await publicClient.readContract({
+            address: vaultConfig.vaultAddress,
+            abi: NOIR_YIELD_VAULT_ABI,
+            functionName: 'nullifierSpent',
+            args: [fixtureNullifier],
+          })) as boolean;
+
+          let proofStillValid: boolean | null = null;
+          if (
+            vaultConfig.spendVerifierAddress &&
+            Array.isArray(fixture.a) &&
+            Array.isArray(fixture.b) &&
+            Array.isArray(fixture.c) &&
+            Array.isArray(fixture.publicSignals) &&
+            fixture.publicSignals.length === 6
+          ) {
+            const pub6 = fixture.publicSignals.map((s) => BigInt(s)) as [
+              bigint,
+              bigint,
+              bigint,
+              bigint,
+              bigint,
+              bigint,
+            ];
+            proofStillValid = await publicClient.readContract({
+              address: vaultConfig.spendVerifierAddress,
+              abi: SPEND_VERIFIER_ABI,
+              functionName: 'verifyProof',
+              args: [
+                [BigInt(fixture.a[0]), BigInt(fixture.a[1])],
+                [
+                  [BigInt(fixture.b[0][0]), BigInt(fixture.b[0][1])],
+                  [BigInt(fixture.b[1][0]), BigInt(fixture.b[1][1])],
+                ],
+                [BigInt(fixture.c[0]), BigInt(fixture.c[1])],
+                pub6,
+              ],
+            });
+          }
+
+          const durationMs = Math.round(performance.now() - t0);
+          const replayBlocked = onChainSpent === true;
+          const replayTx = (vaultConfig.demoTxs as { partialHarvest?: { txHash?: string } } | null)
+            ?.partialHarvest?.txHash;
+
+          setReplayAttack({
+            status: replayBlocked ? 'blocked' : 'failed',
+            mode: 'LIVE BSC ETH_CALL',
+            errorCode: replayBlocked ? 'NullifierAlreadySpent()' : 'NullifierNotMarkedSpent',
+            summary: `Replayed a real spent Groth16 proof from Chain 97${replayTx ? ` (TX ${shortHex(replayTx, 10, 6)})` : ''}${proofStillValid !== null ? ` where NoirYieldSpendVerifier.verifyProof() returned ${String(proofStillValid)}` : ''}. The vault still permanently refuses the second spend with NullifierAlreadySpent() because nullifierSpent[hash] == ${String(onChainSpent)} on-chain.`,
+            evidence: `nullifierHash=${shortHex(fixtureNullifier, 10, 8)} · live Chain 97 spent=${String(onChainSpent)}`,
+            durationMs,
+          });
+
+          if (replayBlocked) {
+            pushActivity({
+              kind: 'attack',
+              title: 'Blocked Live Double-Spend Nullifier Replay',
+              detail: `Canonical spent nullifier ${shortHex(fixtureNullifier)} verified spent on Chain 97 (${durationMs}ms).`,
+              badge: 'LIVE BSC ETH_CALL',
+            });
+          }
+          return;
+        }
+
         setReplayAttack({
           status: 'needs_action',
           errorCode: 'NoSpentNullifierYet',

@@ -24,7 +24,14 @@ export function SiteNavbar() {
   }, [pathname]);
 
   useEffect(() => {
-    if (document.documentElement.dataset.theme === 'dark') {
+    let storedDark = false;
+    try {
+      storedDark = localStorage.getItem('ny-theme') === 'dark';
+    } catch {
+      // Ignore storage errors in private browsing
+    }
+    if (document.documentElement.dataset.theme === 'dark' || storedDark) {
+      document.documentElement.dataset.theme = 'dark';
       setTheme('dark');
     }
   }, []);

@@ -5,6 +5,12 @@ import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { AnimatedNumber } from '@/components/ui/primitives';
 import forkData from '../../../../../evidence/mainnet-fork-vusdc-proof.json';
+import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
+
+const vUsdcBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC');
+const vUsdtBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT');
+const vBnbBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vBNB');
+const testnetVbnbBreakeven = leakageData.yieldComparison.testnetVenusVbnb.breakevenDaysAt50Bps;
 
 export function VaultDirectorySection() {
   const { telemetry } = useNoirYield();
@@ -60,10 +66,10 @@ export function VaultDirectorySection() {
                 <small className="block text-[var(--text-muted)]">vUSDC (0xecA8…67C8)</small>
               </td>
               <td>
-                <strong className="vault-apy-num">3.77%</strong>
+                <strong className="vault-apy-num">{(vUsdcBench?.avg90dApyPct ?? 3.731).toFixed(2)}%</strong>
                 <small className="block text-[var(--text-muted)]">90d Mainnet avg</small>
               </td>
-              <td className="ny-num">~49 days</td>
+              <td className="ny-num">~{vUsdcBench?.breakevenDaysAt50Bps ?? 49} days</td>
               <td>
                 <span className="ny-badge ny-badge-verified">
                   <ShieldCheck size={12} aria-hidden="true" /> Astra GO · 4/4 Sourcify
@@ -93,10 +99,10 @@ export function VaultDirectorySection() {
                 <small className="block text-[var(--text-muted)]">vUSDT (0xfD58…0255)</small>
               </td>
               <td>
-                <strong className="vault-apy-num">3.54%</strong>
+                <strong className="vault-apy-num">{(vUsdtBench?.avg90dApyPct ?? 3.508).toFixed(2)}%</strong>
                 <small className="block text-[var(--text-muted)]">90d Mainnet avg</small>
               </td>
-              <td className="ny-num">~52 days</td>
+              <td className="ny-num">~{vUsdtBench?.breakevenDaysAt50Bps ?? 52} days</td>
               <td>
                 <span className="ny-badge ny-badge-verified">
                   <ShieldCheck size={12} aria-hidden="true" /> Mainnet fork verified
@@ -135,7 +141,12 @@ export function VaultDirectorySection() {
                 </strong>
                 <small className="block text-[var(--text-muted)]">Testnet live APY</small>
               </td>
-              <td className="ny-num">0.0185% Mainnet*</td>
+              <td className="ny-num">
+                ~{testnetVbnbBreakeven ?? 34}d Testnet*
+                <small className="block text-[var(--text-muted)]">
+                  Mainnet ~{(vBnbBench?.avg90dApyPct ?? 0.0185).toFixed(4)}%
+                </small>
+              </td>
               <td>
                 <span className="ny-badge ny-badge-verified">
                   <ShieldCheck size={12} aria-hidden="true" /> Astra GO · 6/6 Sourcify
@@ -155,8 +166,8 @@ export function VaultDirectorySection() {
         *Honest market note: Chain 97 hosts the active native <code>vBNB</code> demo vault and a
         demo BEP-20 <code>USDC</code> pool; real Venus <code>vUSDC</code> / <code>vUSDT</code>{' '}
         execution is fork-proven against BSC Mainnet block{' '}
-        <code>#{forkData.forkBlockNumber.toLocaleString('en-US')}</code>. Mainnet{' '}
-        <code>vBNB</code> averages ~0.0185% (90d), which is why stablecoin pools carry the
+        <code>#{(forkData.forkBlockNumber).toLocaleString('en-US')}</code>. Mainnet{' '}
+        <code>vBNB</code> averages ~{(vBnbBench?.avg90dApyPct ?? 0.0185).toFixed(4)}% (90d), which is why stablecoin pools carry the
         production fee economics.
       </p>
     </section>

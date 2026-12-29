@@ -332,6 +332,7 @@ export interface NoirYieldContextValue {
     amount: string;
     memo?: string;
     fundingSource: 'shielded';
+    requireRealWallet?: boolean;
   }) => Promise<{ txId: string; isSandbox: boolean }>;
 
   // BSC EVM wallet state
@@ -817,13 +818,24 @@ export function NoirYieldProvider({ children }: { children: React.ReactNode }) {
       amount: string;
       memo?: string;
       fundingSource: 'shielded';
+      requireRealWallet?: boolean;
     }): Promise<{ txId: string; isSandbox: boolean }> => {
       const store = storeRef.current;
       if (!store) {
         throw new Error('Zcash wallet store is not initialized yet.');
       }
       let adapter = store.currentAdapter;
-      if (!adapter || !adapter.isConnected) {
+      if (params.requireRealWallet) {
+        if (!adapter || !adapter.isConnected || adapter.name === 'sandbox-zcash-signer') {
+          adapter = await store.connect('noir-zcash-wallet');
+          setZcashSnapshot(store.getSnapshot());
+        }
+        if (adapter.name === 'sandbox-zcash-signer') {
+          throw new Error(
+            'Noir Wallet browser extension is required for Live Mainnet 1Click deposits.',
+          );
+        }
+      } else if (!adapter || !adapter.isConnected) {
         adapter = await store.connect('sandbox-zcash-signer');
         setZcashSnapshot(store.getSnapshot());
       }
