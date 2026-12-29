@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, Moon, Sun, X } from 'lucide-react';
 
 /* Sticky navbar: active-route marker, 44px tap targets, smooth mobile
    panel, Escape closes and returns focus. */
@@ -17,10 +17,30 @@ const links = [
 
 export function SiteNavbar() {
   const [open, setOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const pathname = usePathname();
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+  useEffect(() => {
+    if (document.documentElement.dataset.theme === 'light') {
+      setTheme('light');
+    }
+  }, []);
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    if (next === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    try {
+      localStorage.setItem('ny-theme', next);
+    } catch {
+      // Ignore storage errors in private browsing
+    }
+  };
   return (
     <header
       className="site-nav"
@@ -77,6 +97,19 @@ export function SiteNavbar() {
           >
             {pathname === '/app' ? 'Studio' : 'Launch Studio'}
           </Link>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="theme-toggle pressable"
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          >
+            {theme === 'dark' ? (
+              <Sun size={16} aria-hidden="true" />
+            ) : (
+              <Moon size={16} aria-hidden="true" />
+            )}
+          </button>
         </nav>
       </div>
     </header>

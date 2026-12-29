@@ -21,6 +21,7 @@ import {
   setZcashTxFetch,
 } from '../src/lib/zcash-tx';
 import {
+  handleOneClickPrices,
   handleOneClickQuote,
   handleOneClickStatus,
   resetOneClickDeps,
@@ -923,6 +924,44 @@ describe('/api/oneclick/quote and /api/oneclick/status', () => {
     expect(body.depositAddress).toBe('t1dep123');
     expect(body.status).toBe('PENDING_DEPOSIT');
     expect(mockFetch.mock.calls[0]?.[0]).toContain('depositAddress=t1dep123');
+  });
+
+  it('returns cached USD spot prices for ZEC and BNB from /api/oneclick/prices', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            assetId: 'nep141:zec.omft.near',
+            symbol: 'ZEC',
+            blockchain: 'zec',
+            price: 823.06,
+            priceUpdatedAt: '2026-12-29T03:22:01.366Z',
+          },
+          {
+            assetId: 'nep141:bnb.omdep.near',
+            symbol: 'BNB',
+            blockchain: 'bsc',
+            price: 462.73,
+            priceUpdatedAt: '2026-12-29T03:22:01.366Z',
+          },
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    setOneClickFetch(mockFetch);
+
+    const first = await handleOneClickPrices();
+    expect(first.status).toBe(200);
+    const firstJson = await first.json();
+    expect(firstJson.ZEC).toBe(823.06);
+    expect(firstJson.BNB).toBe(462.73);
+    expect(firstJson.cached).toBe(false);
+    expect(firstJson.source).toBe('1click.chaindefuser.com/v0/tokens');
+
+    const second = await handleOneClickPrices();
+    const secondJson = await second.json();
+    expect(secondJson.cached).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });
 

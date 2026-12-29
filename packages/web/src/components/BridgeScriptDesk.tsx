@@ -45,7 +45,9 @@ type QuoteDirection = 'ZEC_TO_BNB' | 'BNB_TO_ZEC' | 'ZEC_TO_USDC' | 'ZEC_TO_USDT
 const DIRECTION_OPTIONS: Array<{
   id: QuoteDirection;
   label: string;
-  unitLabel: string;
+  originSymbol: 'ZEC' | 'BNB';
+  originDecimals: 8 | 18;
+  atomicUnitLabel: string;
   defaultAmount: string;
   defaultRecipient: string;
   defaultRefund: string;
@@ -53,36 +55,61 @@ const DIRECTION_OPTIONS: Array<{
   {
     id: 'ZEC_TO_BNB',
     label: 'ZEC → BNB',
-    unitLabel: 'Zatoshis (1e8 = 1 ZEC)',
-    defaultAmount: '10000000',
+    originSymbol: 'ZEC',
+    originDecimals: 8,
+    atomicUnitLabel: 'zatoshis',
+    defaultAmount: '0.1',
     defaultRecipient: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
     defaultRefund: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
   },
   {
     id: 'BNB_TO_ZEC',
     label: 'BNB → ZEC',
-    unitLabel: 'Wei (1e18 = 1 BNB)',
-    defaultAmount: '100000000000000000',
+    originSymbol: 'BNB',
+    originDecimals: 18,
+    atomicUnitLabel: 'wei',
+    defaultAmount: '0.1',
     defaultRecipient: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
     defaultRefund: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
   },
   {
     id: 'ZEC_TO_USDC',
     label: 'ZEC → BSC USDC',
-    unitLabel: 'Zatoshis (1e8 = 1 ZEC)',
-    defaultAmount: '10000000',
+    originSymbol: 'ZEC',
+    originDecimals: 8,
+    atomicUnitLabel: 'zatoshis',
+    defaultAmount: '0.1',
     defaultRecipient: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
     defaultRefund: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
   },
   {
     id: 'ZEC_TO_USDT',
     label: 'ZEC → BSC USDT',
-    unitLabel: 'Zatoshis (1e8 = 1 ZEC)',
-    defaultAmount: '10000000',
+    originSymbol: 'ZEC',
+    originDecimals: 8,
+    atomicUnitLabel: 'zatoshis',
+    defaultAmount: '0.1',
     defaultRecipient: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
     defaultRefund: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
   },
 ];
+
+const USD_PRESETS = ['5', '10', '25', '50'] as const;
+const TOKEN_PRESETS = ['0.01', '0.05', '0.1', '0.5'] as const;
+
+function decimalToBaseUnits(value: string, decimals: number): string | null {
+  const cleaned = value.trim();
+  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  const [intPart = '0', fracPart = ''] = cleaned.split('.');
+  const fracPadded = fracPart.slice(0, decimals).padEnd(decimals, '0');
+  const combined = `${intPart}${fracPadded}`.replace(/^0+/, '') || '0';
+  try {
+    const asBig = BigInt(combined);
+    return asBig > 0n ? asBig.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 interface OneClickQuoteResponse {
   direction: QuoteDirection;
@@ -125,7 +152,13 @@ export function BridgeScriptDesk({
   // 1Click Quote Desk state
   const [bridgeView, setBridgeView] = useState<'oneclick' | 'zip321' | 'htlc'>('oneclick');
   const [direction, setDirection] = useState<QuoteDirection>('ZEC_TO_BNB');
-  const [quoteAmount, setQuoteAmount] = useState('10000000');
+  const [amountUnit, setAmountUnit] = useState<'token' | 'usd'>('token');
+  const [amountInput, setAmountInput] = useState('0.1');
+  const [livePrices, setLivePrices] = useState<{
+    ZEC: number | null;
+    BNB: number | null;
+    updatedAt: string | null;
+  }>({ ZEC: null, BNB: null, updatedAt: null });
   const [quoteRecipient, setQuoteRecipient] = useState(
     '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
   );
@@ -176,6 +209,28 @@ export function BridgeScriptDesk({
     const nowSec = Math.floor(Date.now() / 1000);
     setBscTimelockUnix(nowSec + 3600);
     setZcashLocktimeUnix(nowSec + 7200);
+  }, []);
+
+  // Load live ZEC & BNB USD spot prices for human-readable swap conversion
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/oneclick/prices')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ZEC?: number | null; BNB?: number | null; updatedAt?: string | null } | null) => {
+        if (!cancelled && data) {
+          setLivePrices({
+            ZEC: typeof data.ZEC === 'number' ? data.ZEC : null,
+            BNB: typeof data.BNB === 'number' ? data.BNB : null,
+            updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
+          });
+        }
+      })
+      .catch(() => {
+        // Non-fatal: user can still enter token amounts directly
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   const [atomicDemoLoading, setAtomicDemoLoading] = useState(false);
   const [atomicDemoResult, setAtomicDemoResult] = useState<{
@@ -306,10 +361,59 @@ export function BridgeScriptDesk({
     };
   }, [memoPreview.uri]);
 
+  const activeDirectionMeta = useMemo(
+    () => DIRECTION_OPTIONS.find((d) => d.id === direction) ?? DIRECTION_OPTIONS[0]!,
+    [direction],
+  );
+  const tokenSymbol = activeDirectionMeta.originSymbol;
+  const tokenDecimals = activeDirectionMeta.originDecimals;
+  const spotPriceUsd = livePrices[tokenSymbol];
+
+  const amountDerived = useMemo(() => {
+    const raw = amountInput.trim();
+    const numeric = Number(raw);
+    const validPositive = /^\d+(?:\.\d+)?$/.test(raw) && Number.isFinite(numeric) && numeric > 0;
+
+    if (!validPositive) {
+      return {
+        tokenAmountStr: '',
+        usdEstimate: null as number | null,
+        atomicAmount: null as string | null,
+      };
+    }
+
+    if (amountUnit === 'token') {
+      const atomicAmount = decimalToBaseUnits(raw, tokenDecimals);
+      const usdEstimate = spotPriceUsd !== null ? numeric * spotPriceUsd : null;
+      return { tokenAmountStr: raw, usdEstimate, atomicAmount };
+    }
+
+    if (spotPriceUsd === null || spotPriceUsd <= 0) {
+      return { tokenAmountStr: '', usdEstimate: numeric, atomicAmount: null };
+    }
+    const tokenNum = numeric / spotPriceUsd;
+    const tokenAmountStr = tokenNum.toFixed(6).replace(/\.?0+$/, '');
+    const atomicAmount = decimalToBaseUnits(tokenAmountStr, tokenDecimals);
+    return { tokenAmountStr, usdEstimate: numeric, atomicAmount };
+  }, [amountInput, amountUnit, spotPriceUsd, tokenDecimals]);
+
+  const handleToggleAmountUnit = (nextUnit: 'token' | 'usd') => {
+    if (nextUnit === amountUnit) return;
+    if (nextUnit === 'usd' && amountDerived.usdEstimate !== null) {
+      setAmountInput(amountDerived.usdEstimate.toFixed(2).replace(/\.00$/, ''));
+    } else if (nextUnit === 'token' && amountDerived.tokenAmountStr) {
+      setAmountInput(amountDerived.tokenAmountStr);
+    }
+    setAmountUnit(nextUnit);
+    setQuoteError(null);
+  };
+
   const handleDirectionChange = (next: QuoteDirection) => {
     setDirection(next);
     const preset = DIRECTION_OPTIONS.find((d) => d.id === next)!;
-    setQuoteAmount(preset.defaultAmount);
+    if (amountUnit === 'token') {
+      setAmountInput(preset.defaultAmount);
+    }
     if (next === 'BNB_TO_ZEC') {
       setQuoteRecipient(zcashSnapshot?.transparentAddress ?? preset.defaultRecipient);
       setQuoteRefund(evmAddress ?? preset.defaultRefund);
@@ -321,6 +425,14 @@ export function BridgeScriptDesk({
   };
 
   const fetchLiveQuote = async () => {
+    if (!amountDerived.atomicAmount) {
+      setQuoteError(
+        amountUnit === 'usd' && spotPriceUsd === null
+          ? `Live ${tokenSymbol} USD spot price is still loading — switch to ${tokenSymbol} or wait a moment.`
+          : 'Enter a valid positive amount before fetching a quote.',
+      );
+      return;
+    }
     setQuoting(true);
     setQuoteError(null);
     try {
@@ -329,7 +441,7 @@ export function BridgeScriptDesk({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           direction,
-          amount: quoteAmount.trim(),
+          amount: amountDerived.atomicAmount,
           recipient: quoteRecipient.trim(),
           refundTo: quoteRefund.trim(),
           dry: quoteMode === 'dry',
@@ -377,7 +489,9 @@ export function BridgeScriptDesk({
       deadline: q.deadline,
     });
     const zecMemoHash = keccak256(toBytes(canonical));
-    const amountInStr = String(q.amountInFormatted ?? q.amountIn ?? quoteAmount);
+    const amountInStr = String(
+      q.amountInFormatted ?? q.amountIn ?? amountDerived.tokenAmountStr ?? amountInput,
+    );
     const amountOutStr = String(q.amountOutFormatted ?? q.amountOut ?? '—');
     setBoundOneClickQuote({
       direction: quoteResult.direction,
@@ -662,7 +776,6 @@ export function BridgeScriptDesk({
     }
   };
 
-  const activePreset = DIRECTION_OPTIONS.find((d) => d.id === direction)!;
   const memoRatioPct = Math.min(100, Math.round((memoPreview.utf8Bytes / MAX_ZIP302_MEMO_BYTES) * 100));
   const memoOverLimit = memoPreview.utf8Bytes > MAX_ZIP302_MEMO_BYTES;
 
@@ -720,26 +833,21 @@ export function BridgeScriptDesk({
               </p>
             </div>
 
-            <div className="flex rounded-lg border border-[var(--border-subtle)] bg-[#0d1017] p-0.5 text-[11px]">
+            <div className="ny-seg-group">
               <button
                 type="button"
                 onClick={() => setQuoteMode('dry')}
-                className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                  quoteMode === 'dry'
-                    ? 'bg-[#1a2130] text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                }`}
+                data-active={quoteMode === 'dry' ? 'true' : 'false'}
+                className="ny-seg-pill"
               >
                 Preview (dry)
               </button>
               <button
                 type="button"
                 onClick={() => setQuoteMode('live')}
-                className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                  quoteMode === 'live'
-                    ? 'bg-amber-500/20 text-amber-300'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                }`}
+                data-active={quoteMode === 'live' ? 'true' : 'false'}
+                data-tone="warn"
+                className="ny-seg-pill"
               >
                 Live Deposit
               </button>
@@ -748,7 +856,7 @@ export function BridgeScriptDesk({
 
           <PlainIntro
             what="Swap between shielded ZEC and BNB Chain assets via live 1Click liquidity. Preview mode returns a quote only; Live Deposit creates a real Mainnet deposit address."
-            youDo="Pick a pair, check the amount conversion, then fetch a quote or create a live deposit address."
+            youDo="Pick a pair, type a simple amount in ZEC/BNB or USD, then fetch a quote or create a live deposit address."
             everyoneSees="Public market prices and swap deposit addresses."
             onlyYouKnow="That you requested the quote, and your addresses stay in this tab until you bind a quote."
           />
@@ -773,30 +881,80 @@ export function BridgeScriptDesk({
 
           {/* Stacked Clean Inputs */}
           <div className="mt-4 space-y-3">
-            <label className="block text-xs text-[var(--text-secondary)]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>Input Amount — {activePreset.unitLabel}</span>
-                {(() => {
-                  const parsed = Number(quoteAmount);
-                  if (!Number.isFinite(parsed) || parsed <= 0 || !quoteAmount.trim()) return null;
-                  const human = direction.startsWith('ZEC_')
-                    ? `${(parsed / 1e8).toFixed(4)} ZEC`
-                    : `${(parsed / 1e18).toFixed(4)} BNB`;
-                  return (
-                    <span className="ny-num font-mono text-[11px] font-medium text-[var(--accent-zcash)]">
-                      ≈ {human}
-                    </span>
-                  );
-                })()}
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                <label htmlFor="oneclick-amount-input" className="font-medium">
+                  Amount ({amountUnit === 'usd' ? 'USD' : tokenSymbol})
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="ny-num font-mono text-[11px] font-medium text-[var(--accent-zcash)]">
+                    {amountUnit === 'token'
+                      ? amountDerived.usdEstimate !== null
+                        ? `≈ $${amountDerived.usdEstimate.toFixed(2)} USD`
+                        : spotPriceUsd === null
+                          ? 'Loading USD rate…'
+                          : '—'
+                      : amountDerived.tokenAmountStr
+                        ? `≈ ${amountDerived.tokenAmountStr} ${tokenSymbol}`
+                        : '—'}
+                  </span>
+                  <div className="ny-seg-group" role="group" aria-label="Amount unit">
+                    <button
+                      type="button"
+                      data-active={amountUnit === 'token' ? 'true' : 'false'}
+                      onClick={() => handleToggleAmountUnit('token')}
+                      className="ny-seg-pill px-2 py-1 text-[11px]"
+                    >
+                      {tokenSymbol}
+                    </button>
+                    <button
+                      type="button"
+                      data-active={amountUnit === 'usd' ? 'true' : 'false'}
+                      onClick={() => handleToggleAmountUnit('usd')}
+                      className="ny-seg-pill px-2 py-1 text-[11px]"
+                    >
+                      USD
+                    </button>
+                  </div>
+                </div>
               </div>
+
               <input
+                id="oneclick-amount-input"
                 type="text"
-                inputMode="numeric"
-                value={quoteAmount}
-                onChange={(e) => setQuoteAmount(e.target.value)}
+                inputMode="decimal"
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                placeholder={amountUnit === 'usd' ? '5' : '0.1'}
                 className="ny-input ny-num mt-1.5 w-full px-3.5 py-2.5 font-mono"
               />
-            </label>
+
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {(amountUnit === 'usd' ? USD_PRESETS : TOKEN_PRESETS).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setAmountInput(preset)}
+                      className={`ny-btn min-h-7 px-2.5 py-1 text-[11px] font-mono ${
+                        amountInput.trim() === preset
+                          ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] text-[var(--accent-zcash)]'
+                          : 'ny-btn-secondary'
+                      }`}
+                    >
+                      {amountUnit === 'usd' ? `$${preset}` : `${preset} ${tokenSymbol}`}
+                    </button>
+                  ))}
+                </div>
+
+                <span className="ny-num font-mono text-[11px] text-[var(--text-muted)]">
+                  {amountDerived.atomicAmount
+                    ? `${BigInt(amountDerived.atomicAmount).toLocaleString('en-US')} ${activeDirectionMeta.atomicUnitLabel}`
+                    : '—'}
+                  {spotPriceUsd !== null ? ` · $${spotPriceUsd.toFixed(2)}/${tokenSymbol}` : ''}
+                </span>
+              </div>
+            </div>
 
             <label className="block text-xs text-[var(--text-secondary)]">
               <span>Destination Recipient</span>
@@ -820,7 +978,7 @@ export function BridgeScriptDesk({
           </div>
 
           {quoteMode === 'live' && (
-            <div className="mt-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+            <div className="ny-amber-callout mt-3.5 rounded-xl px-3.5 py-2.5 text-xs">
               <strong>Live Mainnet mode (dry: false):</strong> Generates a real NEAR Intents 1Click deposit address on Mainnet for ZEC ↔ BNB/USDC/USDT execution. Verify recipient &amp; refund addresses carefully before sending real funds.
             </div>
           )}
@@ -912,9 +1070,9 @@ export function BridgeScriptDesk({
 
                 {typeof quoteResult.quote.depositAddress === 'string' &&
                   quoteResult.quote.depositAddress.length > 0 && (
-                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
+                    <div className="ny-amber-callout rounded-xl p-3.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-amber-200">
+                        <span className="font-semibold">
                           LIVE 1Click Deposit Address
                         </span>
                         <button
@@ -934,7 +1092,7 @@ export function BridgeScriptDesk({
                         {String(quoteResult.quote.depositAddress)}
                       </p>
                       {quoteResult.quote.deadline !== undefined && (
-                        <p className="mt-1.5 text-[11px] text-amber-200/80">
+                        <p className="mt-1.5 text-[11px] opacity-85">
                           Send exact input amount before {String(quoteResult.quote.deadline)}. Status address auto-filled below.
                         </p>
                       )}

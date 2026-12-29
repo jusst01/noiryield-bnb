@@ -35,7 +35,17 @@ const DIRECTION_MAP: Record<
 };
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
+const PRICES_CACHE_TTL_MS = 60_000;
 let customFetch: typeof fetch | null = null;
+let pricesCache: {
+  expiresAt: number;
+  payload: {
+    ZEC: number | null;
+    BNB: number | null;
+    updatedAt: string | null;
+    source: '1click.chaindefuser.com/v0/tokens';
+  };
+} | null = null;
 
 export function setOneClickFetch(fn: typeof fetch): void {
   customFetch = fn;
@@ -43,6 +53,7 @@ export function setOneClickFetch(fn: typeof fetch): void {
 
 export function resetOneClickDeps(): void {
   customFetch = null;
+  pricesCache = null;
 }
 
 function buildAuthHeaders(): Record<string, string> {
@@ -264,6 +275,105 @@ export async function handleOneClickStatus(req: Request): Promise<Response> {
       {
         error: 'OneClickUnavailable',
         message: err instanceof Error ? err.message : 'Failed to reach 1Click status API.',
+      },
+      { status: 502 },
+    );
+  }
+}
+
+export async function handleOneClickPrices(): Promise<Response> {
+  const now = Date.now();
+  if (pricesCache && pricesCache.expiresAt > now) {
+    return NextResponse.json(
+      { ...pricesCache.payload, cached: true },
+      { status: 200, headers: { 'cache-control': 'no-store' } },
+    );
+  }
+
+  const fetchImpl = customFetch ?? fetch;
+  try {
+    const upstreamRes = await fetchImpl(`${ONECLICK_API_BASE}/tokens`, {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+
+    if (!upstreamRes.ok) {
+      return NextResponse.json(
+        {
+          error: 'OneClickPricesFailed',
+          upstreamStatus: upstreamRes.status,
+          message: `1Click tokens API returned HTTP ${upstreamRes.status}.`,
+        },
+        { status: clampErrorStatus(upstreamRes.status) },
+      );
+    }
+
+    const tokens = (await upstreamRes.json()) as unknown;
+    if (!Array.isArray(tokens)) {
+      return NextResponse.json(
+        {
+          error: 'OneClickPricesMalformed',
+          message: '1Click tokens API returned an unexpected payload.',
+        },
+        { status: 502 },
+      );
+    }
+
+    let zecPrice: number | null = null;
+    let bnbPrice: number | null = null;
+    let updatedAt: string | null = null;
+
+    for (const item of tokens) {
+      if (!item || typeof item !== 'object') continue;
+      const t = item as Record<string, unknown>;
+      const price =
+        typeof t.price === 'number' && Number.isFinite(t.price) && t.price > 0
+          ? t.price
+          : null;
+      const ts = typeof t.priceUpdatedAt === 'string' ? t.priceUpdatedAt : null;
+
+      if (
+        zecPrice === null &&
+        price !== null &&
+        (t.assetId === ONECLICK_EXTENDED_ASSETS.ZEC || t.symbol === 'ZEC')
+      ) {
+        zecPrice = price;
+        if (ts) updatedAt = ts;
+      }
+
+      if (
+        bnbPrice === null &&
+        price !== null &&
+        (t.assetId === ONECLICK_EXTENDED_ASSETS.BNB ||
+          (t.symbol === 'BNB' && t.blockchain === 'bsc'))
+      ) {
+        bnbPrice = price;
+        if (!updatedAt && ts) updatedAt = ts;
+      }
+    }
+
+    const payload = {
+      ZEC: zecPrice,
+      BNB: bnbPrice,
+      updatedAt,
+      source: '1click.chaindefuser.com/v0/tokens' as const,
+    };
+    pricesCache = {
+      expiresAt: now + PRICES_CACHE_TTL_MS,
+      payload,
+    };
+
+    return NextResponse.json(
+      { ...payload, cached: false },
+      { status: 200, headers: { 'cache-control': 'no-store' } },
+    );
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: 'OneClickUnavailable',
+        message: err instanceof Error ? err.message : 'Failed to reach 1Click tokens API.',
       },
       { status: 502 },
     );

@@ -74,7 +74,7 @@ export function PrivacyTelemetryBar() {
       : `${merkleTree.leaves.length} local leaves`;
 
   return (
-    <header className="border-b border-[var(--border-subtle)] bg-[#0b0e14]">
+    <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-inset)]">
       <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {/* LEFT CLUSTER — PRIVATE IN BROWSER RAM */}
