@@ -6,8 +6,6 @@ import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { getVaultConfig } from '@/lib/vault-config';
 import { Reveal } from '@/components/ui/primitives';
 
-/* Evidence ledger reading live Chain 97 addresses directly from bscTestnet.json
-   via getVaultConfig() so UI never drifts from redeployments. */
 const _cfg = getVaultConfig();
 export const venus = _cfg.venusVbnb;
 export const vault = _cfg.vaultAddress ?? '';
@@ -51,33 +49,33 @@ export function CopyValue({ value, label }: { value: string; label?: string }) {
 const cards = [
   {
     span: 7,
-    num: '01 · Live V3.3 deployment, Chain 97',
+    num: 'Live V3.3 deployment · Chain 97',
     title: 'Deployed, source-verified, and red-team hardened',
-    body: 'NoirYield V3.3: active vBNB vault (V3.2, Astra BNB-2612-013 GO) plus stablecoin vault (currently empty on Chain 97, demo token + mock Venus; real Venus vUSDC/vUSDT fork-proven at block #141692353). Sourcify v2 reports 6/6 + 4/4 exact_match, 124/124 tests (54/24/13/33), and the zero-key live audit passes every check:',
+    body: 'Active vBNB vault (V3.2, Astra BNB-2612-013 GO) plus BEP-20 stablecoin vault (demo token + mock Venus on Chain 97; real Venus vUSDC/vUSDT fork-proven at block #141692353). Sourcify v2 reports 6/6 + 4/4 exact_match and 128/128 tests (54/24/13/37).',
     extra: 'vault' as const,
     link: { href: '/proof', text: 'Open the full Proof Ledger (/proof)' },
   },
   {
     span: 5,
-    num: '02 · Adversarial Attack Lab',
+    num: 'Adversarial Attack Lab',
     title: 'Try to break it, in your browser',
-    body: 'Change the recipient, replay a spent note, or present a ghost leaf. The controls check proof binding, nullifier reuse and membership, with real Groth16 proofs.',
+    body: 'Change the recipient, replay a spent note, or present a ghost leaf. Six live negative controls check proof binding, nullifier reuse, and escrow isolation.',
     link: { href: '/app?tab=attack', text: 'Open the Attack Lab' },
   },
   {
     span: 5,
-    num: '03 · Formal Circuit Audit',
-    title: '5,664 + 1,240 constraints, 24 adversarial tests',
-    body: 'Line-by-line constraint audit of NoirYieldSpend, NoirYieldAudit, and DualMux Merkle proofs, backed by 24/24 witness and public-signal mutation tests.',
-    link: { href: '/proof#circuits', text: 'Inspect circuit audit & test matrix' },
+    num: 'Independent receipt consumer',
+    title: 'Verify any receipt on Chain 97',
+    body: 'Paste a NoirYield deposit or harvest TX hash into /verify to recompute the Poseidon Merkle root and decode receipt events straight from public RPC.',
+    link: { href: '/verify', text: 'Open Receipt Verifier (/verify)' },
   },
   {
     span: 7,
-    num: '04 · Zero-key audit CLI',
+    num: 'Zero-key audit CLI',
     title: 'Replay live Chain 97 & Mainnet leakage checks',
-    body: 'Zero private keys required. One command replays the live Chain 97 checks (including 50 bps relayer fee & active organic yield note), and another replays the BSC Mainnet leakage scan:',
+    body: 'Zero private keys required. One command replays all 33 live checks against BSC Testnet (including 50 bps relayer fee & active organic yield note).',
     extra: 'cli' as const,
-    link: { href: '/docs#quickstart', text: 'Verification guide' },
+    link: { href: '/docs#quickstart', text: 'Read verification guide' },
   },
 ];
 
@@ -98,31 +96,32 @@ export function ProofAndTrustSection() {
   return (
     <section id="security" className="chapter folio" aria-labelledby="proof-title">
       <div className="section-head">
-        <p className="kicker">04 / Evidence ledger</p>
         <h2 id="proof-title">Proof, not promises</h2>
         <p className="section-lede">
-          Every claim below links to something you can check: a contract address, a test command,
-          or an attack you can run yourself.
+          Every claim below links to something you can verify independently: a contract address, a
+          test command, or an attack you can run yourself.
         </p>
       </div>
 
       <div className="proof-grid2">
         {cards.map((c, i) => (
-          <Reveal as="article" key={c.num} delay={i * 60} className="proof-card ny-lift" style={{ gridColumn: `span ${c.span}` }}>
-              <p className="num">{c.num}</p>
-              <h3>{c.title}</h3>
-              <p>{c.body}</p>
-              {c.extra === 'vault' && <CopyValue value={vault} label="vault address" />}
-              {c.extra === 'cli' && <CopyValue value="pnpm verify:live" label="verification command" />}
-              <p>
-                {c.link.href.startsWith('http') ? (
-                  <a href={c.link.href} target="_blank" rel="noreferrer">
-                    {c.link.text}
-                  </a>
-                ) : (
-                  <Link href={c.link.href}>{c.link.text}</Link>
-                )}
-              </p>
+          <Reveal
+            as="article"
+            key={c.num}
+            delay={i * 60}
+            className="proof-card ny-lift"
+            style={{ gridColumn: `span ${c.span}` }}
+          >
+            <p className="num">{c.num}</p>
+            <h3>{c.title}</h3>
+            <p>{c.body}</p>
+            {c.extra === 'vault' && <CopyValue value={vault} label="vault address" />}
+            {c.extra === 'cli' && <CopyValue value="pnpm verify:live" label="verification command" />}
+            <p style={{ marginBottom: 0 }}>
+              <Link href={c.link.href} className="vault-text-link">
+                {c.link.text}
+              </Link>
+            </p>
           </Reveal>
         ))}
       </div>
@@ -144,7 +143,7 @@ export function ProofAndTrustSection() {
                 </li>
               ))}
             </ul>
-            <p style={{ color: '#adb6c7', marginTop: '1rem', lineHeight: 1.65 }}>
+            <p className="boundary-note">
               A viewing-key disclosure is optional and read-only: it cannot authorize a spend.
             </p>
           </div>
@@ -161,7 +160,7 @@ export function ProofAndTrustSection() {
                 </li>
               ))}
             </ul>
-            <p style={{ color: '#adb6c7', marginTop: '1rem', lineHeight: 1.65 }}>
+            <p className="boundary-note">
               Timing and amounts are observable. A private note hides ownership, not the whole
               transaction.
             </p>
@@ -169,9 +168,9 @@ export function ProofAndTrustSection() {
         </Reveal>
       </div>
       <p className="hero-hint" style={{ marginTop: '1.4rem', maxWidth: '68ch', lineHeight: 1.65 }}>
-        1Click quotes mainnet routes; the demo settles tBNB on Chain 97, not ZEC on mainnet. The
-        PSE ppot_0080_14.ptau transcript underlies setup; Phase 2 uses a single-contributor
-        beacon. Mainnet requires an MPC ceremony and an external audit.
+        1Click quotes and live deposits target mainnet routes; the vault demo settles tBNB on
+        Chain 97. The PSE ppot_0080_14.ptau transcript underlies setup; Phase 2 uses a
+        single-contributor beacon pending mainnet MPC ceremony.
       </p>
     </section>
   );

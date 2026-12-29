@@ -18,11 +18,12 @@ export default function Docs() {
           <div className="footer-grid">
             <div>
               <p className="wordmark">
-                NoirYield<span>.</span>
+                <span className="wordmark-mark" aria-hidden="true" />
+                NoirYield<span className="wordmark-dot">.</span>
               </p>
-              <p style={{ color: '#adb6c7', lineHeight: 1.65, maxWidth: '34ch', marginTop: '.6rem' }}>
-                Private positions, public yield. Shielded ZEC earning real Venus vBNB interest on
-                BNB Chain.
+              <p className="footer-copy">
+                Private positions, public yield. Shielded ZEC earning real Venus Core Pool
+                interest on BNB Chain.
               </p>
             </div>
             <nav aria-label="Product">
@@ -41,6 +42,8 @@ export default function Docs() {
             </nav>
             <nav aria-label="Evidence">
               <h3>Evidence</h3>
+              <Link href="/proof">Proof Ledger</Link>
+              <Link href="/verify">Verify Receipt</Link>
               <Link href="/docs#deployment">Deployment</Link>
               <a
                 href="https://testnet.bscscan.com/address/0xe2b691930A35b048123Bd388e26ced1341738F8D"

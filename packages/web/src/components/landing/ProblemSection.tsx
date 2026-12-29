@@ -3,9 +3,6 @@ import { Eye, EyeOff } from 'lucide-react';
 import { Reveal } from '@/components/ui/primitives';
 import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 
-/* Problem section, split composition: argument on the left, a concrete
-   "what the explorer shows" ledger on the right. Ledger rows are an
-   illustrative mock of public explorer fields, labeled as such. */
 const problems = [
   {
     title: 'Shielded ZEC earns nothing sitting still',
@@ -13,7 +10,7 @@ const problems = [
   },
   {
     title: 'Public DeFi shows everyone your position',
-    text: 'Supply from your own BNB address and anyone with that address can follow your deposits, balance changes, compounding and exits on BscScan, forever.',
+    text: 'Supply from your own BNB address and anyone can follow your deposits, balance changes, compounding, and exits on BscScan forever.',
   },
   {
     title: 'Fixed-size mixers cannot pay growing yield',
@@ -32,7 +29,6 @@ export function ProblemSection() {
   return (
     <section className="chapter folio" aria-labelledby="problem-title">
       <div className="section-head">
-        <p className="kicker">01 / The problem</p>
         <h2 id="problem-title">The cost of earning in public.</h2>
         <p className="section-lede">
           Today you pick one: keep ZEC private and earn nothing, or earn yield and publish your
@@ -43,7 +39,6 @@ export function ProblemSection() {
         <div className="problem-list">
           {problems.map((p, i) => (
             <Reveal as="article" key={p.title} delay={i * 60}>
-              <span className="index">0{i + 1}</span>
               <h3>{p.title}</h3>
               <p>{p.text}</p>
             </Reveal>
@@ -102,24 +97,37 @@ export function ProblemSection() {
               Hourly accumulator scanning <strong>vBNB + vUSDT + vUSDC</strong> across{' '}
               {(leakageData.cumulative?.totalBlocksScanned ?? leakageData.blockCount).toLocaleString('en-US')}{' '}
               blocks (~{leakageData.cumulative?.totalHoursCovered ?? leakageData.windowHours}h across{' '}
-              {leakageData.cumulative?.windowsScanned ?? 1} window(s)).{' '}
-              <strong>{leakageData.cumulative?.sameAddressRoundTripPct ?? leakageData.venusMultiMarket.sameAddressRoundTripPct}%</strong>{' '}
+              {leakageData.cumulative?.windowsScanned ?? 1} windows).{' '}
+              <strong>
+                {leakageData.cumulative?.sameAddressRoundTripPct ??
+                  leakageData.venusMultiMarket.sameAddressRoundTripPct}
+                %
+              </strong>{' '}
               same-address round-trips exposed on BscScan.
             </p>
           </article>
           <article className="proof-card" style={{ gridColumn: 'span 4' }}>
             <p className="num">BSC Mainnet · Binance-Peg ZEC</p>
             <h3>
-              {(leakageData.cumulative?.totalZecTransfers ?? leakageData.binancePegZec.transferCount).toLocaleString('en-US')}{' '}
+              {(
+                leakageData.cumulative?.totalZecTransfers ??
+                leakageData.binancePegZec.transferCount
+              ).toLocaleString('en-US')}{' '}
               transfers tracked
             </h3>
             <p>
               <strong>
-                {(leakageData.cumulative?.totalZecVolume ?? leakageData.binancePegZec.totalVolumeZec).toLocaleString('en-US')}{' '}
+                {(
+                  leakageData.cumulative?.totalZecVolume ??
+                  leakageData.binancePegZec.totalVolumeZec
+                ).toLocaleString('en-US')}{' '}
                 ZEC
               </strong>{' '}
               moved across{' '}
-              {(leakageData.cumulative?.uniqueZecAddresses ?? leakageData.binancePegZec.uniqueAddresses).toLocaleString('en-US')}{' '}
+              {(
+                leakageData.cumulative?.uniqueZecAddresses ??
+                leakageData.binancePegZec.uniqueAddresses
+              ).toLocaleString('en-US')}{' '}
               public addresses. Real Venus ∩ ZEC overlap detected:{' '}
               <strong>
                 {leakageData.cumulative?.overlapWithZecAddressCount ??

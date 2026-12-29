@@ -1,12 +1,17 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { JetBrains_Mono, Manrope, Source_Serif_4 } from 'next/font/google';
 import { NoirYieldProvider } from '@/lib/wallet-providers';
 import './globals.css';
 
-const inter = Inter({
+const manrope = Manrope({
   subsets: ['latin'],
-  // Variable font: enables the 510/590 signature weights of the type system.
-  variable: '--font-inter',
+  variable: '--font-manrope',
+  display: 'swap',
+});
+
+const sourceSerif = Source_Serif_4({
+  subsets: ['latin'],
+  variable: '--font-source-serif',
   display: 'swap',
 });
 
@@ -48,7 +53,7 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ny-theme');if(t==='light'){document.documentElement.dataset.theme='light';}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ny-theme');if(t==='dark'){document.documentElement.dataset.theme='dark';}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -58,7 +63,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${manrope.variable} ${sourceSerif.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>

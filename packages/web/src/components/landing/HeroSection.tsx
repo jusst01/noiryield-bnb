@@ -6,70 +6,73 @@ import { useNoirYield } from '@/lib/wallet-providers';
 import { AnimatedNumber } from '@/components/ui/primitives';
 import { JourneySimulator } from './JourneySimulator';
 
-/* Hero: simulator kept and polished. Live APY counts up from the real RPC
-   value; when RPC is down the strip says so instead of spinning forever. */
 export function HeroSection() {
   const { telemetry, vaultConfig } = useNoirYield();
   const rate = telemetry.venus.supplyApyPct;
   const addr = vaultConfig.vaultAddress;
   const apyLive = rate !== null && Number.isFinite(rate) ? rate : null;
+
   return (
     <section className="folio hero" aria-labelledby="overview-title">
       <div className="hero-grid">
         <div>
-          <p className="kicker">Shielded Labs x NoirWallet · BNB Privacy Hackathon</p>
-          <h1 id="overview-title">Your ZEC stays private. Your yield is real.</h1>
+          <span className="hero-status-pill">
+            <ShieldCheck size={14} aria-hidden="true" />
+            BSC Testnet 97 · Astra Audit GO · 128/128 Tests
+          </span>
+          <h1 id="overview-title">Private savings, real DeFi yield.</h1>
           <p className="dek">
-            Think of it as a savings account nobody can peek into. You deposit from shielded
-            Zcash into <strong>BNB (Venus vBNB)</strong> or{' '}
-            <strong>stablecoins (USDC / USDT — Venus Core Pool)</strong>, earn real DeFi yield,
-            and withdraw only the interest. Nobody on-chain can tell which part of the vault is
-            yours.
+            Route shielded Zcash into Venus Protocol{' '}
+            <strong>USDC (3.77%)</strong>, <strong>USDT (3.54%)</strong>, or live{' '}
+            <strong>vBNB</strong> vaults. Harvest only the interest to a fresh wallet using an
+            in-browser Groth16 proof — your deposit stays hidden and compounding.
           </p>
           <div className="actions">
             <Link className="launch pressable" href="/app?tab=vault&demo=1">
-              Try the live 60s flow <ArrowRight size={16} aria-hidden="true" style={{ verticalAlign: '-3px' }} />
+              Try the 60s live flow <ArrowRight size={16} aria-hidden="true" />
             </Link>
-            <Link href="#how-it-works">See how it works, step by step</Link>
+            <Link className="btn-outline pressable" href="/app?tab=bridge">
+              Bridge ZEC ↔ BNB/USDC
+            </Link>
           </div>
           <p className="hero-hint">
-            <ShieldCheck size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> No
-            wallet needed for the demo. Testnet money, real proofs, about a minute.
+            No wallet or extension required for the testnet walkthrough. Real proofs run inside
+            your browser in seconds.
           </p>
-          <p className="hero-hint">New here? Drag the slider and tap each stop on the journey. That is the whole product.</p>
         </div>
         <JourneySimulator apyPct={apyLive} apyError={Boolean(telemetry.error)} />
       </div>
+
       <dl className="proof-strip">
         <div>
-          <dt>Venus vBNB APY · Chain 97{telemetry.error && apyLive !== null ? ' · last known' : ''}</dt>
+          <dt>Live Venus vBNB APY (Chain 97)</dt>
           <dd aria-live="polite">
             {apyLive !== null ? (
               <AnimatedNumber value={apyLive} format={(n) => `${n.toFixed(2)}%`} />
             ) : telemetry.error ? (
-              'RPC unreachable, retrying'
+              'RPC retrying'
             ) : (
               <span className="ny-skeleton" aria-label="Loading live APY">&nbsp;&nbsp;&nbsp;&nbsp;</span>
             )}
           </dd>
         </div>
         <div>
-          <dt>Groth16 constraints</dt>
-          <dd>5,664 + 1,240</dd>
+          <dt>Mainnet fork stablecoin yield</dt>
+          <dd>3.77% vUSDC · 3.54% vUSDT</dd>
         </div>
         <div>
-          <dt>Verified tests · Mainnet fork</dt>
-          <dd>124 / 124 · vUSDC/vUSDT</dd>
+          <dt>Automated test suite</dt>
+          <dd>128 / 128 PASS</dd>
         </div>
         <div>
-          <dt>Astra BNB-2612-013 · Sourcify</dt>
+          <dt>Security &amp; Sourcify</dt>
           <dd>
             {addr ? (
               <a href={`${vaultConfig.explorerUrl}/address/${addr}`} target="_blank" rel="noreferrer">
-                GO · {addr.slice(0, 6)}…{addr.slice(-4)}
+                Astra GO · 6/6 + 4/4
               </a>
             ) : (
-              'See deployment evidence'
+              'Astra GO · 6/6 + 4/4'
             )}
           </dd>
         </div>

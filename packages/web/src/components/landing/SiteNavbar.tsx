@@ -5,33 +5,35 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Menu, Moon, Sun, X } from 'lucide-react';
 
-/* Sticky navbar: active-route marker, 44px tap targets, smooth mobile
-   panel, Escape closes and returns focus. */
 const links = [
-  ['Overview', '/'],
+  ['Vaults', '/#vaults'],
   ['How It Works', '/#how-it-works'],
-  ['Compare', '/#compare'],
+  ['Economics', '/#impact'],
   ['Proof Ledger', '/proof'],
-  ['Docs & Whitepaper', '/docs'],
+  ['Verify', '/verify'],
+  ['Docs', '/docs'],
 ] as const;
 
 export function SiteNavbar() {
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const pathname = usePathname();
+
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+
   useEffect(() => {
-    if (document.documentElement.dataset.theme === 'light') {
-      setTheme('light');
+    if (document.documentElement.dataset.theme === 'dark') {
+      setTheme('dark');
     }
   }, []);
+
   const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
+    const next = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
-    if (next === 'light') {
-      document.documentElement.dataset.theme = 'light';
+    if (next === 'dark') {
+      document.documentElement.dataset.theme = 'dark';
     } else {
       delete document.documentElement.dataset.theme;
     }
@@ -41,6 +43,7 @@ export function SiteNavbar() {
       // Ignore storage errors in private browsing
     }
   };
+
   return (
     <header
       className="site-nav"
@@ -53,7 +56,8 @@ export function SiteNavbar() {
     >
       <div className="folio nav-row">
         <Link href="/" className="wordmark" onClick={() => setOpen(false)} aria-label="NoirYield home">
-          NoirYield<span>.</span>
+          <span className="wordmark-mark" aria-hidden="true" />
+          NoirYield<span className="wordmark-dot">.</span>
         </Link>
         <button
           id="nav-toggle"
@@ -70,20 +74,16 @@ export function SiteNavbar() {
         <nav id="site-links" aria-label="Primary" data-open={open ? 'true' : 'false'}>
           {links.map(([label, href]) => {
             const active =
-              href === '/'
-                ? pathname === '/'
-                : href === '/docs'
-                  ? pathname === '/docs'
-                  : href === '/proof'
-                    ? pathname === '/proof'
-                    : false;
+              (href === '/docs' && pathname === '/docs') ||
+              (href === '/proof' && pathname === '/proof') ||
+              (href === '/verify' && pathname === '/verify');
             return (
               <Link
                 key={href}
                 href={href}
                 onClick={() => setOpen(false)}
                 aria-current={active ? 'page' : undefined}
-                style={active ? { color: '#f4b728', fontWeight: 600 } : undefined}
+                data-active={active ? 'true' : undefined}
               >
                 {label}
               </Link>
@@ -95,19 +95,19 @@ export function SiteNavbar() {
             onClick={() => setOpen(false)}
             aria-current={pathname === '/app' ? 'page' : undefined}
           >
-            {pathname === '/app' ? 'Studio' : 'Launch Studio'}
+            {pathname === '/app' ? 'Studio' : 'Open App'}
           </Link>
           <button
             type="button"
             onClick={toggleTheme}
             className="theme-toggle pressable"
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            title={theme === 'light' ? 'Dark obsidian mode' : 'Daylight mode'}
           >
-            {theme === 'dark' ? (
-              <Sun size={16} aria-hidden="true" />
-            ) : (
+            {theme === 'light' ? (
               <Moon size={16} aria-hidden="true" />
+            ) : (
+              <Sun size={16} aria-hidden="true" />
             )}
           </button>
         </nav>
