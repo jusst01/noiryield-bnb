@@ -55,9 +55,8 @@ export default function OpenGraphImage() {
             Private savings, real DeFi yield.
           </div>
           <div style={{ fontSize: 28, lineHeight: 1.38, color: '#A9BCB3' }}>
-            Lock ZEC profits into private BSC USD yield (Venus vUSDC/vUSDT &amp; 0xbow ppUSDT) via
+            Lock ZEC profits into 4 live BSC stablecoin vaults (vUSDC, vhUSDC, vUSDT, vhUSDT) via
             CREATE2 auto-deposit &amp; Groth16 partial harvest back to shielded ZEC.
-            vBNB with in-browser Groth16 partial harvest proofs.
           </div>
         </div>
 
@@ -72,7 +71,7 @@ export default function OpenGraphImage() {
             fontSize: 20,
           }}
         >
-          <span>148/148 Tests · Astra Audit GO · Carbon V4 GO · Sourcify exact_match</span>
+          <span>154/154 Tests · 13/13 Chain 56 Sourcify · Astra &amp; Carbon GO</span>
           <span style={{ color: '#EDF4F0' }}>noiryield-bnb-jusst.vercel.app</span>
         </div>
       </div>

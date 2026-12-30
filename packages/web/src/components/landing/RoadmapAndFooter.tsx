@@ -28,15 +28,15 @@ const usecases = [
     span: 7,
     who: 'Builders and judges',
     title: 'Verify everything without a key',
-    body: 'Sourcify exact_match on both vaults (6/6 + 4/4), 148/148 automated tests, 6 live Attack Lab controls, /verify independent receipt checker, and verify:live 33/33.',
+    body: 'Sourcify exact_match across 13/13 Chain 56 Mainnet contracts + 6/6 & 4/4 Chain 97, 154/154 automated tests, 6 live Attack Lab controls, /verify Chain 56/97 receipt checker, and verify:live 33/33.',
     cta: { href: '/proof', text: 'Open Proof Ledger' },
   },
 ];
 
 const phases = [
   {
-    name: 'Shipped on testnet & fork-proven',
-    body: 'NoirYield V3.2 vBNB vault + V3.3 ERC-20 USDC/USDT vault live on Chain 97 (Sourcify 6/6 + 4/4), Astra GO (0C/0H/0M/0L), verify:live 33/33, 148/148 tests, BSC Mainnet fork verified on real vUSDC & vUSDT.',
+    name: 'Shipped on Mainnet Micro-Beta & Testnet',
+    body: 'All 4 BSC Mainnet stablecoin vaults (vUSDC, vhUSDC, vUSDT, vhUSDT — 13/13 Sourcify exact_match) + Chain 97 vBNB & dUSDC sandboxes (6/6 + 4/4), Astra GO (0C/0H/0M/0L), 4/4 Mainnet fork proofs, 154/154 tests.',
     done: true,
     tag: 'Live now',
   },
@@ -177,7 +177,7 @@ export function RoadmapAndFooter() {
           </div>
           <div className="footer-note">
             <span>NoirYield · Shielded Labs x NoirWallet track · MIT License</span>
-            <span>Testnet-only demo. No mainnet vault, no token offering. Do not use with real funds.</span>
+            <span>Micro-Beta on BSC Mainnet (4 stablecoin vaults, single-contributor Phase-2 beacon pending MPC) + Chain 97 Testnet demo. No token offering.</span>
           </div>
         </div>
       </footer>

@@ -40,53 +40,74 @@ async function main() {
     );
   }
 
+  const feeData = await ethers.provider.getFeeData();
+  const minGasPrice = 50_000_000n; // 0.05 gwei floor
+  const maxGasPrice = ethers.parseUnits('3', 'gwei');
+  const gasPrice = feeData.gasPrice && feeData.gasPrice > minGasPrice ? feeData.gasPrice : minGasPrice;
+  if (gasPrice > maxGasPrice) {
+    throw new Error(
+      `Gas price too high (${ethers.formatUnits(gasPrice, 'gwei')} gwei > 3 gwei safety cap). Aborting before broadcast.`,
+    );
+  }
+  const initialBalance = balance;
+  let nextNonce = await ethers.provider.getTransactionCount(deployer.address, 'latest');
+  console.log(`GasPrice: ${ethers.formatUnits(gasPrice, 'gwei')} gwei`);
+  console.log(`Nonce:    ${nextNonce}`);
+
+  const txOpts = () => ({ nonce: nextNonce++, gasPrice });
+
   const deployAndWait = async (label: string, contractPromise: Promise<any>) => {
     const contract = await contractPromise;
     const tx = contract.deploymentTransaction()!;
     await contract.waitForDeployment();
-    const rec = await tx.wait();
+    const rec = await tx.wait(2);
     const addr = await contract.getAddress();
-    console.log(`  ${label}=${addr} (block ${rec!.blockNumber}, gas=${rec!.gasUsed.toString()})`);
+    console.log(`  ${label}=${addr} (block ${rec!.blockNumber}, gas=${rec!.gasUsed.toString()}, tx=${tx.hash})`);
     return { contract, addr, txHash: tx.hash, blockNumber: rec!.blockNumber, gasUsed: rec!.gasUsed.toString() };
   };
 
-  const pT3 = await deployAndWait('PoseidonT3', (await ethers.getContractFactory('PoseidonT3')).deploy());
-  const pT4 = await deployAndWait('PoseidonT4', (await ethers.getContractFactory('PoseidonT4')).deploy());
+  const pT3 = await deployAndWait('PoseidonT3', (await ethers.getContractFactory('PoseidonT3')).deploy(txOpts()));
+  const pT4 = await deployAndWait('PoseidonT4', (await ethers.getContractFactory('PoseidonT4')).deploy(txOpts()));
   const spendV = await deployAndWait(
     'NoirYieldSpendVerifier',
-    (await ethers.getContractFactory('NoirYieldSpendVerifier')).deploy(),
+    (await ethers.getContractFactory('NoirYieldSpendVerifier')).deploy(txOpts()),
   );
   const auditV = await deployAndWait(
     'NoirYieldAuditVerifier',
-    (await ethers.getContractFactory('NoirYieldAuditVerifier')).deploy(),
+    (await ethers.getContractFactory('NoirYieldAuditVerifier')).deploy(txOpts()),
   );
   const adapter = await deployAndWait(
     'VenusERC20Adapter',
-    (await ethers.getContractFactory('VenusERC20Adapter')).deploy(BSC_MAINNET_USDC, VENUS_MAINNET_VUSDC),
+    (await ethers.getContractFactory('VenusERC20Adapter')).deploy(BSC_MAINNET_USDC, VENUS_MAINNET_VUSDC, txOpts()),
   );
   const vaultFactory = await ethers.getContractFactory('NoirYieldERC20Vault', {
     libraries: { PoseidonT3: pT3.addr, PoseidonT4: pT4.addr },
   });
   const vault = await deployAndWait(
     'NoirYieldERC20Vault',
-    vaultFactory.deploy(BSC_MAINNET_USDC, spendV.addr, auditV.addr, adapter.addr, MIN_DEPOSIT_USDC),
+    vaultFactory.deploy(BSC_MAINNET_USDC, spendV.addr, auditV.addr, adapter.addr, MIN_DEPOSIT_USDC, txOpts()),
   );
-  const setVaultTx = await adapter.contract.setVault(vault.addr);
-  const setVaultRec = await setVaultTx.wait();
-  console.log(`  adapter.setVault(${vault.addr}) tx=${setVaultRec!.hash}`);
+  const setVaultTx = await adapter.contract.setVault(vault.addr, txOpts());
+  const setVaultRec = await setVaultTx.wait(2);
+  console.log(`  adapter.setVault(${vault.addr}) tx=${setVaultRec!.hash} (block ${setVaultRec!.blockNumber})`);
 
   const zapFactory = await deployAndWait(
     'NoirYieldZapFactory',
-    (await ethers.getContractFactory('NoirYieldZapFactory')).deploy(),
+    (await ethers.getContractFactory('NoirYieldZapFactory')).deploy(txOpts()),
   );
 
   const domain = (await vault.contract.DOMAIN()).toString();
+  const finalBalance = await ethers.provider.getBalance(deployer.address);
+  const spentWei = initialBalance - finalBalance;
   const manifest = {
     status: 'deployed-micro-beta',
     chainId: BSC_MAINNET_CHAIN_ID,
     network: 'bscMainnet',
+    rpcUrl: 'https://bsc-dataseed.binance.org',
     explorerUrl: BSC_MAINNET_EXPLORER,
     deployedAt: new Date().toISOString(),
+    deployBlock: pT3.blockNumber,
+    gasPriceWei: gasPrice.toString(),
     deployer: deployer.address,
     asset: BSC_MAINNET_USDC,
     assetSymbol: 'USDC',
@@ -98,25 +119,45 @@ async function main() {
     setVaultTxHash: setVaultRec!.hash,
     domain,
     contracts: {
-      PoseidonT3: { address: pT3.addr, deployTxHash: pT3.txHash, deployBlock: pT3.blockNumber, constructorArgs: [] },
-      PoseidonT4: { address: pT4.addr, deployTxHash: pT4.txHash, deployBlock: pT4.blockNumber, constructorArgs: [] },
+      PoseidonT3: {
+        address: pT3.addr,
+        deployTxHash: pT3.txHash,
+        deployBlock: pT3.blockNumber,
+        constructorArgs: [],
+        sourceName: 'poseidon-solidity/PoseidonT3.sol',
+        contractName: 'PoseidonT3',
+      },
+      PoseidonT4: {
+        address: pT4.addr,
+        deployTxHash: pT4.txHash,
+        deployBlock: pT4.blockNumber,
+        constructorArgs: [],
+        sourceName: 'poseidon-solidity/PoseidonT4.sol',
+        contractName: 'PoseidonT4',
+      },
       NoirYieldSpendVerifier: {
         address: spendV.addr,
         deployTxHash: spendV.txHash,
         deployBlock: spendV.blockNumber,
         constructorArgs: [],
+        sourceName: 'contracts/verifiers/NoirYieldSpendVerifier.sol',
+        contractName: 'NoirYieldSpendVerifier',
       },
       NoirYieldAuditVerifier: {
         address: auditV.addr,
         deployTxHash: auditV.txHash,
         deployBlock: auditV.blockNumber,
         constructorArgs: [],
+        sourceName: 'contracts/verifiers/NoirYieldAuditVerifier.sol',
+        contractName: 'NoirYieldAuditVerifier',
       },
       VenusERC20Adapter: {
         address: adapter.addr,
         deployTxHash: adapter.txHash,
         deployBlock: adapter.blockNumber,
         constructorArgs: [BSC_MAINNET_USDC, VENUS_MAINNET_VUSDC],
+        sourceName: 'contracts/adapters/VenusERC20Adapter.sol',
+        contractName: 'VenusERC20Adapter',
       },
       NoirYieldERC20Vault: {
         address: vault.addr,
@@ -124,12 +165,16 @@ async function main() {
         deployBlock: vault.blockNumber,
         constructorArgs: [BSC_MAINNET_USDC, spendV.addr, auditV.addr, adapter.addr, MIN_DEPOSIT_USDC.toString()],
         libraries: { PoseidonT3: pT3.addr, PoseidonT4: pT4.addr },
+        sourceName: 'contracts/NoirYieldERC20Vault.sol',
+        contractName: 'NoirYieldERC20Vault',
       },
       NoirYieldZapFactory: {
         address: zapFactory.addr,
         deployTxHash: zapFactory.txHash,
         deployBlock: zapFactory.blockNumber,
         constructorArgs: [],
+        sourceName: 'contracts/NoirYieldZapDeposit.sol',
+        contractName: 'NoirYieldZapFactory',
       },
     },
   };
@@ -138,6 +183,8 @@ async function main() {
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   console.log(`\nSAVED MANIFEST: ${outFile}`);
+  console.log(`BNB spent:     ${ethers.formatEther(spentWei)} BNB`);
+  console.log(`BNB remaining: ${ethers.formatEther(finalBalance)} BNB`);
 }
 
 main().catch((err) => {

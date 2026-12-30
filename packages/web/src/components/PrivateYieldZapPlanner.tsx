@@ -132,16 +132,30 @@ export function PrivateYieldZapPlanner() {
 
   const venues = [
     {
-      label: 'Venus vUSDC (BSC · Default)',
-      apy: VENUS_VUSDC_LIVE,
-      note: `${VENUS_VUSDC_90D.toFixed(2)}% 90d avg · incl. 50 bps V3.3 relayer fee (V4 roadmap removes principal fee)`,
+      label: 'Venus Liquidity Hub vhUSDC (BSC · Live Chain 56)',
+      apy: 4.29,
+      note: 'Pure base APY (no XVS/Prime) · ERC-4626 auto-routed (Core+Flux+FRV+Spoke) · incl. 50 bps V3.3 fee',
       includesRelayerFee: true,
       appliesSwapSpread: true,
     },
     {
-      label: 'Venus vUSDT (BSC)',
+      label: 'Venus Core vUSDC (BSC · Live Chain 56)',
+      apy: VENUS_VUSDC_LIVE,
+      note: `${VENUS_VUSDC_90D.toFixed(2)}% 90d avg · Conservative single-pool · incl. 50 bps V3.3 relayer fee`,
+      includesRelayerFee: true,
+      appliesSwapSpread: true,
+    },
+    {
+      label: 'Venus Core vUSDT (BSC · Live Chain 56)',
       apy: VENUS_VUSDT_LIVE,
-      note: `${VENUS_VUSDT_90D.toFixed(2)}% 90d avg · incl. 50 bps V3.3 relayer fee`,
+      note: `${VENUS_VUSDT_90D.toFixed(2)}% 90d avg · $139.6M #1 BSC pool · incl. 50 bps V3.3 fee`,
+      includesRelayerFee: true,
+      appliesSwapSpread: true,
+    },
+    {
+      label: 'Venus Liquidity Hub vhUSDT (BSC · Live Chain 56)',
+      apy: 2.52,
+      note: 'Pure base APY (12.52% badge needs Prime) · $15.44M (94%) instant liq. · incl. 50 bps fee',
       includesRelayerFee: true,
       appliesSwapSpread: true,
     },
@@ -173,14 +187,15 @@ export function PrivateYieldZapPlanner() {
               Private Auto-Deposit Zap (CREATE2) &amp; Real Breakeven
             </h3>
             <span className="ny-badge ny-badge-verified">
-              <ShieldCheck size={12} aria-hidden="true" /> CREATE2 ZAP SIMULATOR · FORK-PROVEN
+              <ShieldCheck size={12} aria-hidden="true" /> CHAIN 56 LIVE · 13/13 SOURCIFY
             </span>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Interactive planner for our ownerless <code>NoirYieldZapFactory</code> /{' '}
-            <code>NoirYieldDepositBox</code> design (fork-verified on BSC Mainnet Venus{' '}
-            <code>vUSDC</code>/<code>vUSDT</code>; adapter unit-tested for instant-redeem ERC-4626
-            vaults). Keeper auto-sweep is pending capped Mainnet deployment.
+            Interactive planner for our live ownerless <code>NoirYieldZapFactory</code> /{' '}
+            <code>NoirYieldDepositBox</code> deployed on BSC Mainnet (Chain 56) feeding all 4
+            stablecoin vaults (<code>vUSDC</code>, <code>vhUSDC</code>, <code>vUSDT</code>,{' '}
+            <code>vhUSDT</code>). Micro-beta single-contributor Phase-2 beacon — keep pilot deposits
+            small ($5–$50).
           </p>
         </div>
 

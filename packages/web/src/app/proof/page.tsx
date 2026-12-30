@@ -3,11 +3,19 @@ import { Check, ExternalLink, ShieldCheck } from 'lucide-react';
 import { SiteNavbar } from '@/components/landing/SiteNavbar';
 import { CopyValue } from '@/components/landing/ProofAndTrustSection';
 import { LiveCounters } from '@/components/proof/LiveCounters';
-import { getUsdcVaultConfig, getVaultConfig } from '@/lib/vault-config';
+import {
+  getMainnetCoreManifest,
+  getMainnetUsdtManifest,
+  getMainnetVhUsdcManifest,
+  getMainnetVhUsdtManifest,
+  getUsdcVaultConfig,
+  getVaultConfig,
+} from '@/lib/vault-config';
 import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 import organicData from '../../../../../evidence/venus-organic-accrual.json';
 import zcashHtlcData from '../../../../../evidence/zcash-testnet-htlc.json';
 import forkData from '../../../../../evidence/mainnet-fork-vusdc-proof.json';
+import forkZapData from '../../../../../evidence/mainnet-fork-zap-proof.json';
 import mainnetBridgeData from '../../../../../evidence/mainnet-1click-proof.json';
 
 function formatWeiShort(weiStr: string | undefined): string {
@@ -114,11 +122,51 @@ const FINDINGS = [
 export default function ProofLedgerPage() {
   const cfg = getVaultConfig();
   const usdcCfg = getUsdcVaultConfig();
+  const mainnetCore = getMainnetCoreManifest();
+  const mainnetHub = getMainnetVhUsdcManifest();
+  const mainnetUsdt = getMainnetUsdtManifest();
+  const mainnetVhUsdt = getMainnetVhUsdtManifest();
+  const mainnetExplorer = mainnetCore.explorerUrl || 'https://bscscan.com';
   const explorer = cfg.explorerUrl;
   const contracts = Object.entries(cfg.contracts ?? {});
   const usdcContracts = Object.entries(usdcCfg.contracts ?? {});
   const sourcify = cfg.sourcify ?? {};
   const usdcSourcify = (usdcCfg.sourcify ?? {}) as Record<string, { match?: string; repoUrl?: string }>;
+  const mainnetCoreSourcify = (mainnetCore.sourcify ?? {}) as Record<string, { match?: string; repoUrl?: string }>;
+  const mainnetHubSourcify = (mainnetHub.sourcify ?? {}) as Record<string, { match?: string; repoUrl?: string }>;
+  const mainnetUsdtSourcify = (mainnetUsdt.sourcify ?? {}) as Record<string, { match?: string; repoUrl?: string }>;
+  const mainnetVhUsdtSourcify = (mainnetVhUsdt.sourcify ?? {}) as Record<string, { match?: string; repoUrl?: string }>;
+  const mainnetRows: Array<{ group: string; name: string; address: string; match: string; repoUrl: string | null }> = [
+    ...Object.entries(mainnetCore.contracts ?? {}).map(([name, entry]) => ({
+      group: name === 'VenusERC20Adapter' || name === 'NoirYieldERC20Vault' ? 'Vault #1 · vUSDC Core' : 'Shared Core (Chain 56)',
+      name,
+      address: (entry as { address: string }).address,
+      match: mainnetCoreSourcify[name]?.match ?? 'unverified',
+      repoUrl: mainnetCoreSourcify[name]?.repoUrl ?? null,
+    })),
+    ...Object.entries(mainnetHub.contracts ?? {}).map(([name, entry]) => ({
+      group: 'Vault #2 · vhUSDC Hub',
+      name,
+      address: (entry as { address: string }).address,
+      match: mainnetHubSourcify[name]?.match ?? 'unverified',
+      repoUrl: mainnetHubSourcify[name]?.repoUrl ?? null,
+    })),
+    ...Object.entries(mainnetUsdt.contracts ?? {}).map(([name, entry]) => ({
+      group: 'Vault #3 · vUSDT Core',
+      name,
+      address: (entry as { address: string }).address,
+      match: mainnetUsdtSourcify[name]?.match ?? 'unverified',
+      repoUrl: mainnetUsdtSourcify[name]?.repoUrl ?? null,
+    })),
+    ...Object.entries(mainnetVhUsdt.contracts ?? {}).map(([name, entry]) => ({
+      group: 'Vault #4 · vhUSDT Hub',
+      name,
+      address: (entry as { address: string }).address,
+      match: mainnetVhUsdtSourcify[name]?.match ?? 'unverified',
+      repoUrl: mainnetVhUsdtSourcify[name]?.repoUrl ?? null,
+    })),
+  ];
+  const mainnetExactCount = mainnetRows.filter((r) => r.match === 'exact_match').length;
   const demoTxs = (cfg.demoTxs ?? {}) as Record<string, Record<string, unknown>>;
   const ph = demoTxs.partialHarvest ?? {};
   const orgLatest = organicData.snapshots[organicData.snapshots.length - 1];
@@ -161,13 +209,13 @@ export default function ProofLedgerPage() {
           <dl className="paper-stats">
             <div className="paper-stat">
               <small>Sourcify v2 verification</small>
-              <strong>{exactCount}/6 + {usdcExactCount}/4 exact</strong>
-              <small>BNB vault (V3.2) + ERC-20 vault (V3.3) on Chain 97.</small>
+              <strong>{mainnetExactCount}/13 Mainnet · {exactCount}/6 + {usdcExactCount}/4 Testnet</strong>
+              <small>Chain 56 4-Vault Suite + Chain 97 sandboxes.</small>
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>148 / 148 PASS</strong>
-              <small>54 Solidity · 24 Circom · 13 Zcash · 38 Web.</small>
+              <strong>154 / 154 PASS</strong>
+              <small>70 Solidity · 24 Circom · 13 Zcash · 47 Web.</small>
             </div>
             <div className="paper-stat">
               <small>Astra final audit (BNB-2612-013)</small>
@@ -176,11 +224,79 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>BSC Mainnet fork proof</small>
-              <strong>vUSDC + vUSDT PASS</strong>
-              <small>Block #{forkData.forkBlockNumber.toLocaleString('en-US')} (real Venus).</small>
+              <strong>4 / 4 Markets PASS</strong>
+              <small>vUSDC + vUSDT + vhUSDC + vhUSDT (#{forkZapData.forkBlockNumber.toLocaleString('en-US')}).</small>
             </div>
           </dl>
         </header>
+
+        <section id="mainnet-microbeta" className="doc-chapter">
+          <p className="kicker">01a / Live BSC Mainnet Micro-Beta (Chain 56 · 4 Stablecoin Vaults)</p>
+          <h2>13/13 Sourcify exact_match Mainnet contracts</h2>
+          <div className="callout" style={{ marginBottom: '1rem' }}>
+            <h3>Micro-Beta Notice — Single-Contributor Phase-2 Beacon</h3>
+            <p style={{ marginBottom: 0 }}>
+              All four BSC Mainnet stablecoin vaults — <strong>vUSDC Core</strong>,{' '}
+              <strong>vhUSDC Liquidity Hub (ERC-4626)</strong>, <strong>vUSDT Core</strong>, and{' '}
+              <strong>vhUSDT Liquidity Hub (ERC-4626)</strong> — share 5 core contracts
+              (PoseidonT3, PoseidonT4, SpendVerifier, AuditVerifier, NoirYieldZapFactory).
+              Groth16 Phase-2 keys currently use a single-contributor beacon pending MPC ceremony.
+              Non-Prime vaults earn pure base APY (<code>vhUSDT</code> 12.52% badge requires XVS
+              staking). Keep pilot deposits small ($5–$50).
+            </p>
+          </div>
+          <div className="doc-table" tabIndex={0} role="region" aria-label="Deployed BSC Mainnet Chain 56 contracts">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Group</th>
+                  <th scope="col">Contract</th>
+                  <th scope="col">Address</th>
+                  <th scope="col">Sourcify v2</th>
+                  <th scope="col">Links</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mainnetRows.map((row) => (
+                  <tr key={`${row.group}-${row.address}`}>
+                    <td>{row.group}</td>
+                    <td><strong>{row.name}</strong></td>
+                    <td><code>{row.address}</code></td>
+                    <td>{row.match === 'exact_match' ? 'exact_match (runtime+creation)' : row.match}</td>
+                    <td>
+                      <a href={`${mainnetExplorer}/address/${row.address}`} target="_blank" rel="noreferrer">
+                        BscScan <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                      {row.repoUrl ? (
+                        <>
+                          {' · '}
+                          <a href={row.repoUrl} target="_blank" rel="noreferrer">
+                            Sourcify
+                          </a>
+                        </>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="doc-cards" style={{ marginTop: '1.2rem' }}>
+            {forkZapData.markets.map((m) => (
+              <article key={m.predictedCreate2Box} className="doc-card">
+                <p className="kicker">CREATE2 Zap Fork #{forkZapData.forkBlockNumber.toLocaleString('en-US')}</p>
+                <h3 style={{ marginTop: '0.2rem' }}>{m.market}</h3>
+                <p style={{ marginBottom: 0 }}>
+                  Adapter: <code>{m.adapterKind}</code> · idle after sweep: <code>{m.boxIdleBalanceAfterSweep}</code>
+                  <br />
+                  Total out (25 USDC dep): <strong>{Number(m.totalRecipientOutFormatted).toFixed(8)}</strong> · shares: <code>{m.remainingShares}</code>
+                  <br />
+                  Gas: sweep <code>{m.sweepAndDepositGas}</code> · harvest <code>{m.partialHarvestGas}</code> · exit <code>{m.fullExitGas}</code>
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
 
         <section id="live-counters" className="doc-chapter">
           <p className="kicker">00 / Live machine counters (Chain 97, read now)</p>

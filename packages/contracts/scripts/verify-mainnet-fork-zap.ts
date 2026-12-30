@@ -11,6 +11,8 @@ const BSC_MAINNET_USDC = '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d';
 const BSC_MAINNET_USDT = '0x55d398326f99059fF775485246999027B3197955';
 const VENUS_MAINNET_VUSDC = '0xecA88125a5ADbe82614ffC12D0DB554E2e2867C8';
 const VENUS_MAINNET_VUSDT = '0xfD5840Cd36d94D7229439859C0112a4185BC0255';
+const VENUS_MAINNET_VHUSDC = '0x9D2D9592cF8DFbf59107fAab703d08494BE14617';
+const VENUS_MAINNET_VHUSDT = '0x18AfDACF30F8671021dec4b78297E39d2FE87226';
 
 const USDC_WHALE = '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3';
 const USDT_WHALE = '0xF977814e90dA44bFA03b6295A0616a897441aceC';
@@ -398,6 +400,28 @@ async function main() {
     seed: 940001n,
   });
 
+  const vhusdcRes = await runZapFork({
+    ...base,
+    label: 'CREATE2 Zap → Venus Liquidity Hub vhUSDC (ERC-4626 Mainnet Fork)',
+    adapterKind: 'erc4626',
+    tokenAddr: BSC_MAINNET_USDC,
+    yieldTokenAddr: VENUS_MAINNET_VHUSDC,
+    whaleAddr: USDC_WHALE,
+    depositAmount: ethers.parseEther('25'),
+    seed: 950001n,
+  });
+
+  const vhusdtRes = await runZapFork({
+    ...base,
+    label: 'CREATE2 Zap → Venus Liquidity Hub vhUSDT (ERC-4626 Mainnet Fork)',
+    adapterKind: 'erc4626',
+    tokenAddr: BSC_MAINNET_USDT,
+    yieldTokenAddr: VENUS_MAINNET_VHUSDT,
+    whaleAddr: USDT_WHALE,
+    depositAmount: ethers.parseEther('25'),
+    seed: 960001n,
+  });
+
   const out = {
     schemaVersion: 1,
     verifiedAt: new Date().toISOString(),
@@ -405,8 +429,8 @@ async function main() {
     network: 'bsc-mainnet-hardhat-fork',
     forkBlockNumber: forkBlock,
     replayCommand: 'pnpm --filter @noiryield/contracts test:fork:zap',
-    note: 'Tests ownerless CREATE2 auto-deposit Zap directly into live BSC Mainnet Venus vUSDC AND Venus vUSDT (both 1Click-native BEP-20 stablecoins), followed by Groth16 partial harvest & full exit with zero idle balance.',
-    markets: [venusRes, vusdtRes],
+    note: 'Tests ownerless CREATE2 auto-deposit Zap directly into live BSC Mainnet Venus vUSDC, Venus vUSDT, Venus Liquidity Hub vhUSDC (ERC-4626), and Venus Liquidity Hub vhUSDT (ERC-4626), followed by Groth16 partial harvest & full exit with zero idle balance.',
+    markets: [venusRes, vusdtRes, vhusdcRes, vhusdtRes],
     status: 'VERIFIED',
   };
 

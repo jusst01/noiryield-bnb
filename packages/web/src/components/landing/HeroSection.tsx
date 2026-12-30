@@ -5,14 +5,10 @@ import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { AnimatedNumber } from '@/components/ui/primitives';
 import { JourneySimulator } from './JourneySimulator';
-import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
+import { VAULT_APY_CONSTANTS } from '@/config/deployments.v4';
 
-const vUsdcBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC');
-const vUsdtBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT');
-const vUsdcLive = vUsdcBench?.latestApyPct ?? 2.74;
-const vUsdtLive = vUsdtBench?.latestApyPct ?? 2.54;
-const vUsdcApy = vUsdcBench?.avg90dApyPct ?? 3.73;
-const vUsdtApy = vUsdtBench?.avg90dApyPct ?? 3.51;
+const vUsdcLive = VAULT_APY_CONSTANTS.vUSDC.livePct;
+const vUsdtLive = VAULT_APY_CONSTANTS.vUSDT.livePct;
 
 export function HeroSection() {
   const { telemetry, vaultConfig } = useNoirYield();
@@ -41,7 +37,7 @@ export function HeroSection() {
               Try the 60s live flow <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <Link className="btn-outline pressable" href="/app?tab=bridge">
-              Private ZEC → Yield Zap
+              Private ZEC Zap (Zero-EOA)
             </Link>
           </div>
           <p className="hero-hint">
@@ -66,22 +62,22 @@ export function HeroSection() {
           </dd>
         </div>
         <div>
-          <dt>Mainnet Venus stablecoin (live / 90d)</dt>
-          <dd>{vUsdcLive.toFixed(2)}% / {vUsdcApy.toFixed(2)}% vUSDC · {vUsdtLive.toFixed(2)}% / {vUsdtApy.toFixed(2)}% vUSDT</dd>
+          <dt>Mainnet Venus stablecoins (Chain 56)</dt>
+          <dd>vhUSDC ~4.29% · vUSDC {vUsdcLive.toFixed(2)}% · vUSDT {vUsdtLive.toFixed(2)}% · vhUSDT ~2.52%</dd>
         </div>
         <div>
           <dt>Automated test suite</dt>
-          <dd>148 / 148 PASS</dd>
+          <dd>154 / 154 PASS</dd>
         </div>
         <div>
           <dt>Security &amp; Sourcify</dt>
           <dd>
             {addr ? (
-              <a href={`${vaultConfig.explorerUrl}/address/${addr}`} target="_blank" rel="noreferrer">
-                Astra GO · 6/6 + 4/4
+              <a href="/proof#mainnet-microbeta">
+                13/13 Mainnet · 6/6+4/4 Testnet
               </a>
             ) : (
-              'Astra GO · 6/6 + 4/4'
+              '13/13 Mainnet · Astra GO'
             )}
           </dd>
         </div>

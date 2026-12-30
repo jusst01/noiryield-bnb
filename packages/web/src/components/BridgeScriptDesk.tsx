@@ -34,12 +34,18 @@ import {
   BSC_TESTNET_CHAIN_ID,
   JUDGE_RELAY_LIMITS,
   NOIR_YIELD_VAULT_ABI,
+  getMainnetVaults,
+  type MainnetVaultId,
 } from '@/lib/vault-config';
 import {
   createShieldedNote,
   randomBytes32Hex,
+  serializeNoteBackup,
   shortHex,
+  type ShieldedNote,
 } from '@/lib/zk-prover';
+
+const DEPLOYER_FALLBACK_REFUND = '0xd36bbF46cfC8A5a0Fb3a3944d0feeaa15DAB46BD';
 
 type QuoteDirection =
   | 'ZEC_TO_BNB'
@@ -214,8 +220,22 @@ export function BridgeScriptDesk({
   } = useNoirYield();
 
   // 1Click Quote Desk state
+  const mainnetVaults = useMemo(() => getMainnetVaults(), []);
   const [bridgeView, setBridgeView] = useState<'oneclick' | 'zip321' | 'htlc'>('oneclick');
-  const [direction, setDirection] = useState<QuoteDirection>('ZEC_TO_BNB');
+  const [privacyMode, setPrivacyMode] = useState<'zap' | 'direct'>('zap');
+  const [zapVaultId, setZapVaultId] = useState<MainnetVaultId>('vhusdt-hub');
+  const selectedZapVault = useMemo(
+    () => mainnetVaults.find((v) => v.id === zapVaultId) ?? mainnetVaults[0]!,
+    [mainnetVaults, zapVaultId],
+  );
+  const [zapNote, setZapNote] = useState<ShieldedNote | null>(null);
+  const [zapBoxAddress, setZapBoxAddress] = useState<`0x${string}` | null>(null);
+  const [zapMinAmountWei, setZapMinAmountWei] = useState<string | null>(null);
+  const [zapPredicting, setZapPredicting] = useState(false);
+  const [zapBackupCopied, setZapBackupCopied] = useState(false);
+  const [totalStackZec, setTotalStackZec] = useState('1');
+
+  const [direction, setDirection] = useState<QuoteDirection>('ZEC_TO_USDT');
   const [amountUnit, setAmountUnit] = useState<'token' | 'usd'>('token');
   const [amountInput, setAmountInput] = useState('0.1');
   const [livePrices, setLivePrices] = useState<{
@@ -241,11 +261,27 @@ export function BridgeScriptDesk({
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusResult, setStatusResult] = useState<string | null>(null);
 
-  // ZIP-321 & ZIP-302 Memo Studio state
+  // ZIP-321 & ZIP-302 Memo Studio state (auto-binds to live zap/session note — no hardcoded placeholder)
   const [zip321Recipient, setZip321Recipient] = useState(DEFAULT_SHIELDED_RECIPIENT);
   const [zip321AmountZec, setZip321AmountZec] = useState('0.15');
-  const [memoTag, setMemoTag] = useState('NoirYield Venus vBNB private lock');
-  const [memoPreCommitment, setMemoPreCommitment] = useState('0x1234abcd5678ef01');
+  const [memoTag, setMemoTag] = useState('NoirYield vhUSDT private lock');
+  const [memoPreCommitment, setMemoPreCommitment] = useState('');
+  useEffect(() => {
+    const liveNote = zapNote ?? activeNotes[0] ?? null;
+    if (liveNote) {
+      setMemoPreCommitment(`0x${liveNote.preCommitment.toString(16).padStart(64, '0')}`);
+    } else if (!memoPreCommitment) {
+      const ephemeral = createShieldedNote({
+        shares: 1_000_000_000_000_000_000n,
+        domain: BigInt(selectedZapVault.domain),
+        leafIndex: 0,
+        label: 'ZIP-321 Preview',
+      });
+      setMemoPreCommitment(`0x${ephemeral.preCommitment.toString(16).padStart(64, '0')}`);
+    }
+    setMemoTag(`NoirYield ${selectedZapVault.yieldTokenSymbol} private lock`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zapNote?.id, activeNotes[0]?.id, selectedZapVault.id]);
   const [useMultiOutput, setUseMultiOutput] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copiedUri, setCopiedUri] = useState(false);
@@ -496,13 +532,108 @@ export function BridgeScriptDesk({
     }
   }, [direction, evmAddress, quoteRecipient, quoteRefund, zcashSnapshot?.transparentAddress]);
 
+  const canUseZeroEoaZap =
+    direction === 'ZEC_TO_USDC' || direction === 'ZEC_TO_USDT';
+
+  const predictZeroEoaBox = async (targetVaultId: MainnetVaultId = zapVaultId): Promise<`0x${string}` | null> => {
+    const targetVault = mainnetVaults.find((v) => v.id === targetVaultId) ?? mainnetVaults[0]!;
+    setZapPredicting(true);
+    setQuoteError(null);
+    try {
+      const estUsd = Math.max(1.1, amountDerived.usdEstimate ?? 8);
+      const minUsd = Math.max(1, estUsd * 0.9);
+      const minAmountWei = BigInt(Math.round(minUsd * 1e4)) * 10n ** 14n;
+      const freshNote = createShieldedNote({
+        domain: BigInt(targetVault.domain),
+        shares: BigInt(Math.round(estUsd * 1e4)) * 10n ** 14n,
+        leafIndex: 0,
+        depositAssetsWei: minAmountWei,
+        label: `${targetVault.shortLabel} Zap Draft`,
+      });
+      const deadline = Math.floor(Date.now() / 1000) + 2 * 3600;
+      const refundRecipient = evmAddress ?? DEPLOYER_FALLBACK_REFUND;
+      const res = await fetch('/api/zap/sweep', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'predict',
+          vaultId: targetVault.id,
+          asset: targetVault.asset,
+          preCommitment: freshNote.preCommitment.toString(),
+          refundRecipient,
+          minAmount: minAmountWei.toString(),
+          deadline,
+        }),
+      });
+      const json = (await res.json()) as { boxAddress?: `0x${string}`; message?: string };
+      if (!res.ok || !json.boxAddress) {
+        throw new Error(json.message ?? `CREATE2 predict failed (HTTP ${res.status}).`);
+      }
+      setZapNote(freshNote);
+      setZapBoxAddress(json.boxAddress);
+      setZapMinAmountWei(minAmountWei.toString());
+      setQuoteRecipient(json.boxAddress);
+      setQuoteError(null);
+      return json.boxAddress;
+    } catch (err) {
+      setQuoteError(err instanceof Error ? err.message : 'CREATE2 prediction failed.');
+      return null;
+    } finally {
+      setZapPredicting(false);
+    }
+  };
+
+  const handleSelectZapVault = (id: MainnetVaultId) => {
+    const v = mainnetVaults.find((m) => m.id === id) ?? mainnetVaults[0]!;
+    setZapVaultId(v.id);
+    setDirection(v.oneClickInDirection);
+    setZapNote(null);
+    setZapBoxAddress(null);
+    setZapMinAmountWei(null);
+    setQuoteRecipient('');
+    setQuoteResult(null);
+    setQuoteError(null);
+  };
+
+  const downloadZapNoteBackup = () => {
+    if (!zapNote) return;
+    const blob = new Blob([serializeNoteBackup([zapNote])], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `noiryield-zap-${selectedZapVault.id}-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const copyZapNoteBackup = async () => {
+    if (!zapNote) return;
+    try {
+      await navigator.clipboard.writeText(serializeNoteBackup([zapNote]));
+      setZapBackupCopied(true);
+      setTimeout(() => setZapBackupCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
   const handleDirectionChange = (next: QuoteDirection) => {
     setDirection(next);
     const preset = DIRECTION_OPTIONS.find((d) => d.id === next)!;
     if (amountUnit === 'token') {
       setAmountInput(preset.defaultAmount);
     }
-    if (isToZec(next)) {
+    if (next === 'ZEC_TO_USDC') {
+      if (selectedZapVault.assetSymbol !== 'USDC') setZapVaultId('vhusdc-hub');
+      setZapNote(null);
+      setZapBoxAddress(null);
+      setQuoteRecipient('');
+    } else if (next === 'ZEC_TO_USDT') {
+      if (selectedZapVault.assetSymbol !== 'USDT') setZapVaultId('vhusdt-hub');
+      setZapNote(null);
+      setZapBoxAddress(null);
+      setQuoteRecipient('');
+    } else if (isToZec(next)) {
       setQuoteRecipient(zcashSnapshot?.transparentAddress ?? '');
       setQuoteRefund(evmAddress ?? '');
     } else {
@@ -522,8 +653,14 @@ export function BridgeScriptDesk({
       );
       return;
     }
+    let zapRecipient: string | null = null;
+    if (privacyMode === 'zap' && canUseZeroEoaZap) {
+      zapRecipient = zapBoxAddress ?? (await predictZeroEoaBox(zapVaultId));
+      if (!zapRecipient) return;
+    }
     const effectiveRecipient =
-      quoteRecipient.trim() || (quoteMode === 'dry' ? activeDirectionMeta.defaultRecipient : '');
+      zapRecipient ??
+      (quoteRecipient.trim() || (quoteMode === 'dry' ? activeDirectionMeta.defaultRecipient : ''));
     const effectiveRefund =
       quoteRefund.trim() || (quoteMode === 'dry' ? activeDirectionMeta.defaultRefund : '');
 
@@ -960,7 +1097,7 @@ export function BridgeScriptDesk({
   return (
     <div className="ny-fade-enter space-y-5">
       {/* SUB-NAV: ONE FOCUSED BRIDGE TOOL AT A TIME */}
-      <div className="studio-subnav" role="tablist" aria-label="Bridge and script tools">
+      <div className="studio-subnav flex-wrap" role="tablist" aria-label="Bridge and script tools">
         <button
           type="button"
           role="tab"
@@ -969,7 +1106,7 @@ export function BridgeScriptDesk({
           onClick={() => setBridgeView('oneclick')}
           className="studio-subnav-btn"
         >
-          1Click Swap (ZEC ↔ BNB/USDC)
+          Private Zap (1Click + CREATE2)
         </button>
         <button
           type="button"
@@ -989,7 +1126,7 @@ export function BridgeScriptDesk({
           onClick={() => setBridgeView('htlc')}
           className="studio-subnav-btn"
         >
-          HTLC Atomic Script
+          Advanced: HTLC Atomic Script <span className="ml-1 text-[10px] opacity-75">(P2SH)</span>
         </button>
       </div>
 
@@ -1039,6 +1176,87 @@ export function BridgeScriptDesk({
             everyoneSees="Public market prices and swap deposit addresses."
             onlyYouKnow="That you requested the quote, and your addresses stay in this tab until you bind a quote."
           />
+
+          {/* PRIVACY MODE TOGGLE (ZERO-EOA CREATE2 DEFAULT ON) */}
+          <div className="mt-4 space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="ny-seg-group" role="group" aria-label="Destination privacy mode">
+                <button
+                  type="button"
+                  data-active={privacyMode === 'zap' ? 'true' : 'false'}
+                  onClick={() => setPrivacyMode('zap')}
+                  className="ny-seg-pill text-xs"
+                >
+                  Private Yield Zap (Zero-EOA · Recommended)
+                </button>
+                <button
+                  type="button"
+                  data-active={privacyMode === 'direct' ? 'true' : 'false'}
+                  onClick={() => setPrivacyMode('direct')}
+                  className="ny-seg-pill text-xs"
+                >
+                  Direct Wallet Swap (Advanced)
+                </button>
+              </div>
+              {privacyMode === 'zap' && canUseZeroEoaZap && (
+                <span className="ny-badge ny-badge-verified text-[10px]">
+                  <ShieldCheck size={11} aria-hidden="true" /> 0 Personal EVM Wallet Exposed · 0 User BNB Gas
+                </span>
+              )}
+            </div>
+
+            {privacyMode === 'zap' && (
+              <>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {mainnetVaults.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => handleSelectZapVault(v.id)}
+                      className={`ny-btn min-h-8 flex-col items-start px-2.5 py-1.5 text-left text-[11px] ${
+                        zapVaultId === v.id
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-bg)] text-[var(--text-primary)]'
+                          : 'ny-btn-secondary'
+                      }`}
+                    >
+                      <strong className="leading-tight">{v.yieldTokenSymbol}</strong>
+                      <span className="text-[10px] text-[var(--text-muted)]">
+                        {v.apyHeadline} · {v.id === 'vhusdt-hub' ? 'Rec.' : v.riskTier === 'Auto-Routed' ? 'Hub' : 'Core'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-[10px] text-[var(--text-secondary)]">
+                  NoirWallet (u1… Shielded) ──▶ 1Click Solver ──▶ Ownerless CREATE2 Zap ──▶ Pooled Venus Vault ({selectedZapVault.yieldTokenSymbol}, Note Only)
+                </div>
+                {canUseZeroEoaZap && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={zapPredicting}
+                      onClick={() => void predictZeroEoaBox(zapVaultId)}
+                      className="ny-btn ny-btn-secondary px-3 py-1.5 text-xs"
+                    >
+                      {zapPredicting && <Loader2 size={12} className="animate-spin" />}
+                      {zapBoxAddress ? 'Re-generate CREATE2 Zap Box' : 'Generate Zero-EOA CREATE2 Box'}
+                    </button>
+                    {zapMinAmountWei && (
+                      <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                        Min floor: {(Number(zapMinAmountWei) / 1e18).toFixed(2)} {selectedZapVault.assetSymbol}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {privacyMode === 'direct' && (
+              <div className="ny-amber-callout rounded-lg px-3 py-2 text-[11px]">
+                <strong>Privacy Warning:</strong> Direct wallet swap exposes your personal EVM
+                address and deposit timing publicly on BscScan.
+              </div>
+            )}
+          </div>
 
           {/* Pair / Direction Selector */}
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -1124,6 +1342,11 @@ export function BridgeScriptDesk({
                       {amountUnit === 'usd' ? `$${preset}` : `${preset} ${tokenSymbol}`}
                     </button>
                   ))}
+                  {privacyMode === 'zap' && tokenSymbol === 'ZEC' && amountUnit === 'token' && (
+                    <span className="inline-flex items-center text-[10px] text-[var(--status-verified-text)]">
+                      Fixed Tickets reduce amount correlation · Exit to a fresh unused u1…
+                    </span>
+                  )}
                 </div>
 
                 <span className="ny-num font-mono text-[11px] text-[var(--text-muted)]">
@@ -1133,33 +1356,125 @@ export function BridgeScriptDesk({
                   {spotPriceUsd !== null ? ` · $${spotPriceUsd.toFixed(2)}/${tokenSymbol}` : ''}
                 </span>
               </div>
+
+              <details className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-[11px]">
+                <summary className="cursor-pointer font-medium text-[var(--text-secondary)]">
+                  ZEC Exposure Guard (private profit-locking &amp; allocation helper)
+                </summary>
+                <div className="mt-2 space-y-2 text-[var(--text-secondary)]">
+                  <p>
+                    Funds inside <strong>USDT/USDC vaults are USD-denominated</strong> (private
+                    profit-locking + Venus yield). Keep part of your stack in shielded NoirWallet if
+                    you want full ZEC price upside.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Total ZEC stack:</span>
+                      <input
+                        type="number"
+                        min={0.01}
+                        step={0.1}
+                        value={totalStackZec}
+                        onChange={(e) => setTotalStackZec(e.target.value)}
+                        className="ny-input ny-num w-20 px-2 py-1 font-mono text-[11px]"
+                      />
+                    </label>
+                    {[25, 50, 100].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => {
+                          const s = Number(totalStackZec);
+                          if (!Number.isFinite(s) || s <= 0) return;
+                          const allocZec = (s * pct) / 100;
+                          if (amountUnit === 'token' && tokenSymbol === 'ZEC') {
+                            setAmountInput(allocZec.toFixed(4));
+                          } else if (livePrices.ZEC) {
+                            setAmountUnit('usd');
+                            setAmountInput((allocZec * livePrices.ZEC).toFixed(2));
+                          }
+                        }}
+                        className="ny-btn ny-btn-secondary min-h-7 px-2.5 py-1 text-[10px]"
+                      >
+                        Zap {pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </details>
             </div>
 
             <label className="block text-xs text-[var(--text-secondary)]">
-              <span>Destination Recipient</span>
+              <span className="flex flex-wrap items-center justify-between gap-1">
+                <span>Destination Recipient</span>
+                {privacyMode === 'zap' && canUseZeroEoaZap && zapBoxAddress && (
+                  <span className="font-mono text-[10px] text-[var(--status-verified-text)]">
+                    Locked to CREATE2 Box (read-only)
+                  </span>
+                )}
+              </span>
               <input
                 type="text"
+                readOnly={privacyMode === 'zap' && canUseZeroEoaZap}
                 value={quoteRecipient}
                 onChange={(e) => setQuoteRecipient(e.target.value)}
                 placeholder={
-                  isToZec(direction)
-                    ? 't1... (your Zcash address; leave blank for dry preview)'
-                    : '0x... (your BSC address; leave blank for dry preview)'
+                  privacyMode === 'zap' && canUseZeroEoaZap
+                    ? 'Auto-generated ownerless CREATE2 DepositBox (click Generate above or Fetch Quote)'
+                    : isToZec(direction)
+                      ? 't1... (your Zcash address; leave blank for dry preview)'
+                      : '0x... (your BSC address; leave blank for dry preview)'
                 }
                 className="ny-input mt-1.5 w-full px-3.5 py-2.5 font-mono"
               />
             </label>
 
+            {privacyMode === 'zap' && zapNote && (
+              <div className="rounded-xl border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-[var(--status-verified-text)]">
+                    Mandatory Secret Note Backup (Browser RAM Only)
+                  </strong>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={downloadZapNoteBackup}
+                      className="ny-btn ny-btn-secondary min-h-7 px-2.5 py-1 text-[11px]"
+                    >
+                      Download Note .json
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyZapNoteBackup()}
+                      className="ny-btn ny-btn-secondary min-h-7 px-2.5 py-1 text-[11px]"
+                    >
+                      {zapBackupCopied ? 'Copied!' : 'Copy Note'}
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  Save this file offline before sending real ZEC — closing this tab clears browser
+                  RAM. Vault: <strong>{selectedZapVault.name}</strong> · pre:{' '}
+                  <code>{shortHex(zapNote.preCommitment, 8, 6)}</code>
+                </p>
+              </div>
+            )}
+
             <label className="block text-xs text-[var(--text-secondary)]">
-              <span>Refund Address</span>
+              <span className="flex flex-wrap items-center justify-between gap-1">
+                <span>Refund Address</span>
+                <span className="text-[10px] text-[var(--text-muted)]">
+                  Use a fresh/dedicated refund address — never reuse a KYC/doxxed address.
+                </span>
+              </span>
               <input
                 type="text"
                 value={quoteRefund}
                 onChange={(e) => setQuoteRefund(e.target.value)}
                 placeholder={
                   isToZec(direction)
-                    ? '0x... (your BSC refund address; leave blank for dry preview)'
-                    : 't1... (your Noir Wallet Legacy ZEC address; leave blank for dry preview)'
+                    ? '0x... (your fresh BSC refund address; leave blank for dry preview)'
+                    : 't1... (your fresh Noir Wallet refund address; leave blank for dry preview)'
                 }
                 className="ny-input mt-1.5 w-full px-3.5 py-2.5 font-mono"
               />

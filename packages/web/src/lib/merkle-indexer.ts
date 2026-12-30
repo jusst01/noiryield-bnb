@@ -5,11 +5,15 @@ import {
   http,
   type PublicClient,
 } from 'viem';
-import { bscTestnet } from 'viem/chains';
+import { bsc, bscTestnet } from 'viem/chains';
 import {
+  BSC_MAINNET_RPC_FALLBACKS,
   BSC_TESTNET_RPC_FALLBACKS,
+  NOIR_YIELD_ERC20_VAULT_ABI,
   NOIR_YIELD_VAULT_ABI,
+  getMainnetVaultById,
   getVaultConfig,
+  type MainnetVaultId,
 } from './vault-config';
 import { poseidon2 } from 'poseidon-lite';
 
@@ -61,6 +65,155 @@ const CONCURRENCY = 3;
 
 let cache: MerkleCacheEntry | null = null;
 let defaultClient: PublicClient | null = null;
+const mainnetCache = new Map<string, MerkleCacheEntry>();
+let defaultMainnetClient: PublicClient | null = null;
+
+function getDefaultMainnetClient(): PublicClient {
+  if (!defaultMainnetClient) {
+    defaultMainnetClient = createPublicClient({
+      chain: bsc,
+      transport: fallback(
+        BSC_MAINNET_RPC_FALLBACKS.map((url) => http(url, { retryCount: 1, timeout: 10_000 })),
+      ),
+    }) as PublicClient;
+  }
+  return defaultMainnetClient;
+}
+
+export async function getMainnetVaultMerkleSnapshot(
+  vaultId: MainnetVaultId,
+  opts?: {
+    client?: PublicClient;
+    minLeafCount?: number;
+    hintBlock?: number;
+  },
+): Promise<VaultMerkleSnapshot> {
+  const entry = getMainnetVaultById(vaultId);
+  if (!entry) {
+    throw new Error(`Unknown mainnet vaultId: ${vaultId}`);
+  }
+  const client = opts?.client ?? getDefaultMainnetClient();
+  const vaultAddress = entry.vaultAddress;
+  const key = vaultAddress.toLowerCase();
+  const minLeafCount = opts?.minLeafCount ?? 0;
+
+  let vaultEntry = mainnetCache.get(key);
+  if (!vaultEntry) {
+    vaultEntry = {
+      vaultAddress: key,
+      leaves: [],
+      lastScannedBlock: entry.deployBlock > 0 ? entry.deployBlock - 1 : 0,
+    };
+    mainnetCache.set(key, vaultEntry);
+  }
+
+  let rpcCallsUsed = 0;
+  const [onChainRoot, nextLeafIdxRaw, latestBlock] = await Promise.all([
+    client.readContract({
+      address: vaultAddress,
+      abi: NOIR_YIELD_ERC20_VAULT_ABI,
+      functionName: 'getLastRoot',
+    }),
+    client.readContract({
+      address: vaultAddress,
+      abi: NOIR_YIELD_ERC20_VAULT_ABI,
+      functionName: 'nextLeafIndex',
+    }),
+    client.getBlockNumber(),
+  ]);
+  rpcCallsUsed += 3;
+
+  const onChainNextLeafIndex = Number(nextLeafIdxRaw);
+  let computedRoot = computeRootFromLeaves(vaultEntry.leaves);
+
+  if (
+    vaultEntry.leaves.length >= onChainNextLeafIndex &&
+    vaultEntry.leaves.length >= minLeafCount &&
+    computedRoot === onChainRoot
+  ) {
+    return {
+      vaultAddress,
+      leaves: vaultEntry.leaves.map((l) => l.toString()),
+      onChainRoot: onChainRoot.toString(),
+      computedRoot: computedRoot.toString(),
+      rootMatches: true,
+      nextLeafIndex: onChainNextLeafIndex,
+      scannedToBlock: Number(vaultEntry.lastScannedBlock),
+      cacheHit: true,
+      rpcCallsUsed,
+    };
+  }
+
+  const latestBlockNum = Number(latestBlock);
+  const targetBlock =
+    opts?.hintBlock && opts.hintBlock > latestBlockNum ? opts.hintBlock : latestBlockNum;
+  const scanFrom = vaultEntry.lastScannedBlock + 1;
+
+  if (scanFrom <= targetBlock && onChainNextLeafIndex > 0) {
+    const collected = new Map<number, bigint>();
+    vaultEntry.leaves.forEach((leaf, idx) => collected.set(idx, leaf));
+
+    for (let from = scanFrom; from <= targetBlock; from += CHUNK_SIZE) {
+      const to = Math.min(from + CHUNK_SIZE - 1, targetBlock);
+      rpcCallsUsed += 1;
+      const logs = await client.getLogs({
+        address: vaultAddress,
+        fromBlock: BigInt(from),
+        toBlock: BigInt(to),
+      });
+      for (const log of logs) {
+        try {
+          const decoded = decodeEventLog({
+            abi: NOIR_YIELD_ERC20_VAULT_ABI,
+            data: log.data,
+            topics: log.topics,
+          });
+          if (decoded.eventName === 'PrivateYieldDeposit') {
+            collected.set(Number(decoded.args.leafIndex), decoded.args.leaf);
+          } else if (
+            decoded.eventName === 'PrivateYieldExit' &&
+            decoded.args.hasChangeNote
+          ) {
+            collected.set(Number(decoded.args.changeLeafIndex), decoded.args.newCommitment);
+          }
+        } catch {
+          // Skip unrelated events
+        }
+      }
+    }
+
+    const maxIdx = Math.max(
+      collected.size > 0 ? Math.max(...collected.keys()) : -1,
+      onChainNextLeafIndex - 1,
+    );
+    const merged: bigint[] = [];
+    for (let i = 0; i <= maxIdx; i += 1) {
+      const val = collected.get(i);
+      if (val === undefined) break;
+      merged.push(val);
+    }
+
+    vaultEntry.leaves = merged;
+    if (merged.length >= onChainNextLeafIndex && computeRootFromLeaves(merged) === onChainRoot) {
+      vaultEntry.lastScannedBlock = targetBlock;
+    }
+    computedRoot = computeRootFromLeaves(vaultEntry.leaves);
+  } else if (onChainNextLeafIndex === 0) {
+    vaultEntry.lastScannedBlock = targetBlock;
+  }
+
+  return {
+    vaultAddress,
+    leaves: vaultEntry.leaves.map((l) => l.toString()),
+    onChainRoot: onChainRoot.toString(),
+    computedRoot: computedRoot.toString(),
+    rootMatches: computedRoot === onChainRoot,
+    nextLeafIndex: onChainNextLeafIndex,
+    scannedToBlock: Number(vaultEntry.lastScannedBlock),
+    cacheHit: false,
+    rpcCallsUsed,
+  };
+}
 
 function getDefaultClient(): PublicClient {
   if (!defaultClient) {

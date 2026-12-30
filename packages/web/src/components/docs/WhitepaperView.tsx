@@ -269,16 +269,18 @@ function ChapterVisual({ id }: { id: string }) {
   if (id === 'purpose')
     return (
       <div className="callout" data-tone="warn" role="note">
-        <h3>Read this first: honest status (V3.3)</h3>
+        <h3>Read this first: honest status (V4 Micro-Beta)</h3>
         <p>
-          Testnet-only demo, do not use with real funds. NoirYield V3.3 has two vaults: the
-          active vBNB vault <code>0xe2b691930A35b048123Bd388e26ced1341738F8D</code> (V3.2 FINAL,
-          Astra BNB-2612-013 GO) and the stablecoin vault{' '}
-          <code>0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384</code> (currently empty on Chain 97;
-          demo BEP-20 token + mock Venus there — real Venus vUSDC/vUSDT is fork-proven at block
-          #141692353). Covered by 148/148 tests (70 contracts · 24 circuits · 13 zcash-core · 41
-          web) and a line-by-line formal circuit audit (<code>docs/CIRCUIT-AUDIT.md</code>).
-          V3.3 scoped audit BNB-2612-014 findings are fixed with re-audit GO (0C/0H/0M/0L).
+          BSC Mainnet Micro-Beta (Chain 56): all 4 stablecoin vaults (<code>vUSDC</code> Core,{' '}
+          <code>vhUSDC</code> Liquidity Hub ERC-4626, <code>vUSDT</code> Core, <code>vhUSDT</code>{' '}
+          Liquidity Hub ERC-4626) are live and <strong>13/13 Sourcify v2 exact_match</strong>,
+          alongside the Chain 97 vBNB demo vault{' '}
+          <code>0xe2b691930A35b048123Bd388e26ced1341738F8D</code> (V3.2 FINAL, Astra
+          BNB-2612-013 GO) and Chain 97 dUSDC sandbox{' '}
+          <code>0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384</code>. Covered by 154/154 tests (70
+          contracts · 24 circuits · 13 zcash-core · 47 web) and{' '}
+          <code>docs/CIRCUIT-AUDIT.md</code>. Phase-2 Groth16 keys use a single-contributor beacon
+          pending MPC ceremony — keep pilot deposits small ($5–$50).
         </p>
       </div>
     );
@@ -338,10 +340,10 @@ function ChapterVisual({ id }: { id: string }) {
         <div className="callout" data-tone="warn" role="note">
           <h3>Security disclosure for this deployment</h3>
           <p>
-            Testnet demo only. V3.3 is covered by 148/148 tests (70 contracts · 24 circuits · 13
-            zcash-core · 41 web); Astra BNB-2612-013 (vBNB) and BNB-2612-014 re-audit (stablecoin)
-            both returned GO (0C/0H/0M/0L). Mainnet Phase-2 MPC remains required before real user
-            funds.
+            Micro-beta pilot (Chain 56) + Testnet sandboxes (Chain 97). Covered by 154/154 tests
+            (70 contracts · 24 circuits · 13 zcash-core · 47 web); Astra BNB-2612-013 (vBNB) and
+            BNB-2612-014 re-audit (stablecoin) both returned GO (0C/0H/0M/0L). Mainnet Phase-2 MPC
+            remains required before accepting large TVL.
           </p>
         </div>
       </>
@@ -461,7 +463,7 @@ export function WhitepaperView() {
           <div className="paper-stat">
             <small>Live verification</small>
             <strong>33/33 checks</strong>
-            <small>Sourcify 6/6 + 4/4 exact_match · V3.3 Chain 97 · 148/148 tests.</small>
+            <small>13/13 Chain 56 + 6/6 + 4/4 Chain 97 exact_match · 154/154 tests.</small>
           </div>
         </dl>
       </header>

@@ -23,10 +23,19 @@ import {
   type AuditReceiptPayload,
   type AuditReceiptVerificationResult,
 } from '@noiryield/zcash-core';
-import { decodeEventLog } from 'viem';
+import { createPublicClient, decodeEventLog, fallback, http } from 'viem';
+import { bsc } from 'viem/chains';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { PlainIntro } from '@/components/ui/primitives';
-import { BSC_TESTNET_CHAIN_ID, NOIR_YIELD_VAULT_ABI } from '@/lib/vault-config';
+import {
+  BSC_MAINNET_RPC_FALLBACKS,
+  BSC_TESTNET_CHAIN_ID,
+  DEPLOYMENTS_V4,
+  NOIR_YIELD_ERC20_VAULT_ABI,
+  NOIR_YIELD_VAULT_ABI,
+  NOIR_YIELD_ZAP_FACTORY_ABI,
+} from '@/lib/vault-config';
+import mainnet1ClickProof from '../../../../evidence/mainnet-1click-proof.json';
 import {
   createShieldedNote,
   formatWeiToBnb,
@@ -112,7 +121,10 @@ export function ViewingKeyAuditTab() {
     explorerUrls?: { blockchair: string; zcashexplorer: string };
   } | null>(null);
 
-  const [bscTxInput, setBscTxInput] = useState('');
+  const [bscChain, setBscChain] = useState<'mainnet56' | 'testnet97'>('mainnet56');
+  const [bscTxInput, setBscTxInput] = useState(
+    mainnet1ClickProof.stage3OneClickAndBscMainnetSettlement.bscTxHash,
+  );
   const [bscInspectLoading, setBscInspectLoading] = useState(false);
   const [bscInspection, setBscInspection] = useState<BscTxInspectResult | null>(null);
   const [bscInspectError, setBscInspectError] = useState<string | null>(null);
@@ -433,24 +445,71 @@ ${lastAuditReceipt.canonicalMessage}
     }
   };
 
-  const handleInspectBscTx = async () => {
-    const clean = bscTxInput.trim();
+  const handleInspectBscTx = async (overrideHash?: string, overrideChain?: 'mainnet56' | 'testnet97') => {
+    const clean = (overrideHash ?? bscTxInput).trim();
+    const targetChain = overrideChain ?? bscChain;
     if (!/^0x[0-9a-fA-F]{64}$/.test(clean)) {
-      setBscInspectError('Enter a valid 32-byte (64-hex) 0x BSC Testnet transaction hash.');
+      setBscInspectError('Enter a valid 32-byte (64-hex) 0x BSC transaction hash.');
       return;
     }
     setBscInspectLoading(true);
     setBscInspectError(null);
     setBscInspection(null);
     try {
-      const receipt = await publicClient.getTransactionReceipt({
+      const client =
+        targetChain === 'mainnet56'
+          ? createPublicClient({
+              chain: bsc,
+              transport: fallback(
+                BSC_MAINNET_RPC_FALLBACKS.map((u) => http(u, { retryCount: 1, timeout: 10_000 })),
+              ),
+            })
+          : publicClient;
+      const receipt = await client.getTransactionReceipt({
         hash: clean as `0x${string}`,
       });
+      const v4VaultAddrs = new Set(
+        Object.values(DEPLOYMENTS_V4.vaults).map((v) => v.vault.address.toLowerCase()),
+      );
+      const zapFactoryAddr = DEPLOYMENTS_V4.sharedCore.NoirYieldZapFactory.address.toLowerCase();
       const decodedVaultEvents: Array<{ name: string; summary: string }> = [];
       for (const log of receipt.logs) {
+        const addrLow = log.address.toLowerCase();
+        if (targetChain === 'mainnet56') {
+          if (addrLow === zapFactoryAddr) {
+            try {
+              const dec = decodeEventLog({
+                abi: NOIR_YIELD_ZAP_FACTORY_ABI,
+                data: log.data,
+                topics: log.topics,
+              });
+              decodedVaultEvents.push({
+                name: `ZapFactory.${dec.eventName}`,
+                summary: JSON.stringify(dec.args, (_, v) => (typeof v === 'bigint' ? v.toString() : v)),
+              });
+            } catch {
+              // ignore
+            }
+          } else if (v4VaultAddrs.has(addrLow)) {
+            try {
+              const dec = decodeEventLog({
+                abi: NOIR_YIELD_ERC20_VAULT_ABI,
+                data: log.data,
+                topics: log.topics,
+              });
+              decodedVaultEvents.push({
+                name: `V4Vault.${dec.eventName}`,
+                summary: JSON.stringify(dec.args, (_, v) => (typeof v === 'bigint' ? v.toString() : v)),
+              });
+            } catch {
+              // ignore
+            }
+          }
+          continue;
+        }
         if (
           vaultConfig.vaultAddress &&
-          log.address.toLowerCase() !== vaultConfig.vaultAddress.toLowerCase()
+          addrLow !== vaultConfig.vaultAddress.toLowerCase()
         ) {
           continue;
         }
@@ -482,7 +541,9 @@ ${lastAuditReceipt.canonicalMessage}
       });
     } catch (err) {
       setBscInspectError(
-        err instanceof Error ? err.message : 'Transaction not found on BSC Testnet RPC.',
+        err instanceof Error
+          ? err.message
+          : `Transaction not found on ${targetChain === 'mainnet56' ? 'BSC Mainnet (56)' : 'BSC Testnet (97)'} RPC.`,
       );
     } finally {
       setBscInspectLoading(false);
@@ -523,18 +584,27 @@ ${lastAuditReceipt.canonicalMessage}
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-                Selective Viewing-Key Groth16 Disclosure (<code className="font-mono">NoirYieldAudit</code>)
+                ZK Proof of Clean Deposit — Anti-AML-Freeze &amp; Tax Compliance (<code className="font-mono">NoirYieldAudit</code>)
               </h2>
               <span className="ny-badge ny-badge-verified">0B spendSecret DISCLOSED</span>
             </div>
             <PlainIntro
-              what="Create a proof that one position is yours, safe to hand to an auditor. It reveals five values and nothing else. It cannot move money, like a read-only bank statement."
+              what="Prove that a withdrawal came from a clean shielded deposit — ideal if a cross-chain bridge or compliance desk flags funds, or for tax reporting. Reveals five public signals only and never moves money."
               youDo="Pick a note and generate the proof. It takes under a second."
               everyoneSees="Only the five disclosed values, if you share them."
               onlyYouKnow="Your spending secret and all other notes."
             />
             <p className="mt-3 text-xs text-[var(--text-secondary)]">
-              Technical detail: proves ownership of <code className="font-mono text-[var(--text-primary)]">(viewingKey, depositLeaf, nullifierHash, shares, DOMAIN)</code> in browser RAM so auditors can verify deposit-to-harvest continuity without spending authority.
+              On-chain verifiers:{' '}
+              <code className="font-mono text-[var(--text-primary)]">
+                Chain 56 V4: {shortHex(DEPLOYMENTS_V4.sharedCore.NoirYieldAuditVerifier.address, 6, 4)}
+              </code>{' '}
+              ·{' '}
+              <code className="font-mono text-[var(--text-primary)]">
+                Chain 97 Demo: {shortHex(vaultConfig.auditVerifierAddress ?? '0xe6C2A58FFbb17B715fe8C37EC578847337d7F533', 6, 4)}
+              </code>{' '}
+              — proves ownership of{' '}
+              <code className="font-mono text-[var(--text-primary)]">(viewingKey, depositLeaf, nullifierHash, shares, DOMAIN)</code> in browser RAM without spending authority.
             </p>
           </div>
 
@@ -1020,31 +1090,85 @@ ${lastAuditReceipt.canonicalMessage}
           )}
         </div>
 
-        {/* Live BSC Testnet TX Inspector */}
+        {/* Live BSC TX Inspector (Chain 56 V4 + Chain 97 Testnet) */}
         <div className="ny-panel p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              Live BSC Testnet TX Inspector
+              Live BSC TX Inspector
             </h2>
-            <span className="ny-badge ny-badge-bnb">CHAIN 97 RPC</span>
+            <div className="ny-seg-group" role="group" aria-label="Select BSC chain">
+              <button
+                type="button"
+                data-active={bscChain === 'mainnet56' ? 'true' : 'false'}
+                onClick={() => setBscChain('mainnet56')}
+                className="ny-seg-pill px-2 py-1 text-[10px]"
+              >
+                Mainnet V4 (56)
+              </button>
+              <button
+                type="button"
+                data-active={bscChain === 'testnet97' ? 'true' : 'false'}
+                onClick={() => setBscChain('testnet97')}
+                className="ny-seg-pill px-2 py-1 text-[10px]"
+              >
+                Testnet (97)
+              </button>
+            </div>
           </div>
           <PlainIntro
-            what="Paste a BSC Testnet transaction hash and read its receipt in plain form, including decoded NoirYield deposit and exit events."
-            youDo="Paste a transaction hash and inspect."
+            what="Paste a BSC Mainnet V4 (Chain 56) or BSC Testnet (Chain 97) transaction hash and read its receipt, including decoded ZapFactory and Vault events."
+            youDo="Choose a chain, click a sample TX chip or paste a hash, and inspect."
             everyoneSees="Whatever that transaction already published."
-            onlyYouKnow="Nothing new: this reads public Chain 97 data."
+            onlyYouKnow="Nothing new: this reads public BSC RPC data."
           />
-          <p className="mt-3 text-xs text-[var(--text-secondary)]">
-            Technical detail: inspects any BSC Testnet transaction receipt directly via Chain 97 RPC and decodes <code className="font-mono">NoirYieldVault</code> deposit/exit events.
-          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5 text-[10px]">
+            <button
+              type="button"
+              onClick={() => {
+                const tx = mainnet1ClickProof.stage3OneClickAndBscMainnetSettlement.bscTxHash;
+                setBscChain('mainnet56');
+                setBscTxInput(tx);
+                void handleInspectBscTx(tx, 'mainnet56');
+              }}
+              className="ny-btn ny-btn-secondary min-h-6 px-2 py-0.5 font-mono"
+            >
+              Sample: Live 1Click USDC ({shortHex(mainnet1ClickProof.stage3OneClickAndBscMainnetSettlement.bscTxHash, 6, 4)})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const tx = DEPLOYMENTS_V4.sharedCore.NoirYieldZapFactory.deployTxHash;
+                setBscChain('mainnet56');
+                setBscTxInput(tx);
+                void handleInspectBscTx(tx, 'mainnet56');
+              }}
+              className="ny-btn ny-btn-secondary min-h-6 px-2 py-0.5 font-mono"
+            >
+              Sample: ZapFactory Deploy (56)
+            </button>
+            {typeof (vaultConfig.demoTxs?.partialHarvest as { txHash?: string } | undefined)?.txHash === 'string' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const tx = String((vaultConfig.demoTxs?.partialHarvest as { txHash: string }).txHash);
+                  setBscChain('testnet97');
+                  setBscTxInput(tx);
+                  void handleInspectBscTx(tx, 'testnet97');
+                }}
+                className="ny-btn ny-btn-secondary min-h-6 px-2 py-0.5 font-mono"
+              >
+                Sample: Partial Harvest (97)
+              </button>
+            )}
+          </div>
 
-          <div className="mt-3.5 flex gap-2">
+          <div className="mt-3 flex gap-2">
             <input
               type="text"
               value={bscTxInput}
               onChange={(e) => setBscTxInput(e.target.value)}
               className="ny-input flex-1 px-3 py-2 font-mono text-xs"
-              placeholder="0x… BSC Testnet txHash"
+              placeholder={bscChain === 'mainnet56' ? '0x… BSC Mainnet txHash' : '0x… BSC Testnet txHash'}
             />
             <button
               type="button"
@@ -1076,7 +1200,7 @@ ${lastAuditReceipt.canonicalMessage}
                   {bscInspection.status.toUpperCase()}
                 </span>
                 <a
-                  href={`${vaultConfig.explorerUrl}/tx/${bscInspection.txHash}`}
+                  href={`${bscChain === 'mainnet56' ? 'https://bscscan.com' : vaultConfig.explorerUrl}/tx/${bscInspection.txHash}`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--accent-bnb)] hover:underline"

@@ -1,0 +1,79 @@
+{
+  "status": "deployed-micro-beta",
+  "chainId": 56,
+  "network": "bscMainnet",
+  "rpcUrl": "https://bsc-dataseed.binance.org",
+  "explorerUrl": "https://bscscan.com",
+  "deployedAt": "2026-12-30T07:23:57.376Z",
+  "deployBlock": 142327173,
+  "gasPriceWei": "50000000",
+  "deployer": "0xd36bbF46cfC8A5a0Fb3a3944d0feeaa15DAB46BD",
+  "asset": "0x55d398326f99059fF775485246999027B3197955",
+  "assetSymbol": "USDT",
+  "assetDecimals": 18,
+  "yieldVault": "0x18AfDACF30F8671021dec4b78297E39d2FE87226",
+  "yieldVaultSymbol": "vhUSDT",
+  "yieldStrategy": "Venus Liquidity Hub (ERC-4626 · Core + Flux + FRV + Spoke)",
+  "minDepositWei": "1000000000000000000",
+  "warning": "Micro-beta pilot: Groth16 Phase-2 keys use a single-contributor beacon (pending MPC ceremony). Venus Liquidity Hub routes across multiple underlying markets (Core/Flux/FRV/Spoke) with ~$15.44M instant liquidity and per-tx withdrawal caps. Venus Prime 12.52% badge requires XVS staking; non-Prime vaults earn pure base ~2.52%. Do not deposit large funds.",
+  "reusedFromCoreDeployment": {
+    "PoseidonT3": "0x6F5CF4EC8c4C898f1E65cbBDaD8d374B4B6E591C",
+    "PoseidonT4": "0x0B51c60F889DB7cbDa275ed6b330dc63949e615E",
+    "NoirYieldSpendVerifier": "0xec7dfB9432bE0cCE5Ed3B96E5D5a7F3a42b6D3e6",
+    "NoirYieldAuditVerifier": "0x49af56E098ACaD44371D25e1E577b66fD4F83939",
+    "NoirYieldZapFactory": "0x15c12FD07ea1C8FF1e98aA63D6eB2Bc465E90029"
+  },
+  "setVaultTxHash": "0x1bb306b3a1900b37f3182859e458ab26d4150fb31dbb17fb133182af8c855275",
+  "domain": "8926242025526510864083905375086096308209875382728639540407299158413372148158",
+  "contracts": {
+    "ERC4626YieldAdapter": {
+      "address": "0x49cb579260020488805DC3878cC6E7e91936FD2F",
+      "deployTxHash": "0x3f60564921a236cfbef0f10c38f43ca5667652733d9545197c90c40045b0e32e",
+      "deployBlock": 142327173,
+      "constructorArgs": [
+        "0x55d398326f99059fF775485246999027B3197955",
+        "0x18AfDACF30F8671021dec4b78297E39d2FE87226"
+      ],
+      "sourceName": "contracts/adapters/ERC4626YieldAdapter.sol",
+      "contractName": "ERC4626YieldAdapter"
+    },
+    "NoirYieldERC20Vault": {
+      "address": "0x888BB8638c91D108C007A03fB3003aD1F2Da7370",
+      "deployTxHash": "0x18274f12ca18f2fe819eb9bf8a047c57898dc5befa6f4cdd9591d684c764b0a2",
+      "deployBlock": 142327176,
+      "constructorArgs": [
+        "0x55d398326f99059fF775485246999027B3197955",
+        "0xec7dfB9432bE0cCE5Ed3B96E5D5a7F3a42b6D3e6",
+        "0x49af56E098ACaD44371D25e1E577b66fD4F83939",
+        "0x49cb579260020488805DC3878cC6E7e91936FD2F",
+        "1000000000000000000"
+      ],
+      "libraries": {
+        "PoseidonT3": "0x6F5CF4EC8c4C898f1E65cbBDaD8d374B4B6E591C",
+        "PoseidonT4": "0x0B51c60F889DB7cbDa275ed6b330dc63949e615E"
+      },
+      "sourceName": "contracts/NoirYieldERC20Vault.sol",
+      "contractName": "NoirYieldERC20Vault"
+    }
+  },
+  "sourcify": {
+    "ERC4626YieldAdapter": {
+      "address": "0x49cb579260020488805DC3878cC6E7e91936FD2F",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/56/0x49cb579260020488805DC3878cC6E7e91936FD2F",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-30T07:24:18.626Z"
+    },
+    "NoirYieldERC20Vault": {
+      "address": "0x888BB8638c91D108C007A03fB3003aD1F2Da7370",
+      "match": "exact_match",
+      "runtimeMatch": "exact_match",
+      "creationMatch": "exact_match",
+      "repoUrl": "https://repo.sourcify.dev/56/0x888BB8638c91D108C007A03fB3003aD1F2Da7370",
+      "solcLongVersion": "0.8.24+commit.e11b9ed9",
+      "checkedAt": "2026-12-30T07:24:18.626Z"
+    }
+  }
+}

@@ -19,8 +19,9 @@ export default function VerifyReceiptPage() {
           <p className="lede">
             A second surface that consumes NoirYield output without trusting it: recompute the
             Poseidon Merkle root in your browser, check a note commitment against that tree,
-            and decode any vault transaction receipt straight from public Chain 97 RPC. No
-            wallet, no keys, nothing to install.
+            and decode any vault transaction receipt straight from public{' '}
+            <strong>BSC Mainnet (Chain 56)</strong> or <strong>BSC Testnet (Chain 97)</strong>{' '}
+            RPC. No wallet, no keys, nothing to install.
           </p>
           <div className="actions">
             <Link className="launch pressable" href="/proof">

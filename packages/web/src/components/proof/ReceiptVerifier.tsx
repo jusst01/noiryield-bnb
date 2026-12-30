@@ -4,8 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { decodeEventLog } from 'viem';
 import { poseidon2 } from 'poseidon-lite';
 import {
+  BSC_MAINNET_RPC_FALLBACKS,
   BSC_TESTNET_RPC_FALLBACKS,
+  NOIR_YIELD_ERC20_VAULT_ABI,
   NOIR_YIELD_VAULT_ABI,
+  NOIR_YIELD_ZAP_FACTORY_ABI,
+  getMainnetDualVaults,
+  type MainnetVaultId,
 } from '@/lib/vault-config';
 
 // Mini-consumer: an independent second surface that consumes NoirYield
@@ -51,15 +56,20 @@ interface TxResult {
   events: string[];
 }
 
-function formatTbnb(wei: bigint): string {
+function formatUnit(wei: bigint, symbol: string): string {
   const whole = wei / 10n ** 18n;
   const frac = ((wei % 10n ** 18n) * 10n ** 6n) / 10n ** 18n;
-  return `${whole}.${frac.toString().padStart(6, '0')} tBNB`;
+  return `${whole}.${frac.toString().padStart(6, '0')} ${symbol}`;
 }
 
-async function rpcCall(method: string, params: unknown[]): Promise<unknown> {
+async function rpcCall(
+  rpcs: readonly string[],
+  chainLabel: string,
+  method: string,
+  params: unknown[],
+): Promise<unknown> {
   let lastErr: Error | null = null;
-  for (const url of BSC_TESTNET_RPC_FALLBACKS) {
+  for (const url of rpcs) {
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -73,7 +83,7 @@ async function rpcCall(method: string, params: unknown[]): Promise<unknown> {
       lastErr = err instanceof Error ? err : new Error(String(err));
     }
   }
-  throw lastErr ?? new Error('All Chain 97 RPC endpoints failed.');
+  throw lastErr ?? new Error(`All ${chainLabel} RPC endpoints failed.`);
 }
 
 export function ReceiptVerifier({
@@ -85,6 +95,11 @@ export function ReceiptVerifier({
   organicLeaf: string;
   organicLeafIndex: number;
 }) {
+  const mainnetVaults = getMainnetDualVaults();
+  const [networkMode, setNetworkMode] = useState<'testnet97' | 'mainnet56'>('mainnet56');
+  const [mainnetVaultId, setMainnetVaultId] = useState<MainnetVaultId>('vhusdc-hub');
+  const activeMainnetVault =
+    mainnetVaults.find((v) => v.id === mainnetVaultId) ?? mainnetVaults[0]!;
   const [snapshot, setSnapshot] = useState<MerkleSnapshot | null>(null);
   const [snapError, setSnapError] = useState<string | null>(null);
   const [leafInput, setLeafInput] = useState<string>(organicLeaf);
@@ -96,7 +111,14 @@ export function ReceiptVerifier({
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/vault/merkle')
+    setSnapshot(null);
+    setSnapError(null);
+    setLeafResult(null);
+    const url =
+      networkMode === 'mainnet56'
+        ? `/api/vault/merkle?vaultId=${encodeURIComponent(mainnetVaultId)}`
+        : '/api/vault/merkle';
+    fetch(url)
       .then(async (res) => {
         const body = (await res.json()) as MerkleSnapshot & { message?: string };
         if (!res.ok) throw new Error(body.message ?? `HTTP ${res.status}`);
@@ -108,7 +130,7 @@ export function ReceiptVerifier({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [networkMode, mainnetVaultId]);
 
   const browserRoot = snapshot
     ? computeRoot(snapshot.leaves.map((l) => BigInt(l))).toString()
@@ -140,14 +162,60 @@ export function ReceiptVerifier({
       if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) {
         throw new Error('Enter a 0x-prefixed 32-byte transaction hash.');
       }
-      const receipt = (await rpcCall('eth_getTransactionReceipt', [hash])) as {
+      const rpcs =
+        networkMode === 'mainnet56' ? BSC_MAINNET_RPC_FALLBACKS : BSC_TESTNET_RPC_FALLBACKS;
+      const chainLabel = networkMode === 'mainnet56' ? 'Chain 56' : 'Chain 97';
+      const unitSymbol =
+        networkMode === 'mainnet56' ? activeMainnetVault.assetSymbol : 'tBNB';
+      const receipt = (await rpcCall(rpcs, chainLabel, 'eth_getTransactionReceipt', [hash])) as {
         status: string;
         blockNumber: string;
         logs: Array<{ address: string; data: `0x${string}`; topics: `0x${string}`[] }>;
       } | null;
-      if (!receipt) throw new Error('Transaction not found on Chain 97.');
+      if (!receipt) throw new Error(`Transaction not found on ${chainLabel}.`);
       const events: string[] = [];
       for (const log of receipt.logs) {
+        let matched = false;
+        if (networkMode === 'mainnet56') {
+          try {
+            const z = decodeEventLog({
+              abi: NOIR_YIELD_ZAP_FACTORY_ABI,
+              data: log.data,
+              topics: log.topics as [`0x${string}`, ...`0x${string}`[]],
+            });
+            if (z.eventName === 'ZapDeposited') {
+              events.push(
+                `ZapDeposited · box=${z.args.box} · leafIndex=${z.args.leafIndex} · amount=${formatUnit(z.args.amount, unitSymbol)}`,
+              );
+              matched = true;
+            }
+          } catch {
+            // try vault abi
+          }
+          if (!matched) {
+            try {
+              const d = decodeEventLog({
+                abi: NOIR_YIELD_ERC20_VAULT_ABI,
+                data: log.data,
+                topics: log.topics as [`0x${string}`, ...`0x${string}`[]],
+              });
+              if (d.eventName === 'PrivateYieldDeposit') {
+                events.push(
+                  `PrivateYieldDeposit · leafIndex=${d.args.leafIndex} · assets=${formatUnit(d.args.assets, unitSymbol)}`,
+                );
+                matched = true;
+              } else if (d.eventName === 'PrivateYieldExit') {
+                events.push(
+                  `PrivateYieldExit · assetsOut=${formatUnit(d.args.assetsOut, unitSymbol)} · relayerFee=${formatUnit(d.args.relayerFee, unitSymbol)} · changeNote=${d.args.hasChangeNote ? `yes (leaf ${d.args.changeLeafIndex})` : 'no (full exit)'}`,
+                );
+                matched = true;
+              }
+            } catch {
+              // ignore
+            }
+          }
+          if (matched) continue;
+        }
         try {
           const decoded = decodeEventLog({
             abi: NOIR_YIELD_VAULT_ABI,
@@ -156,17 +224,17 @@ export function ReceiptVerifier({
           });
           if (decoded.eventName === 'PrivateYieldDeposit') {
             events.push(
-              `PrivateYieldDeposit · leafIndex=${decoded.args.leafIndex} · assets=${formatTbnb(decoded.args.assets)}`,
+              `PrivateYieldDeposit · leafIndex=${decoded.args.leafIndex} · assets=${formatUnit(decoded.args.assets, unitSymbol)}`,
             );
           } else if (decoded.eventName === 'PrivateYieldExit') {
             events.push(
-              `PrivateYieldExit · assetsOut=${formatTbnb(decoded.args.assetsOut)} · relayerFee=${formatTbnb(decoded.args.relayerFee)} · changeNote=${decoded.args.hasChangeNote ? `yes (leaf ${decoded.args.changeLeafIndex})` : 'no (full exit)'}`,
+              `PrivateYieldExit · assetsOut=${formatUnit(decoded.args.assetsOut, unitSymbol)} · relayerFee=${formatUnit(decoded.args.relayerFee, unitSymbol)} · changeNote=${decoded.args.hasChangeNote ? `yes (leaf ${decoded.args.changeLeafIndex})` : 'no (full exit)'}`,
             );
           } else if (decoded.eventName === 'YieldDonated') {
-            events.push(`YieldDonated · assets=${formatTbnb(decoded.args.assets)}`);
+            events.push(`YieldDonated · assets=${formatUnit(decoded.args.assets, unitSymbol)}`);
           } else if (decoded.eventName === 'AtomicYieldLockSettled') {
             events.push(
-              `AtomicYieldLockSettled · leafIndex=${decoded.args.leafIndex} · assets=${formatTbnb(decoded.args.assets)}`,
+              `AtomicYieldLockSettled · leafIndex=${decoded.args.leafIndex} · assets=${formatUnit(decoded.args.assets, unitSymbol)}`,
             );
           }
         } catch {
@@ -183,10 +251,44 @@ export function ReceiptVerifier({
     } finally {
       setBusy(false);
     }
-  }, [txInput]);
+  }, [txInput, networkMode, activeMainnetVault.assetSymbol]);
 
   return (
     <div>
+      <section className="doc-chapter">
+        <p className="kicker">Select network &amp; vault</p>
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className={networkMode === 'mainnet56' ? 'launch pressable' : 'btn-outline pressable'}
+            onClick={() => setNetworkMode('mainnet56')}
+          >
+            BSC Mainnet (Chain 56)
+          </button>
+          <button
+            type="button"
+            className={networkMode === 'testnet97' ? 'launch pressable' : 'btn-outline pressable'}
+            onClick={() => setNetworkMode('testnet97')}
+          >
+            BSC Testnet (Chain 97 · vBNB)
+          </button>
+          {networkMode === 'mainnet56' ? (
+            <select
+              aria-label="Select Chain 56 vault"
+              value={mainnetVaultId}
+              onChange={(e) => setMainnetVaultId(e.target.value as MainnetVaultId)}
+              style={{ padding: '0.5rem 0.7rem' }}
+            >
+              {mainnetVaults.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} ({v.assetSymbol})
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+      </section>
+
       <section className="doc-chapter">
         <p className="kicker">Step 1 / Recompute the tree root in your browser</p>
         <h2>Merkle root check</h2>
@@ -238,9 +340,10 @@ export function ReceiptVerifier({
         <p className="kicker">Step 3 / Decode a receipt straight from public RPC</p>
         <h2>Transaction receipt check</h2>
         <p>
-          Prefilled with the demo partial-harvest transaction. The receipt is fetched from a
-          public Chain 97 RPC in your browser and decoded locally — this site&apos;s server is
-          not involved.
+          Paste any transaction hash on{' '}
+          <strong>{networkMode === 'mainnet56' ? 'BSC Mainnet (Chain 56)' : 'BSC Testnet (Chain 97)'}</strong>.
+          The receipt is fetched directly from public RPC in your browser and decoded locally —
+          this site&apos;s server is not involved.
         </p>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <input

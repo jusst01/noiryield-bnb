@@ -4,16 +4,13 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, Lock, Sprout, Wallet } from 'lucide-react';
 import { AnimatedNumber } from '@/components/ui/primitives';
-import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
-
-const vUsdcAvg =
-  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC')?.avg90dApyPct ?? 3.731;
-const vUsdtAvg =
-  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT')?.avg90dApyPct ?? 3.508;
+import { VAULT_APY_CONSTANTS } from '@/config/deployments.v4';
 
 const POOLS = [
-  { key: 'usdc', label: 'USDC', market: 'Venus vUSDC', fixedApy: vUsdcAvg, tag: '90d Mainnet avg' },
-  { key: 'usdt', label: 'USDT', market: 'Venus vUSDT', fixedApy: vUsdtAvg, tag: '90d Mainnet avg' },
+  { key: 'vhusdc', label: 'vhUSDC', market: 'Venus Hub vhUSDC', fixedApy: VAULT_APY_CONSTANTS.vhUSDC.basePct, tag: 'Pure base (ERC-4626)' },
+  { key: 'vhusdt', label: 'vhUSDT', market: 'Venus Hub vhUSDT', fixedApy: VAULT_APY_CONSTANTS.vhUSDT.basePct, tag: '94% liq. (ERC-4626)' },
+  { key: 'usdc', label: 'vUSDC', market: 'Venus Core vUSDC', fixedApy: VAULT_APY_CONSTANTS.vUSDC.avg90dPct, tag: '90d Mainnet avg' },
+  { key: 'usdt', label: 'vUSDT', market: 'Venus Core vUSDT', fixedApy: VAULT_APY_CONSTANTS.vUSDT.avg90dPct, tag: '90d Mainnet avg' },
   { key: 'bnb', label: 'BNB', market: 'Venus vBNB', fixedApy: null, tag: 'Live Chain 97 RPC' },
 ] as const;
 
@@ -51,7 +48,7 @@ export function JourneySimulator({
   apyPct: number | null;
   apyError?: boolean;
 }) {
-  const [poolKey, setPoolKey] = useState<(typeof POOLS)[number]['key']>('usdc');
+  const [poolKey, setPoolKey] = useState<(typeof POOLS)[number]['key']>('vhusdc');
   const [principalUsd, setPrincipalUsd] = useState(25_000);
   const [stageIdx, setStageIdx] = useState(2);
 
@@ -173,6 +170,22 @@ export function JourneySimulator({
         />
         <polygon points={`0,40 ${path} 100,40`} fill="var(--accent-primary-bg)" />
       </svg>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          fontSize: '0.68rem',
+          color: 'var(--text-muted)',
+          marginTop: '-0.25rem',
+          marginBottom: '0.5rem',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        <span>Day 0 · ${principalUsd.toLocaleString('en-US')}</span>
+        <span>
+          1 Yr · ${Math.round(points[12]!).toLocaleString('en-US')} (gross)
+        </span>
+      </div>
 
       <div className="vault-flow-strip" role="group" aria-label="Privacy flow steps">
         {FLOW_STAGES.map((stage, i) => {
@@ -197,9 +210,12 @@ export function JourneySimulator({
       </p>
 
       <div className="vault-widget-foot">
-        <small>Idle shielded ZEC earns $0.00. Variable APY projection, not a promise.</small>
+        <small>
+          Idle shielded ZEC earns $0.00. Breakeven reflects 50 bps relayer fee (excl. 1Click swap
+          spread).
+        </small>
         <Link href="/app?tab=bridge" className="vault-text-link">
-          Swap ZEC <ArrowRight size={13} aria-hidden="true" />
+          Zap ZEC <ArrowRight size={13} aria-hidden="true" />
         </Link>
       </div>
     </figure>

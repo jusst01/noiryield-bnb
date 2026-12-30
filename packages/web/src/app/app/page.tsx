@@ -41,9 +41,9 @@ const WORKSPACE_TABS: Array<{
   },
   {
     id: 'bridge',
-    title: 'Bridge ZEC ↔ BNB',
-    subtitle: '1Click live swap, ZIP-321 & HTLC',
-    panelLabel: 'Bridge ZEC and BNB workspace',
+    title: 'Private Yield Zap & Bridge',
+    subtitle: 'Zero-EOA CREATE2 Zap, 1Click & HTLC',
+    panelLabel: 'Private Yield Zap and Bridge workspace',
     icon: ArrowLeftRight,
   },
   {
@@ -55,9 +55,9 @@ const WORKSPACE_TABS: Array<{
   },
   {
     id: 'attack',
-    title: 'Security Lab',
+    title: 'Security / Attack Lab',
     subtitle: 'Run 6 live attack controls',
-    panelLabel: 'Security Lab workspace',
+    panelLabel: 'Security and Attack Lab workspace',
     icon: ShieldAlert,
   },
 ];
@@ -112,12 +112,18 @@ function Studio() {
                 NoirYield Studio
               </h1>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-                Private yield vault on BSC Testnet · Shielded Zcash bridge · In-browser Groth16
+                BSC Mainnet Micro-Beta (4 Live USDC/USDT Vaults) · Testnet 60s Judge Demo · Shielded Zcash · In-browser Groth16
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/proof#mainnet-microbeta"
+              className="ny-badge ny-badge-amber text-[11px] hover:underline"
+            >
+              Chain 56 Micro-Beta · 13/13 Sourcify
+            </Link>
             <Link
               href="/proof"
               className="ny-btn ny-btn-ghost px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"

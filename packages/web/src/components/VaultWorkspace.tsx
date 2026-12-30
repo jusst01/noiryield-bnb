@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowDownToLine,
   ArrowUpRight,
@@ -31,6 +32,8 @@ import {
 } from '@/lib/vault-config';
 import { PlainIntro, SuccessCheck, ThinkingOrbs } from '@/components/ui/primitives';
 import { UsdcVaultPanel } from '@/components/UsdcVaultPanel';
+import { MainnetDualVaultPanel } from '@/components/MainnetDualVaultPanel';
+import type { MainnetVaultId } from '@/lib/vault-config';
 import {
   PoseidonMerkleTree,
   createShieldedNote,
@@ -46,6 +49,7 @@ import {
 interface FlowStepStatus {
   id: 'deposit' | 'yield' | 'harvest' | 'exit';
   label: string;
+  bscScanSees: string;
   state: 'idle' | 'running' | 'done' | 'error';
   detail?: string;
   txHash?: string;
@@ -53,10 +57,30 @@ interface FlowStepStatus {
 }
 
 const INITIAL_FLOW_STEPS: FlowStepStatus[] = [
-  { id: 'deposit', label: 'Shielded Deposit (0.001 tBNB)', state: 'idle' },
-  { id: 'yield', label: 'Venus vBNB Yield Epoch', state: 'idle' },
-  { id: 'harvest', label: '30% Partial Harvest + Change-Note (Groth16)', state: 'idle' },
-  { id: 'exit', label: 'Full Private Exit to Fresh 0-History Wallet', state: 'idle' },
+  {
+    id: 'deposit',
+    label: 'Shielded Deposit (0.001 tBNB)',
+    bscScanSees: 'Public on BscScan: Commitment hash only (0 ZEC link)',
+    state: 'idle',
+  },
+  {
+    id: 'yield',
+    label: 'Venus vBNB Yield Epoch',
+    bscScanSees: 'Public on BscScan: Pooled Venus share growth (individual balance hidden)',
+    state: 'idle',
+  },
+  {
+    id: 'harvest',
+    label: '30% Partial Harvest + Change-Note (Groth16)',
+    bscScanSees: 'Public on BscScan: Nullifier + Relayer (principal stays shielded via change-note)',
+    state: 'idle',
+  },
+  {
+    id: 'exit',
+    label: 'Full Private Exit to Fresh 0-History Wallet',
+    bscScanSees: 'Public on BscScan: Unlinked exit to fresh 0x… or 1Click u1… quote',
+    state: 'idle',
+  },
 ];
 
 export function VaultWorkspace({
@@ -106,7 +130,46 @@ export function VaultWorkspace({
     pushActivity,
   } = useNoirYield();
 
-  const [selectedPool, setSelectedPool] = useState<'BNB' | 'USDC'>('BNB');
+  const searchParams = useSearchParams();
+  const poolParam = searchParams.get('pool')?.toLowerCase() ?? null;
+  const demoParam = searchParams.get('demo');
+  const initialPool: 'MAINNET_USDC' | 'BNB' | 'DUSDC' =
+    demoParam === '1' || poolParam === 'bnb'
+      ? 'BNB'
+      : poolParam === 'dusdc'
+        ? 'DUSDC'
+        : 'MAINNET_USDC';
+  const initialMainnetVaultId: MainnetVaultId =
+    poolParam === 'vusdc'
+      ? 'vusdc-core'
+      : poolParam === 'vusdt'
+        ? 'vusdt-core'
+        : poolParam === 'vhusdt'
+          ? 'vhusdt-hub'
+          : 'vhusdc-hub';
+
+  const [selectedPool, setSelectedPool] = useState<'MAINNET_USDC' | 'BNB' | 'DUSDC'>(initialPool);
+  const [mainnetVaultId, setMainnetVaultId] = useState<MainnetVaultId>(initialMainnetVaultId);
+
+  useEffect(() => {
+    if (demoParam === '1' || poolParam === 'bnb') {
+      setSelectedPool('BNB');
+    } else if (poolParam === 'dusdc') {
+      setSelectedPool('DUSDC');
+    } else if (poolParam === 'vhusdc') {
+      setSelectedPool('MAINNET_USDC');
+      setMainnetVaultId('vhusdc-hub');
+    } else if (poolParam === 'vusdc') {
+      setSelectedPool('MAINNET_USDC');
+      setMainnetVaultId('vusdc-core');
+    } else if (poolParam === 'vusdt') {
+      setSelectedPool('MAINNET_USDC');
+      setMainnetVaultId('vusdt-core');
+    } else if (poolParam === 'vhusdt') {
+      setSelectedPool('MAINNET_USDC');
+      setMainnetVaultId('vhusdt-hub');
+    }
+  }, [demoParam, poolParam]);
   const [vaultView, setVaultView] = useState<'demo' | 'manual' | 'wallets'>('demo');
   const [flowSteps, setFlowSteps] = useState<FlowStepStatus[]>(INITIAL_FLOW_STEPS);
   const [flowRunning, setFlowRunning] = useState(false);
@@ -962,10 +1025,20 @@ export function VaultWorkspace({
       {/* COMPACT TOOLBAR: POOL SELECTOR + TASK SUB-NAV */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div
-          className="studio-subnav w-fit"
+          className="studio-subnav w-fit flex-wrap"
           role="tablist"
           aria-label="Select shielded yield vault pool"
         >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedPool === 'MAINNET_USDC'}
+            data-active={selectedPool === 'MAINNET_USDC' ? 'true' : 'false'}
+            onClick={() => setSelectedPool('MAINNET_USDC')}
+            className="studio-subnav-btn"
+          >
+            Mainnet Stablecoins · 4 Vaults (56)
+          </button>
           <button
             type="button"
             role="tab"
@@ -974,17 +1047,17 @@ export function VaultWorkspace({
             onClick={() => setSelectedPool('BNB')}
             className="studio-subnav-btn"
           >
-            BNB · vBNB
+            Testnet BNB · 60s Demo (97)
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={selectedPool === 'USDC'}
-            data-active={selectedPool === 'USDC' ? 'true' : 'false'}
-            onClick={() => setSelectedPool('USDC')}
+            aria-selected={selectedPool === 'DUSDC'}
+            data-active={selectedPool === 'DUSDC' ? 'true' : 'false'}
+            onClick={() => setSelectedPool('DUSDC')}
             className="studio-subnav-btn"
           >
-            USDC · vUSDC
+            Testnet dUSDC (97)
           </button>
         </div>
 
@@ -1028,7 +1101,12 @@ export function VaultWorkspace({
         )}
       </div>
 
-      {selectedPool === 'USDC' ? (
+      {selectedPool === 'MAINNET_USDC' ? (
+        <MainnetDualVaultPanel
+          initialVaultId={mainnetVaultId}
+          onJumpToBridge={() => onJumpToTab('bridge')}
+        />
+      ) : selectedPool === 'DUSDC' ? (
         <UsdcVaultPanel onJumpToBridge={() => onJumpToTab('bridge')} />
       ) : (
         <>
@@ -1141,6 +1219,9 @@ export function VaultWorkspace({
                   )}
                 </div>
                 <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">{step.label}</p>
+                <p className="mt-1.5 text-[11px] leading-[1.35] text-[var(--accent-primary)]">
+                  {step.bscScanSees}
+                </p>
                 {step.detail && (
                   <p className="mt-1.5 text-xs leading-[1.45] text-[var(--text-secondary)]">
                     {step.detail}
@@ -1325,24 +1406,29 @@ export function VaultWorkspace({
                 BNB Smart Chain EVM Layer
               </h2>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                <code className="font-mono text-[var(--text-primary)]">@noir-wallet/sdk</code> EIP-6963 (<code className="font-mono">com.zknoir</code>) + MetaMask fallback for BSC Testnet 97.
+                <code className="font-mono text-[var(--text-primary)]">@noir-wallet/sdk</code> EIP-6963 (<code className="font-mono">com.zknoir</code>) + MetaMask fallback. Optional when entering via Zero-EOA CREATE2 Zap.
               </p>
             </div>
-            <span
-              className={`ny-badge ${
-                evmAddress && evmChainId === BSC_TESTNET_CHAIN_ID
-                  ? 'ny-badge-verified'
-                  : evmAddress
-                    ? 'ny-badge-bnb'
-                    : 'ny-badge-neutral'
-              }`}
-            >
-              {evmAddress
-                ? evmChainId === BSC_TESTNET_CHAIN_ID
-                  ? 'CHAIN 97 READY'
-                  : `CHAIN ${evmChainId ?? '?'}`
-                : 'RELAYER READY'}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="ny-badge ny-badge-verified text-[10px]">
+                Zero-EVM Zap Mode Supported
+              </span>
+              <span
+                className={`ny-badge ${
+                  evmAddress && evmChainId === BSC_TESTNET_CHAIN_ID
+                    ? 'ny-badge-verified'
+                    : evmAddress
+                      ? 'ny-badge-bnb'
+                      : 'ny-badge-neutral'
+                }`}
+              >
+                {evmAddress
+                  ? evmChainId === BSC_TESTNET_CHAIN_ID
+                    ? 'CHAIN 97 READY'
+                    : `CHAIN ${evmChainId ?? '?'}`
+                  : 'RELAYER READY'}
+              </span>
+            </div>
           </div>
 
           <div className="ny-well mt-3.5 p-3 text-xs">

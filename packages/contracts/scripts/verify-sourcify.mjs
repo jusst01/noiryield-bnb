@@ -255,7 +255,9 @@ async function main() {
 
   const deployment = readJson(deploymentPath);
   const chainId = Number(deployment.chainId);
-  const hasDeployedContracts = deployment.status === 'deployed' && deployment.contracts !== null;
+  const hasDeployedContracts =
+    (deployment.status === 'deployed' || deployment.status === 'deployed-micro-beta') &&
+    deployment.contracts !== null;
 
   if (!dryRun && !hasDeployedContracts) {
     throw new Error(
@@ -263,9 +265,9 @@ async function main() {
     );
   }
 
-  if (!dryRun && chainId !== 97) {
+  if (!dryRun && chainId !== 97 && chainId !== 56) {
     throw new Error(
-      `Sourcify verification targets BSC Testnet (chainId=97), got chainId=${chainId}. Use --dry-run for local payload checks.`,
+      `Sourcify verification targets BSC Testnet (chainId=97) or BSC Mainnet (chainId=56), got chainId=${chainId}. Use --dry-run for local payload checks.`,
     );
   }
 

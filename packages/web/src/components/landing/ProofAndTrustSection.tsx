@@ -49,9 +49,9 @@ export function CopyValue({ value, label }: { value: string; label?: string }) {
 const cards = [
   {
     span: 7,
-    num: 'Live V3.3 deployment · Chain 97',
+    num: 'Live V4 Micro-Beta · Chain 56 + 97',
     title: 'Deployed, source-verified, and red-team hardened',
-    body: 'Active vBNB vault (V3.2, Astra BNB-2612-013 GO), BEP-20 stablecoin vault (real Venus vUSDC/vUSDT fork-proven at block #141692353), plus live Mainnet Zcash Shielded → BSC Mainnet USDC proof (0x17d7…7327, block #142,124,216). Sourcify v2 reports 6/6 + 4/4 exact_match and 148/148 tests (70/24/13/41).',
+    body: 'Four live BSC Mainnet stablecoin vaults (vUSDC, vhUSDC ERC-4626, vUSDT, vhUSDT ERC-4626 — 13/13 Sourcify v2 exact_match) plus Chain 97 vBNB 60s demo (Astra BNB-2612-013 GO, 6/6 + 4/4 exact_match), 4/4 fork-verified Venus markets, and live Mainnet Zcash Shielded → BSC Mainnet USDC proof (0x17d7…7327). 154/154 tests (70/24/13/47).',
     extra: 'vault' as const,
     link: { href: '/proof', text: 'Open the full Proof Ledger (/proof)' },
   },
@@ -65,8 +65,8 @@ const cards = [
   {
     span: 5,
     num: 'Independent receipt consumer',
-    title: 'Verify any receipt on Chain 97',
-    body: 'Paste a NoirYield deposit or harvest TX hash into /verify to recompute the Poseidon Merkle root and decode receipt events straight from public RPC.',
+    title: 'Verify any receipt on Chain 56 or 97',
+    body: 'Paste a NoirYield deposit, Zap sweep, or harvest TX hash into /verify to recompute the Poseidon Merkle root and decode receipt events straight from public RPC.',
     link: { href: '/verify', text: 'Open Receipt Verifier (/verify)' },
   },
   {

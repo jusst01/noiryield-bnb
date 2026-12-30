@@ -15,7 +15,9 @@
     "demo:erc20:testnet": "hardhat run scripts/run-erc20-demo-txs.ts --network bscTestnet",
     "test:fork:vusdc": "BSC_MAINNET_FORK_RPC=${BSC_MAINNET_FORK_RPC:-https://bsc-rpc.publicnode.com} hardhat run scripts/verify-mainnet-fork-vusdc.ts --network hardhat",
     "test:fork:zap": "BSC_MAINNET_FORK_RPC=${BSC_MAINNET_FORK_RPC:-https://bsc-rpc.publicnode.com} hardhat run scripts/verify-mainnet-fork-zap.ts --network hardhat",
-    "deploy:mainnet:microbeta": "hardhat run scripts/deploy-mainnet-microbeta.ts --network bscMainnet"
+    "deploy:mainnet:microbeta": "hardhat run scripts/deploy-mainnet-microbeta.ts --network bscMainnet",
+    "deploy:mainnet:vhusdc": "hardhat run scripts/deploy-mainnet-vhusdc.ts --network bscMainnet",
+    "deploy:mainnet:usdt-suite": "hardhat run scripts/deploy-mainnet-usdt-suite.ts --network bscMainnet"
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.3.0",

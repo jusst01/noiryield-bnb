@@ -27,6 +27,17 @@ import {
   resetOneClickDeps,
   setOneClickFetch,
 } from '../src/lib/oneclick-proxy';
+import {
+  handleMainnetZapGet,
+  handleMainnetZapPost,
+  resetMainnetZapState,
+  setMainnetZapDeps,
+} from '../src/lib/mainnet-zap';
+import {
+  BSC_MAINNET_USDC_ADDRESS,
+  BSC_MAINNET_USDT_ADDRESS,
+  getMainnetDualVaults,
+} from '../src/lib/vault-config';
 import { JUDGE_RELAY_LIMITS, ONECLICK_EXTENDED_ASSETS } from '../src/lib/vault-config';
 import {
   V32_LOCKED_VAULT_ADDRESS,
@@ -1216,5 +1227,286 @@ describe('merkle-indexer (/api/vault/merkle)', () => {
     expect(snap.cacheHit).toBe(false);
     expect(snap.rootMatches).toBe(false);
     expect(mockClient.getLogs).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mainnet-zap (/api/zap/sweep)', () => {
+  const vaults = getMainnetDualVaults();
+  const futureDeadline = () => Math.floor(Date.now() / 1000) + 3600;
+
+  afterEach(() => {
+    resetMainnetZapState();
+  });
+
+  it('lists all 4 live Chain 56 vaults without exposing any keeper secret', async () => {
+    setMainnetZapDeps({ getKeeperKey: () => null });
+    const res = await handleMainnetZapGet();
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ok).toBe(true);
+    expect(json.chainId).toBe(56);
+    expect(json.keeperConfigured).toBe(false);
+    expect(json.vaults).toHaveLength(4);
+    expect(json.vaults.map((v: { id: string }) => v.id)).toEqual([
+      'vhusdc-hub',
+      'vusdc-core',
+      'vusdt-core',
+      'vhusdt-hub',
+    ]);
+    expect(JSON.stringify(json)).not.toContain('privateKey');
+  });
+
+  it('rejects cross-asset mismatch and supports USDT vault predict', async () => {
+    const mismatchRes = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'predict',
+        vaultId: 'vusdt-core',
+        asset: BSC_MAINNET_USDC_ADDRESS,
+        preCommitment: '123456789',
+        refundRecipient: RECIPIENT_ADDR,
+        minAmount: '5000000000000000000',
+        deadline: futureDeadline(),
+      }),
+    );
+    expect(mismatchRes.status).toBe(400);
+
+    const mockBox = '0x4444444444444444444444444444444444444444' as `0x${string}`;
+    setMainnetZapDeps({
+      executor: {
+        predict: vi.fn().mockResolvedValue({
+          boxAddress: mockBox,
+          minShares: 4_900_000_000_000_000_000n,
+          usdcBalanceWei: 0n,
+          isDeployed: false,
+        }),
+        status: vi.fn().mockResolvedValue({
+          boxAddress: mockBox,
+          usdcBalanceWei: 10_000_000_000_000_000_000n,
+          isDeployed: false,
+        }),
+        sweep: vi.fn(),
+      },
+    });
+    const okUsdt = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'predict',
+        vaultId: 'vhusdt-hub',
+        asset: BSC_MAINNET_USDT_ADDRESS,
+        preCommitment: '123456789',
+        refundRecipient: RECIPIENT_ADDR,
+        minAmount: '5000000000000000000',
+        deadline: futureDeadline(),
+      }),
+    );
+    expect(okUsdt.status).toBe(200);
+    const okJson = await okUsdt.json();
+    expect(okJson.assetSymbol).toBe('USDT');
+    expect(okJson.zapParams.asset).toBe(BSC_MAINNET_USDT_ADDRESS);
+  });
+
+  it('rejects forbidden private witness fields recursively', async () => {
+    const res = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'predict',
+        vaultId: 'vhusdc-hub',
+        asset: BSC_MAINNET_USDC_ADDRESS,
+        preCommitment: '123456789',
+        refundRecipient: RECIPIENT_ADDR,
+        minAmount: '5000000000000000000',
+        deadline: futureDeadline(),
+        nested: { spendSecret: '999' },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('ForbiddenSecretField');
+  });
+
+  it('rejects non-allowlisted vaults and predicts valid CREATE2 box for vhUSDC', async () => {
+    const badRes = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'predict',
+        vault: '0x1111111111111111111111111111111111111111',
+        asset: BSC_MAINNET_USDC_ADDRESS,
+        preCommitment: '123456789',
+        refundRecipient: RECIPIENT_ADDR,
+        minAmount: '5000000000000000000',
+        deadline: futureDeadline(),
+      }),
+    );
+    expect(badRes.status).toBe(400);
+
+    const mockBox = '0x2222222222222222222222222222222222222222' as `0x${string}`;
+    setMainnetZapDeps({
+      executor: {
+        predict: vi.fn().mockResolvedValue({
+          boxAddress: mockBox,
+          minShares: 4_900_000_000_000_000_000n,
+          usdcBalanceWei: 0n,
+          isDeployed: false,
+        }),
+        status: vi.fn().mockResolvedValue({
+          boxAddress: mockBox,
+          usdcBalanceWei: 8_000_000_000_000_000_000n,
+          isDeployed: false,
+        }),
+        sweep: vi.fn().mockResolvedValue({
+          txHash: ('0x' + 'ab'.repeat(32)) as `0x${string}`,
+          boxAddress: mockBox,
+          leaf: '777',
+          leafIndex: 0,
+          shares: '7900000000000000000',
+          depositedAmount: '8000000000000000000',
+        }),
+      },
+    });
+
+    const predRes = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'predict',
+        vaultId: 'vhusdc-hub',
+        asset: BSC_MAINNET_USDC_ADDRESS,
+        preCommitment: '123456789',
+        refundRecipient: RECIPIENT_ADDR,
+        minAmount: '5000000000000000000',
+        deadline: futureDeadline(),
+      }),
+    );
+    expect(predRes.status).toBe(200);
+    const predJson = await predRes.json();
+    expect(predJson.boxAddress).toBe(mockBox);
+    expect(predJson.zapParams.vault).toBe(vaults[0]!.vaultAddress);
+
+    const statusRes = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'status',
+        boxAddress: mockBox,
+      }),
+    );
+    expect(statusRes.status).toBe(200);
+    expect((await statusRes.json()).usdcBalanceFormatted).toBe('8');
+  });
+
+  it('returns 409 BoxNotFunded before sweep when box lacks minAmount, and 200 on funded sweep', async () => {
+    const mockBox = '0x3333333333333333333333333333333333333333' as `0x${string}`;
+    const predict = vi.fn()
+      .mockResolvedValueOnce({
+        boxAddress: mockBox,
+        minShares: 4_900_000_000_000_000_000n,
+        usdcBalanceWei: 1_000_000_000_000_000_000n,
+        isDeployed: false,
+      })
+      .mockResolvedValueOnce({
+        boxAddress: mockBox,
+        minShares: 4_900_000_000_000_000_000n,
+        usdcBalanceWei: 8_000_000_000_000_000_000n,
+        isDeployed: false,
+      });
+    const sweep = vi.fn().mockResolvedValue({
+      txHash: ('0x' + 'cd'.repeat(32)) as `0x${string}`,
+      boxAddress: mockBox,
+      leaf: '888',
+      leafIndex: 0,
+      shares: '7900000000000000000',
+      depositedAmount: '8000000000000000000',
+    });
+    setMainnetZapDeps({
+      executor: {
+        predict,
+        status: vi.fn(),
+        sweep,
+      },
+    });
+
+    const payload = {
+      action: 'sweep',
+      vaultId: 'vusdc-core',
+      asset: BSC_MAINNET_USDC_ADDRESS,
+      preCommitment: '123456789',
+      refundRecipient: RECIPIENT_ADDR,
+      minAmount: '5000000000000000000',
+      minShares: '4900000000000000000',
+      deadline: futureDeadline(),
+    };
+
+    const r1 = await handleMainnetZapPost(jsonPost('http://localhost/api/zap/sweep', payload));
+    expect(r1.status).toBe(409);
+    expect(sweep).not.toHaveBeenCalled();
+
+    const r2 = await handleMainnetZapPost(jsonPost('http://localhost/api/zap/sweep', payload));
+    expect(r2.status).toBe(200);
+    expect((await r2.json()).leafIndex).toBe(0);
+    expect(sweep).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports gasless relayWithdraw validation, secret rejection, missing keeper 503, and mocked 200', async () => {
+    const baseBody = {
+      action: 'relayWithdraw',
+      vaultId: 'vhusdt-hub',
+      a: ['1', '2'],
+      b: [
+        ['3', '4'],
+        ['5', '6'],
+      ],
+      c: ['7', '8'],
+      root: '111',
+      nullifierHash: '222',
+      withdrawnShares: '1000000000000000000',
+      newCommitment: '0',
+      ext: {
+        recipient: RECIPIENT_ADDR,
+        relayer: '0x0000000000000000000000000000000000000000',
+        relayerFeeBps: '50',
+        exitMode: 1,
+        zecMemoHash: '0x' + '11'.repeat(32),
+      },
+    };
+
+    // 1. Secret rejection
+    const secRes = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', { ...baseBody, noteSalt: '999' }),
+    );
+    expect(secRes.status).toBe(400);
+    expect((await secRes.json()).error).toBe('ForbiddenSecretField');
+
+    // 2. Non-allowlisted vault & feeBps > 500
+    const badVault = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', { ...baseBody, vaultId: 'unknown' }),
+    );
+    expect(badVault.status).toBe(400);
+    const badFee = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        ...baseBody,
+        ext: { ...baseBody.ext, relayerFeeBps: '501' },
+      }),
+    );
+    expect(badFee.status).toBe(400);
+
+    // 3. Unset keeper returns 503 with selfSubmitHint
+    setMainnetZapDeps({ getKeeperKey: () => null, getKeeperAddress: () => null });
+    const noKeeper = await handleMainnetZapPost(jsonPost('http://localhost/api/zap/sweep', baseBody));
+    expect(noKeeper.status).toBe(503);
+    expect((await noKeeper.json()).selfSubmitHint).toBe(true);
+
+    // 4. Mocked relayWithdraw returns 200
+    const relayWithdraw = vi.fn().mockResolvedValue({ txHash: ('0x' + 'ef'.repeat(32)) as `0x${string}` });
+    const keeperAddr = '0x5555555555555555555555555555555555555555' as `0x${string}`;
+    setMainnetZapDeps({
+      getKeeperAddress: () => keeperAddr,
+      executor: {
+        predict: vi.fn(),
+        status: vi.fn(),
+        sweep: vi.fn(),
+        relayWithdraw,
+      },
+    });
+    const okRes = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        ...baseBody,
+        ext: { ...baseBody.ext, relayer: keeperAddr },
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    expect((await okRes.json()).txHash).toBe('0x' + 'ef'.repeat(32));
+    expect(relayWithdraw).toHaveBeenCalledTimes(1);
   });
 });

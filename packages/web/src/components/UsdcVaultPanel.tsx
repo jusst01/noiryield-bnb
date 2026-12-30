@@ -168,11 +168,11 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-                <Coins size={18} className="mr-1.5 inline text-[var(--accent)]" aria-hidden="true" />
-                USDC Shielded Vault (BEP-20 · Venus Core Pool)
+                <Coins size={18} className="mr-1.5 inline text-[var(--accent-primary)]" aria-hidden="true" />
+                Testnet dUSDC Sandbox (Chain 97 · Mock Venus)
               </h2>
               <span className="ny-badge ny-badge-verified">SOURCIFY 4/4 EXACT_MATCH</span>
-              <span className="ny-badge ny-badge-amber">MAINNET FORK VERIFIED</span>
+              <span className="ny-badge ny-badge-amber">TESTNET SANDBOX</span>
             </div>
             <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
               Reuses the exact same BN254 Groth16 circuits &amp; verifiers as the BNB vault for
@@ -184,47 +184,66 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
           <button
             type="button"
             onClick={onJumpToBridge}
-            className="ny-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="ny-btn ny-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs"
           >
-            Bridge ZEC → USDC (1Click) <ArrowRight size={14} aria-hidden="true" />
+            Private ZEC Zap (Zero-EOA) <ArrowRight size={14} aria-hidden="true" />
           </button>
         </div>
 
         {/* Live Chain 97 Stats */}
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
             <div className="text-xs text-[var(--text-muted)]">Pool Managed (dUSDC)</div>
             <div className="mt-1 text-base font-semibold text-[var(--text-primary)]">
               {stats ? `${stats.totalManaged} dUSDC` : '—'}
             </div>
           </div>
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
             <div className="text-xs text-[var(--text-muted)]">Share Price Index</div>
             <div className="mt-1 text-base font-semibold text-[var(--text-primary)]">
               {stats ? `${stats.sharePriceX}x` : '—'}
             </div>
           </div>
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
-            <div className="text-xs text-[var(--text-muted)]">Leaves Committed</div>
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+            <div className="text-xs text-[var(--text-muted)]">Anonymity Set (Leaves)</div>
             <div className="mt-1 text-base font-semibold text-[var(--text-primary)]">
               {stats ? `${stats.nextLeafIndex} / 4,096` : '—'}
             </div>
           </div>
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
-            <div className="text-xs text-[var(--text-muted)]">Quarantined Residue</div>
-            <div className="mt-1 text-base font-semibold text-[var(--text-primary)]">
-              {stats ? `${stats.residueWei} wei` : '—'}
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+            <div className="text-xs text-[var(--text-muted)]">Sourcify v2 Status</div>
+            <div className="mt-1 text-sm font-semibold text-[var(--status-verified-text)]">
+              <a
+                href={`https://repo.sourcify.dev/97/${vaultAddr}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 hover:underline"
+              >
+                exact_match <ExternalLink size={12} />
+              </a>
             </div>
           </div>
         </div>
 
+        <details className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3.5 py-2 text-xs">
+          <summary className="cursor-pointer font-medium text-[var(--text-secondary)]">
+            Protocol &amp; Contract Details (Chain 97)
+          </summary>
+          <div className="mt-2 grid gap-1.5 font-mono text-[11px] text-[var(--text-muted)] sm:grid-cols-2">
+            <div>Quarantined Residue: <strong className="text-[var(--text-primary)]">{stats ? `${stats.residueWei} wei` : '—'}</strong></div>
+            <div>Vault: <code>{vaultAddr}</code></div>
+            <div>Adapter: <code>{adapterAddr}</code></div>
+            <div>Demo USDC: <code>{usdcAddr}</code></div>
+          </div>
+        </details>
+
         {/* Connected Wallet Action Bar */}
-        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <button
             type="button"
             disabled={busy !== null}
             onClick={handleFaucet}
-            className="ny-btn-secondary inline-flex items-center gap-1.5"
+            className="ny-btn ny-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
           >
             {busy === 'faucet' ? <Loader2 size={14} className="animate-spin" /> : null}
             Claim 1,000 dUSDC Faucet
@@ -236,13 +255,13 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
             value={depositAmt}
             onChange={(e) => setDepositAmt(e.target.value)}
             aria-label="dUSDC deposit amount"
-            className="w-28 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+            className="ny-input ny-num w-28 px-3 py-2 font-mono text-sm"
           />
           <button
             type="button"
             disabled={busy !== null}
             onClick={handleDeposit}
-            className="ny-btn-primary inline-flex items-center gap-1.5"
+            className="ny-btn ny-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
           >
             {busy === 'deposit' ? <Loader2 size={14} className="animate-spin" /> : null}
             Approve &amp; Shielded Deposit dUSDC
@@ -251,7 +270,7 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
             type="button"
             disabled={loading}
             onClick={loadStats}
-            className="ny-btn-secondary inline-flex items-center gap-1"
+            className="ny-btn ny-btn-secondary inline-flex items-center gap-1 px-3 py-2 text-xs"
             aria-label="Refresh dUSDC vault state"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
@@ -268,8 +287,8 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
           <div
             className={`mt-3 rounded-md border p-3 text-xs ${
               feedback.type === 'ok'
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                ? 'border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] text-[var(--status-verified-text)]'
+                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
             }`}
           >
             {feedback.text}{' '}

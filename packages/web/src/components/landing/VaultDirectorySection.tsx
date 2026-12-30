@@ -25,12 +25,13 @@ export function VaultDirectorySection() {
         <div>
           <h2 id="vaults-title">Shielded yield markets</h2>
           <p className="section-lede">
-            Three Venus-backed vaults sharing the same Groth16 partial-harvest circuits. Pick an
-            asset pool to deposit privately, compound in place, or harvest only the interest.
+            Four live BSC Mainnet stablecoin vaults (<strong>USDC &amp; USDT × Venus Core &amp;
+            Liquidity Hub</strong>) sharing the same Groth16 partial-harvest circuits and ownerless
+            CREATE2 Zap factory — plus the zero-wallet Chain 97 <code>vBNB</code> demo.
           </p>
         </div>
-        <Link href="/proof#leakage" className="vault-text-link">
-          Inspect Mainnet fork proof <ArrowRight size={15} aria-hidden="true" />
+        <Link href="/proof#mainnet-microbeta" className="vault-text-link">
+          Inspect 13/13 Mainnet proofs <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>
 
@@ -41,7 +42,7 @@ export function VaultDirectorySection() {
               <th scope="col">Vault</th>
               <th scope="col">Strategy &amp; Market</th>
               <th scope="col">APY</th>
-              <th scope="col">50 bps Breakeven</th>
+              <th scope="col">Risk / Liquidity</th>
               <th scope="col">Verification</th>
               <th scope="col" className="text-right">
                 Action
@@ -56,14 +57,50 @@ export function VaultDirectorySection() {
                     U
                   </span>
                   <div>
-                    <strong>USDC Shielded Vault</strong>
-                    <small>NoirYieldERC20Vault · BEP-20</small>
+                    <strong>USDC · Liquidity Hub</strong>
+                    <small>ERC4626YieldAdapter · Chain 56</small>
                   </div>
                 </div>
               </td>
               <td>
-                <span>Venus Core Pool</span>
-                <small className="block text-[var(--text-muted)]">vUSDC (0xecA8…67C8)</small>
+                <span>Venus Hub vhUSDC (ERC-4626)</span>
+                <small className="block text-[var(--text-muted)]">Core + Flux + FRV + Spoke (0x9D2D…4617)</small>
+              </td>
+              <td>
+                <strong className="vault-apy-num">4.29%</strong>
+                <small className="block text-[var(--text-muted)]">Pure base · no XVS/Prime</small>
+              </td>
+              <td className="ny-num">
+                Auto-routed
+                <small className="block text-[var(--text-muted)]">~$1.36M instant liq.</small>
+              </td>
+              <td>
+                <span className="ny-badge ny-badge-verified">
+                  <ShieldCheck size={12} aria-hidden="true" /> Chain 56 Live · Sourcify
+                </span>
+              </td>
+              <td className="text-right">
+                <Link href="/app?tab=vault&pool=vhusdc" className="vault-row-cta vault-row-cta-primary pressable">
+                  Open vhUSDC <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div className="vault-cell-asset">
+                  <span className="vault-asset-badge" data-asset="usdc" aria-hidden="true">
+                    U
+                  </span>
+                  <div>
+                    <strong>USDC · Core Pool</strong>
+                    <small>VenusERC20Adapter · Chain 56</small>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span>Venus Core Pool vUSDC</span>
+                <small className="block text-[var(--text-muted)]">Single-market (0xecA8…67C8)</small>
               </td>
               <td>
                 <strong className="vault-apy-num">{(vUsdcBench?.latestApyPct ?? 2.74).toFixed(2)}%</strong>
@@ -71,15 +108,18 @@ export function VaultDirectorySection() {
                   Live · {(vUsdcBench?.avg90dApyPct ?? 3.73).toFixed(2)}% 90d avg
                 </small>
               </td>
-              <td className="ny-num">~{vUsdcBench?.breakevenDaysAt50Bps ?? 49}d (50 bps)*</td>
+              <td className="ny-num">
+                Conservative
+                <small className="block text-[var(--text-muted)]">$28.35M Core TVL</small>
+              </td>
               <td>
                 <span className="ny-badge ny-badge-verified">
-                  <ShieldCheck size={12} aria-hidden="true" /> Astra GO · CREATE2 Zap
+                  <ShieldCheck size={12} aria-hidden="true" /> Chain 56 Live · Sourcify
                 </span>
               </td>
               <td className="text-right">
-                <Link href="/app?tab=vault" className="vault-row-cta pressable">
-                  Open vault <ArrowRight size={14} aria-hidden="true" />
+                <Link href="/app?tab=vault&pool=vusdc" className="vault-row-cta pressable">
+                  Open vUSDC <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </td>
             </tr>
@@ -91,14 +131,14 @@ export function VaultDirectorySection() {
                     T
                   </span>
                   <div>
-                    <strong>USDT Shielded Vault</strong>
-                    <small>NoirYieldERC20Vault · BEP-20</small>
+                    <strong>USDT · Core Pool</strong>
+                    <small>VenusERC20Adapter · Chain 56</small>
                   </div>
                 </div>
               </td>
               <td>
-                <span>Venus vUSDT / ERC-4626</span>
-                <small className="block text-[var(--text-muted)]">vUSDT (0xfD58…0255) · ERC-4626 adapter ready</small>
+                <span>Venus Core Pool vUSDT</span>
+                <small className="block text-[var(--text-muted)]">Single-market (0xfD58…0255)</small>
               </td>
               <td>
                 <strong className="vault-apy-num">{(vUsdtBench?.latestApyPct ?? 2.54).toFixed(2)}%</strong>
@@ -106,15 +146,54 @@ export function VaultDirectorySection() {
                   Live · {(vUsdtBench?.avg90dApyPct ?? 3.51).toFixed(2)}% 90d avg
                 </small>
               </td>
-              <td className="ny-num">~{vUsdtBench?.breakevenDaysAt50Bps ?? 52}d (50 bps)*</td>
+              <td className="ny-num">
+                Conservative
+                <small className="block text-[var(--text-muted)]">$139.6M (#1 BSC)</small>
+              </td>
               <td>
                 <span className="ny-badge ny-badge-verified">
-                  <ShieldCheck size={12} aria-hidden="true" /> Mainnet fork verified (vUSDT)
+                  <ShieldCheck size={12} aria-hidden="true" /> Chain 56 Live · Sourcify
                 </span>
               </td>
               <td className="text-right">
-                <Link href="/app?tab=vault" className="vault-row-cta pressable">
-                  Open vault <ArrowRight size={14} aria-hidden="true" />
+                <Link href="/app?tab=vault&pool=vusdt" className="vault-row-cta pressable">
+                  Open vUSDT <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div className="vault-cell-asset">
+                  <span className="vault-asset-badge" data-asset="usdt" aria-hidden="true">
+                    T
+                  </span>
+                  <div>
+                    <strong>USDT · Liquidity Hub</strong>
+                    <small>ERC4626YieldAdapter · Chain 56</small>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span>Venus Hub vhUSDT (ERC-4626)</span>
+                <small className="block text-[var(--text-muted)]">Core + Flux + FRV + Spoke (0x18Af…7226)</small>
+              </td>
+              <td>
+                <strong className="vault-apy-num">2.52%</strong>
+                <small className="block text-[var(--text-muted)]">Base (12.52% needs Prime)</small>
+              </td>
+              <td className="ny-num">
+                Auto-routed
+                <small className="block text-[var(--text-muted)]">$15.44M liq. (94%)</small>
+              </td>
+              <td>
+                <span className="ny-badge ny-badge-verified">
+                  <ShieldCheck size={12} aria-hidden="true" /> Chain 56 Live · Sourcify
+                </span>
+              </td>
+              <td className="text-right">
+                <Link href="/app?tab=vault&pool=vhusdt" className="vault-row-cta pressable">
+                  Open vhUSDT <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </td>
             </tr>
@@ -133,7 +212,7 @@ export function VaultDirectorySection() {
               </td>
               <td>
                 <span>Venus vBNB</span>
-                <small className="block text-[var(--text-muted)]">Live Chain 97 market</small>
+                <small className="block text-[var(--text-muted)]">Live Chain 97 sandbox</small>
               </td>
               <td>
                 <strong className="vault-apy-num">
@@ -157,7 +236,7 @@ export function VaultDirectorySection() {
                 </span>
               </td>
               <td className="text-right">
-                <Link href="/app?tab=vault&demo=1" className="vault-row-cta vault-row-cta-primary pressable">
+                <Link href="/app?tab=vault&demo=1" className="vault-row-cta pressable">
                   Try 60s demo <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </td>
@@ -167,12 +246,12 @@ export function VaultDirectorySection() {
       </div>
 
       <p className="vault-dir-footnote">
-        *Honest market note: Chain 97 hosts the active native <code>vBNB</code> demo vault and a
-        demo BEP-20 <code>USDC</code> pool; real Venus <code>vUSDC</code> / <code>vUSDT</code>{' '}
-        execution is fork-proven against BSC Mainnet block{' '}
-        <code>#{(forkData.forkBlockNumber).toLocaleString('en-US')}</code>. Mainnet{' '}
-        <code>vBNB</code> averages ~{(vBnbBench?.avg90dApyPct ?? 0.0172).toFixed(4)}% (90d), which is why stablecoin pools carry the
-        production fee economics.
+        *Micro-beta disclosure: BSC Mainnet (Chain 56) hosts <strong>all 4 live stablecoin vaults</strong>{' '}
+        (<code>vUSDC</code>, <code>vhUSDC</code>, <code>vUSDT</code>, <code>vhUSDT</code>) with{' '}
+        <strong>13/13 Sourcify v2 exact_match</strong> contracts. Groth16 Phase-2 keys currently use
+        a single-contributor beacon pending MPC ceremony. Non-Prime vaults earn pure base APY
+        (Prime 12.52% badge on <code>vhUSDT</code> requires XVS staking). Fork proof verified at
+        block <code>#{(forkData.forkBlockNumber).toLocaleString('en-US')}</code>.
       </p>
     </section>
   );

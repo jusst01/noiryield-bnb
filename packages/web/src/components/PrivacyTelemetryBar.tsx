@@ -2,8 +2,6 @@
 
 import React, { useState } from 'react';
 import {
-  ArrowRight,
-  Cpu,
   Globe,
   Lock,
   RefreshCw,
@@ -103,10 +101,10 @@ export function PrivacyTelemetryBar() {
                     : 'ny-badge-neutral'
               }`}
             >
-              {zcashBadgeLabel}
+              {zcashAdapterKind ? zcashBadgeLabel : 'ZERO-EOA READY'}
             </span>
             <span
-              className="font-mono text-[var(--text-secondary)]"
+              className="hidden font-mono text-[var(--text-secondary)] sm:inline"
               title={zcashSnapshot?.shieldedAddress ?? undefined}
             >
               {zcashAddressDisplay}
@@ -115,42 +113,31 @@ export function PrivacyTelemetryBar() {
               {activeNotes.length} active note{activeNotes.length === 1 ? '' : 's'}
             </span>
             {primaryNote && (
-              <span className="hidden font-mono text-[var(--text-muted)] xl:inline">
+              <span className="hidden font-mono text-[var(--text-muted)] 2xl:inline">
                 vk:{shortHex(primaryNote.viewingKey, 6, 4)}
               </span>
             )}
           </div>
 
-          {/* CENTER BOUNDARY MARKER */}
-          <div className="hidden items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] lg:flex">
-            <Cpu className="h-3 w-3 text-[var(--accent-zcash)]" strokeWidth={1.75} />
-            <span className="whitespace-nowrap">BN254 Groth16</span>
-            <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
-          </div>
-
-          {/* RIGHT CLUSTER — PUBLIC ON BSC TESTNET (CHAIN 97) */}
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
-              <Globe className="h-3 w-3 text-[var(--accent-bnb)]" strokeWidth={1.75} aria-hidden="true" />
-              <span>Chain 97</span>
+          {/* RIGHT CLUSTER — CHAIN 56 V4 + CHAIN 97 DEMO */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="ny-badge ny-badge-verified" title="4 Live BSC Mainnet stablecoin vaults (13/13 Sourcify v2 exact_match)">
+              Chain 56 V4 · 4 Vaults · 13/13
             </span>
-            <span
-              className={`ny-badge ${
-                telemetry.vault.deployed ? 'ny-badge-verified' : 'ny-badge-bnb'
-              }`}
-            >
-              {telemetry.vault.deployed ? 'LIVE VAULT' : 'PRE-DEPLOY'}
+            <span className="hidden items-center gap-1 text-[var(--text-secondary)] md:inline-flex">
+              <Globe className="h-3 w-3 text-[var(--accent-bnb)]" strokeWidth={1.75} aria-hidden="true" />
+              <span>Chain 97 Demo</span>
             </span>
             <span className="ny-num text-[var(--text-secondary)]">
-              Venus vBNB APY:{' '}
+              vBNB:{' '}
               <strong className="font-semibold text-[var(--status-verified-text)]">
                 {supplyApyDisplay}
               </strong>
             </span>
-            <span className="ny-num font-mono text-[var(--text-primary)]">
+            <span className="hidden ny-num font-mono text-[var(--text-primary)] lg:inline">
               {blockDisplay}
             </span>
-            <span className="hidden ny-num text-[var(--text-muted)] xl:inline">
+            <span className="hidden ny-num text-[var(--text-muted)] 2xl:inline">
               {totalManagedDisplay}
             </span>
             <span
@@ -163,7 +150,7 @@ export function PrivacyTelemetryBar() {
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="ny-btn ny-btn-ghost h-8 min-h-8 w-8 shrink-0 p-0"
+              className="ny-btn ny-btn-ghost h-7 min-h-7 w-7 shrink-0 p-0"
               aria-label="Refresh live BSC Testnet and Venus vBNB telemetry"
               title="Refresh live Chain 97 RPC telemetry"
             >

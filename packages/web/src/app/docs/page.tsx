@@ -59,7 +59,7 @@ export default function Docs() {
           </div>
           <div className="footer-note">
             <span>NoirYield · Shielded Labs x NoirWallet track · MIT License</span>
-            <span>Testnet-only demo. No mainnet vault, no token offering. Do not use with real funds.</span>
+            <span>Micro-Beta on BSC Mainnet (4 stablecoin vaults, single-contributor Phase-2 beacon pending MPC) + Chain 97 Testnet demo. No token offering.</span>
           </div>
         </div>
       </footer>
