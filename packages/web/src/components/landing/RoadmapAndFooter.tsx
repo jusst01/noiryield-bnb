@@ -42,20 +42,14 @@ const phases = [
     tag: 'Live now',
   },
   {
-    name: 'Independent External Audit & Public MPC Ceremony',
-    body: 'Commission a third-party external smart contract audit and replace the single-contributor Groth16 Phase-2 beacon with a public multi-party ceremony, paired with phased TVL caps before scaling mainnet deposits.',
-    done: false,
-    tag: 'Security Gate',
-  },
-  {
-    name: 'V2 ZEC-Exposed Yield & Modular Adapters',
-    body: 'Add Delta-Matched Synthetic ZEC (80% vhUSDT + 20% 5× Long ZECUSDT perp on Aster DEX with Auto-Funding Guard), true ZEC-native Covered Call Vaults (OTM +30% calls paying ZEC premiums — zero liquidation, zero AMM IL), and modular ERC4626YieldAdapter integrations (Lista Lending, Aave V3, Pendle PT) with zero circuit changes.',
+    name: 'Unified V2 Upgrade (Security Gate + ZEC-Exposed Yield)',
+    body: 'Combines independent third-party external smart contract audit, public multi-party Groth16 MPC ceremony, and phased TVL caps with Delta-Matched Synthetic ZEC (80% vhUSDT + 20% 5× Long ZECUSDT perp on Aster DEX with Auto-Funding Guard), true ZEC-native Covered Call Vaults (OTM +30% calls paying ZEC premiums), and modular ERC4626YieldAdapter integrations (Lista Lending, Aave V3, Pendle PT) with zero circuit changes.',
     done: false,
     tag: 'Roadmap V2',
   },
   {
     name: 'Institutional Compliance SDK & Deeper Tree',
-    body: 'Scheduled viewing-key audit SDK for DAOs and treasuries, deeper Merkle tree capacity (>4,096 notes/epoch), and self-sustaining fee routing for keeper, RPC, and hosting.',
+    body: 'Scheduled viewing-key audit SDK for DAOs and treasuries, deeper Merkle tree capacity (>4,096 notes/epoch), and self-sustaining yield-only fee routing for keeper, RPC, and hosting.',
     done: false,
     tag: 'Planned',
   },
@@ -197,7 +191,7 @@ export function RoadmapAndFooter() {
             <nav aria-label="Studio">
               <h3>Studio</h3>
               <Link href="/app?tab=vault">Deposit &amp; Earn</Link>
-              <Link href="/app?tab=bridge">Bridge ZEC ↔ BNB</Link>
+              <Link href="/app?tab=bridge">Private ZEC Zap</Link>
               <Link href="/app?tab=audit">Audit Proof</Link>
               <Link href="/app?tab=attack">Security Lab</Link>
             </nav>

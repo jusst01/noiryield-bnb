@@ -158,9 +158,255 @@ body {
 /* ============================================================
    Navigation & Brand Mark
    ============================================================ */
-.editorial {
-  background: var(--bg-canvas);
+.editorial,
+.ny-app-canvas {
+  position: relative;
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
+  isolation: isolate;
+}
+
+.editorial::before,
+.ny-app-canvas::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background-image:
+    radial-gradient(60rem 28rem at 14% -6%, color-mix(in srgb, var(--accent-primary) 13%, transparent), transparent 62%),
+    radial-gradient(46rem 24rem at 88% -8%, color-mix(in srgb, var(--accent-zcash) 9%, transparent), transparent 58%);
+}
+
+.editorial::after,
+.ny-app-canvas::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.42;
+  background-image: radial-gradient(color-mix(in srgb, var(--text-primary) 16%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 88% 72% at 50% 0%, #000 18%, transparent 82%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 72% at 50% 0%, #000 18%, transparent 82%);
+}
+
+/* Navbar Dropdowns (transform/opacity only, origin at trigger) */
+.nav-dropdown {
+  position: relative;
+}
+
+.nav-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 2.5rem;
+  padding: 0 0.45rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.nav-dropdown-trigger:hover,
+.nav-dropdown-trigger[data-open='true'] {
+  color: var(--text-primary);
+}
+
+.nav-dropdown-trigger[data-active='true'] {
+  color: var(--accent-primary);
+  font-weight: 650;
+}
+
+.nav-chevron {
+  transition: transform 180ms var(--ease-out);
+}
+
+.nav-dropdown-trigger[data-open='true'] .nav-chevron {
+  transform: rotate(180deg);
+}
+
+.nav-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  min-width: 15.5rem;
+  padding: 0.4rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lift);
+  transform-origin: top left;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px) scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    visibility 160ms ease;
+}
+
+.nav-dropdown-menu[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.site-nav nav a.nav-dropdown-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  min-height: 0;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: background-color 140ms ease;
+}
+
+.site-nav nav a.nav-dropdown-item strong {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.site-nav nav a.nav-dropdown-item span {
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-nav nav a.nav-dropdown-item:hover {
+    background: var(--bg-elevated);
+  }
+}
+
+.mobile-nav-groups {
+  display: none;
+}
+
+.mobile-nav-label {
+  margin-top: 0.65rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+@media (max-width: 860px) {
+  .hidden-mobile {
+    display: none !important;
+  }
+  .mobile-nav-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    width: 100%;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 0.35rem;
+  }
+}
+
+/* Live Telemetry Pulse Dot & Zero-EOA Route Beam (compositor-only) */
+.ny-live-dot {
+  position: relative;
+  display: inline-block;
+  width: 0.48rem;
+  height: 0.48rem;
+  flex: none;
+  border-radius: 999px;
+  background: var(--status-verified);
+}
+
+.ny-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1.5px solid var(--status-verified);
+  opacity: 0;
+  animation: nyPulseRing 2.6s var(--ease-out) infinite;
+}
+
+@keyframes nyPulseRing {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+.ny-route-strip {
+  position: relative;
+  overflow: hidden;
+}
+
+.ny-route-strip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 32%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent-primary) 14%, transparent),
+    transparent
+  );
+  transform: translateX(-110%);
+  animation: nyRouteBeam 4.4s linear infinite;
+}
+
+@keyframes nyRouteBeam {
+  0% {
+    transform: translateX(-110%);
+  }
+  65%,
+  100% {
+    transform: translateX(420%);
+  }
+}
+
+/* Subtle top-edge specular highlight on primary surfaces */
+.vault-hero-card,
+.ny-panel {
+  position: relative;
+}
+
+.vault-hero-card::before,
+.ny-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent-primary) 42%, transparent),
+    transparent
+  );
 }
 
 .folio {
@@ -2698,7 +2944,9 @@ html[data-theme='dark'] .vault-asset-badge[data-asset='usdc'] {
   .ny-thinking i,
   .ny-fade-enter,
   .tab-panel,
-  .tour-card {
+  .tour-card,
+  .ny-live-dot::after,
+  .ny-route-strip::after {
     animation: none;
   }
   .ny-check-draw circle,

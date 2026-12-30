@@ -316,114 +316,20 @@ export function MainnetDualVaultPanel({
   const loadAllVaultStats = useCallback(async () => {
     setStatsLoading(true);
     try {
-      const vaultResults = await Promise.allSettled(
-        allVaults.map(async (v) => {
-          const [managedR, sharesR, priceR, nextIdxR, residueR] = await Promise.allSettled([
-            mainnetPublicClient.readContract({
-              address: v.vaultAddress,
-              abi: NOIR_YIELD_ERC20_VAULT_ABI,
-              functionName: 'totalManagedAssets',
-            }),
-            mainnetPublicClient.readContract({
-              address: v.vaultAddress,
-              abi: NOIR_YIELD_ERC20_VAULT_ABI,
-              functionName: 'totalShares',
-            }),
-            mainnetPublicClient.readContract({
-              address: v.vaultAddress,
-              abi: NOIR_YIELD_ERC20_VAULT_ABI,
-              functionName: 'sharePriceRay',
-            }),
-            mainnetPublicClient.readContract({
-              address: v.vaultAddress,
-              abi: NOIR_YIELD_ERC20_VAULT_ABI,
-              functionName: 'nextLeafIndex',
-            }),
-            mainnetPublicClient.readContract({
-              address: v.vaultAddress,
-              abi: NOIR_YIELD_ERC20_VAULT_ABI,
-              functionName: 'protocolResidue',
-            }),
-          ]);
-          const managed = managedR.status === 'fulfilled' ? managedR.value : null;
-          const shares = sharesR.status === 'fulfilled' ? sharesR.value : null;
-          const priceRay = priceR.status === 'fulfilled' ? priceR.value : null;
-          const nextIdx = nextIdxR.status === 'fulfilled' ? nextIdxR.value : null;
-          const residue = residueR.status === 'fulfilled' ? residueR.value : null;
-          if (managed === null && shares === null && priceRay === null && nextIdx === null) {
-            return null;
-          }
-          return [
-            v.id,
-            {
-              totalManaged: managed !== null ? Number(formatEther(managed)).toFixed(4) : '0.0000',
-              totalShares: shares !== null ? shares.toString() : '0',
-              sharePriceX: priceRay !== null ? (Number(priceRay) / 1e27).toFixed(6) : '1.000000',
-              nextLeafIndex: nextIdx !== null ? Number(nextIdx) : 0,
-              residueWei: residue !== null ? residue.toString() : '0',
-            } satisfies VaultLiveStats,
-          ] as const;
-        }),
-      );
-      const next: Partial<Record<MainnetVaultId, VaultLiveStats>> = {};
-      for (const r of vaultResults) {
-        if (r.status === 'fulfilled' && r.value) {
-          next[r.value[0]] = r.value[1];
+      // Server-side cached multicall endpoint avoids browser RPC CORS / rate-limits
+      const res = await fetch('/api/vault/mainnet-stats', { cache: 'no-store' });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          ok?: boolean;
+          statsByVault?: Partial<Record<MainnetVaultId, VaultLiveStats>>;
+          hubLensByVault?: Partial<Record<MainnetVaultId, HubLensTelemetry>>;
+        };
+        if (json.statsByVault && Object.keys(json.statsByVault).length > 0) {
+          setStatsByVault((prev) => ({ ...prev, ...json.statsByVault }));
         }
-      }
-      if (Object.keys(next).length > 0) {
-        setStatsByVault((prev) => ({ ...prev, ...next }));
-      }
-
-      // Fetch live Venus Liquidity Hub breakdown directly from stateless HubLens on Chain 56
-      const hubVaults = allVaults.filter((v) => v.riskTier === 'Auto-Routed');
-      const lensResults = await Promise.allSettled(
-        hubVaults.map(async (hv) => {
-          const [apyBps, maxDep, breakdown] = await Promise.all([
-            mainnetPublicClient.readContract({
-              address: VENUS_MAINNET_HUB_LENS,
-              abi: VENUS_HUB_LENS_ABI,
-              functionName: 'spotAPYBps',
-              args: [hv.yieldToken],
-            }),
-            mainnetPublicClient.readContract({
-              address: VENUS_MAINNET_HUB_LENS,
-              abi: VENUS_HUB_LENS_ABI,
-              functionName: 'maxDeposit',
-              args: [hv.yieldToken],
-            }),
-            mainnetPublicClient.readContract({
-              address: VENUS_MAINNET_HUB_LENS,
-              abi: VENUS_HUB_LENS_ABI,
-              functionName: 'depositCapacityBreakdown',
-              args: [hv.yieldToken],
-            }),
-          ]);
-          const [yieldGroups, capacities] = breakdown;
-          const groups = yieldGroups.map((addr, idx) => ({
-            address: addr,
-            capacityFormatted: Number(formatEther(capacities[idx] ?? 0n)).toLocaleString('en-US', {
-              maximumFractionDigits: 0,
-            }),
-          }));
-          return [
-            hv.id,
-            {
-              spotApyPct: Number(apyBps) / 100,
-              maxDepositFormatted: Number(formatEther(maxDep)).toLocaleString('en-US', {
-                maximumFractionDigits: 0,
-              }),
-              groups,
-            } satisfies HubLensTelemetry,
-          ] as const;
-        }),
-      );
-      const nextLens: Partial<Record<MainnetVaultId, HubLensTelemetry>> = {};
-      for (const item of lensResults) {
-        if (item.status === 'fulfilled') nextLens[item.value[0]] = item.value[1];
-      }
-      if (Object.keys(nextLens).length > 0) {
-        setHubLensByVault((prev) => ({ ...prev, ...nextLens }));
+        if (json.hubLensByVault && Object.keys(json.hubLensByVault).length > 0) {
+          setHubLensByVault((prev) => ({ ...prev, ...json.hubLensByVault }));
+        }
       }
 
       if (evmAddress) {
@@ -1499,11 +1405,11 @@ export function MainnetDualVaultPanel({
         </div>
 
         {/* COMPACT 1-LINE ZERO-EOA ROUTE PILL */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3 py-1.5 text-[11px]">
-          <span className="font-mono text-[var(--text-primary)]">
+        <div className="ny-route-strip mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3 py-1.5 text-[11px]">
+          <span className="relative z-10 font-mono text-[var(--text-primary)]">
             NoirWallet (<code>u1…</code>) → 1Click → Ownerless CREATE2 Zap → Pooled {activeVault.yieldTokenSymbol} Vault
           </span>
-          <span className="font-semibold text-[var(--status-verified-text)]">
+          <span className="relative z-10 font-semibold text-[var(--status-verified-text)]">
             0 Personal EVM Address Touched
           </span>
         </div>

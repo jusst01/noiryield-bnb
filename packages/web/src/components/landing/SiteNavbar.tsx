@@ -2,25 +2,33 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { Menu, Moon, Sun, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Menu, Moon, Sun, X } from 'lucide-react';
 
-const links = [
-  ['Vaults', '/#vaults'],
-  ['How It Works', '/#how-it-works'],
-  ['Economics', '/#impact'],
-  ['Proof Ledger', '/proof'],
-  ['Verify', '/verify'],
-  ['Docs', '/docs'],
+const overviewItems = [
+  { label: 'Vaults', desc: '4 live Venus Core & Hub pools', href: '/#vaults' },
+  { label: 'How It Works', desc: 'Private note to harvest flow', href: '/#how-it-works' },
+  { label: 'Economics', desc: 'Yield vs spread & leakage data', href: '/#impact' },
+  { label: 'Roadmap V2', desc: 'Delta-Matched simulator & model', href: '/#roadmap' },
 ] as const;
 
+const proofItems = [
+  { label: 'Proof Ledger', desc: '13/13 Sourcify & fork proofs', href: '/proof' },
+  { label: 'Verify Receipt', desc: 'Independent Chain 56/97 checker', href: '/verify' },
+] as const;
+
+type OpenMenu = 'overview' | 'proof' | null;
+
 export function SiteNavbar() {
-  const [open, setOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const pathname = usePathname();
+  const navRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setOpen(false);
+    setMobileOpen(false);
+    setOpenMenu(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -35,6 +43,17 @@ export function SiteNavbar() {
       setTheme('dark');
     }
   }, []);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [openMenu]);
 
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';
@@ -51,59 +70,163 @@ export function SiteNavbar() {
     }
   };
 
+  const isOnApp = pathname === '/app';
+  const isOnProof = pathname === '/proof' || pathname === '/verify';
+
   return (
     <header
       className="site-nav"
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) {
-          setOpen(false);
-          document.getElementById('nav-toggle')?.focus();
+        if (e.key === 'Escape') {
+          if (openMenu) {
+            setOpenMenu(null);
+          } else if (mobileOpen) {
+            setMobileOpen(false);
+            document.getElementById('nav-toggle')?.focus();
+          }
         }
       }}
     >
-      <div className="folio nav-row">
-        <Link href="/" className="wordmark" onClick={() => setOpen(false)} aria-label="NoirYield home">
+      <div className="folio nav-row" ref={navRef}>
+        <Link
+          href="/"
+          className="wordmark"
+          onClick={() => {
+            setMobileOpen(false);
+            setOpenMenu(null);
+          }}
+          aria-label="NoirYield home"
+        >
           <span className="wordmark-mark" aria-hidden="true" />
           NoirYield<span className="wordmark-dot">.</span>
         </Link>
+
         <button
           id="nav-toggle"
           type="button"
           className="nav-toggle pressable"
-          aria-label={open ? 'Close menu' : 'Open menu'}
-          aria-expanded={open}
+          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={mobileOpen}
           aria-controls="site-links"
-          onClick={() => setOpen(!open)}
+          onClick={() => setMobileOpen(!mobileOpen)}
         >
-          {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
-          {open ? ' Close' : ' Menu'}
+          {mobileOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+          {mobileOpen ? ' Close' : ' Menu'}
         </button>
-        <nav id="site-links" aria-label="Primary" data-open={open ? 'true' : 'false'}>
-          {links.map(([label, href]) => {
-            const active =
-              (href === '/docs' && pathname === '/docs') ||
-              (href === '/proof' && pathname === '/proof') ||
-              (href === '/verify' && pathname === '/verify');
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setOpen(false)}
-                aria-current={active ? 'page' : undefined}
-                data-active={active ? 'true' : undefined}
-              >
-                {label}
-              </Link>
-            );
-          })}
+
+        <nav id="site-links" aria-label="Primary" data-open={mobileOpen ? 'true' : 'false'}>
+          {/* DESKTOP: 3 concise items (Overview ▾, Proof ▾, Docs) */}
+          <div className="nav-dropdown hidden-mobile">
+            <button
+              type="button"
+              className="nav-dropdown-trigger"
+              aria-expanded={openMenu === 'overview'}
+              data-open={openMenu === 'overview' ? 'true' : 'false'}
+              data-active={pathname === '/' ? 'true' : undefined}
+              onClick={() => setOpenMenu((m) => (m === 'overview' ? null : 'overview'))}
+            >
+              <span>Overview</span>
+              <ChevronDown size={14} className="nav-chevron" aria-hidden="true" />
+            </button>
+            <div
+              className="nav-dropdown-menu"
+              data-open={openMenu === 'overview' ? 'true' : 'false'}
+              role="menu"
+              aria-label="Overview sections"
+            >
+              {overviewItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  role="menuitem"
+                  className="nav-dropdown-item"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <strong>{item.label}</strong>
+                  <span>{item.desc}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          <div className="nav-dropdown hidden-mobile">
+            <button
+              type="button"
+              className="nav-dropdown-trigger"
+              aria-expanded={openMenu === 'proof'}
+              data-open={openMenu === 'proof' ? 'true' : 'false'}
+              data-active={isOnProof ? 'true' : undefined}
+              onClick={() => setOpenMenu((m) => (m === 'proof' ? null : 'proof'))}
+            >
+              <span>Proof</span>
+              <ChevronDown size={14} className="nav-chevron" aria-hidden="true" />
+            </button>
+            <div
+              className="nav-dropdown-menu"
+              data-open={openMenu === 'proof' ? 'true' : 'false'}
+              role="menu"
+              aria-label="Verification and proof pages"
+            >
+              {proofItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  role="menuitem"
+                  className="nav-dropdown-item"
+                  aria-current={pathname === item.href ? 'page' : undefined}
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <strong>{item.label}</strong>
+                  <span>{item.desc}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+
           <Link
-            className={pathname === '/app' ? 'studio-active-pill pressable' : 'launch pressable'}
-            href="/app"
-            onClick={() => setOpen(false)}
-            aria-current={pathname === '/app' ? 'page' : undefined}
+            href="/docs"
+            className="hidden-mobile"
+            onClick={() => setOpenMenu(null)}
+            aria-current={pathname === '/docs' ? 'page' : undefined}
+            data-active={pathname === '/docs' ? 'true' : undefined}
           >
-            {pathname === '/app' ? 'Studio' : 'Open App'}
+            Docs
           </Link>
+
+          {/* MOBILE GROUPED LINKS */}
+          <div className="mobile-nav-groups">
+            <span className="mobile-nav-label">Overview</span>
+            {overviewItems.map((item) => (
+              <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)}>
+                {item.label}
+              </Link>
+            ))}
+            <span className="mobile-nav-label">Proof</span>
+            {proofItems.map((item) => (
+              <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)}>
+                {item.label}
+              </Link>
+            ))}
+            <span className="mobile-nav-label">Whitepaper</span>
+            <Link href="/docs" onClick={() => setMobileOpen(false)}>
+              Docs
+            </Link>
+          </div>
+
+          {/* Hide redundant Studio pill when already on /app */}
+          {!isOnApp && (
+            <Link
+              className="launch pressable"
+              href="/app"
+              onClick={() => {
+                setMobileOpen(false);
+                setOpenMenu(null);
+              }}
+            >
+              Open App
+            </Link>
+          )}
+
           <button
             type="button"
             onClick={toggleTheme}

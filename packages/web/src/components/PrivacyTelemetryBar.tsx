@@ -1,25 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  Globe,
-  Lock,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react';
+import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useNoirYield } from '@/lib/wallet-providers';
-import { formatWeiToBnb, shortHex } from '@/lib/zk-prover';
 import { AnimatedNumber } from '@/components/ui/primitives';
 
 export function PrivacyTelemetryBar() {
   const {
     telemetry,
     refreshTelemetry,
-    zcashSnapshot,
     zcashAdapterKind,
     activeNotes,
-    notes,
-    merkleTree,
     bytesSecretSentToServer,
   } = useNoirYield();
 
@@ -34,14 +25,6 @@ export function PrivacyTelemetryBar() {
     }
   };
 
-  const primaryNote = activeNotes[0] ?? notes[0] ?? null;
-  const activeRoot = telemetry.vault.lastRoot ?? merkleTree.getRoot();
-  const zcashAddressDisplay = zcashSnapshot?.shieldedAddress
-    ? shortHex(zcashSnapshot.shieldedAddress, 10, 6)
-    : zcashSnapshot?.transparentAddress
-      ? shortHex(zcashSnapshot.transparentAddress, 8, 6)
-      : 'Not connected';
-
   const zcashBadgeLabel =
     zcashAdapterKind === 'noir'
       ? 'NOIR WALLET'
@@ -49,39 +32,25 @@ export function PrivacyTelemetryBar() {
         ? 'WALLETCONNECT'
         : zcashAdapterKind === 'sandbox'
           ? 'SANDBOX SIGNER'
-          : 'DISCONNECTED';
+          : 'ZERO-EOA READY';
 
-  const rpcDown = Boolean(telemetry.error);
   const supplyApyDisplay =
     telemetry.venus.supplyApyPct !== null ? (
       <AnimatedNumber value={telemetry.venus.supplyApyPct} format={(n) => `${n.toFixed(2)}%`} />
     ) : telemetry.loading ? (
       <span className="ny-skeleton" aria-label="Loading live APY">&nbsp;&nbsp;&nbsp;&nbsp;</span>
     ) : (
-      'unavailable'
+      '—'
     );
 
-  const blockDisplay =
-    telemetry.blockNumber !== null
-      ? `#${telemetry.blockNumber.toLocaleString('en-US')}`
-      : '—';
-
-  const totalManagedDisplay =
-    telemetry.vault.totalManagedAssetsWei !== null
-      ? `${formatWeiToBnb(telemetry.vault.totalManagedAssetsWei, 4)} tBNB`
-      : `${merkleTree.leaves.length} local leaves`;
-
   return (
-    <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-inset)]">
-      <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {/* LEFT CLUSTER — PRIVATE IN BROWSER RAM */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
-              <span
-                className="h-2 w-2 rounded-full bg-[var(--status-verified)]"
-                aria-hidden="true"
-              />
+    <div className="border-b border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-inset)_86%,transparent)] backdrop-blur-sm">
+      <div className="mx-auto max-w-7xl overflow-x-auto px-4 py-1.5 sm:px-6">
+        <div className="flex flex-nowrap items-center justify-between gap-4 whitespace-nowrap text-xs">
+          {/* LEFT — PRIVATE RAM BOUNDARY */}
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="ny-live-dot" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--text-primary)]">
               <Lock className="h-3 w-3 text-[var(--accent-zcash)]" strokeWidth={1.75} aria-hidden="true" />
               <span>Private RAM</span>
             </span>
@@ -90,7 +59,7 @@ export function PrivacyTelemetryBar() {
               title="spendSecret, noteSalt, and Merkle paths remain exclusively inside client WebAssembly memory."
             >
               <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
-              <span>{bytesSecretSentToServer}B secret sent</span>
+              <span>{bytesSecretSentToServer}B sent</span>
             </span>
             <span
               className={`ny-badge ${
@@ -101,58 +70,34 @@ export function PrivacyTelemetryBar() {
                     : 'ny-badge-neutral'
               }`}
             >
-              {zcashAdapterKind ? zcashBadgeLabel : 'ZERO-EOA READY'}
-            </span>
-            <span
-              className="hidden font-mono text-[var(--text-secondary)] sm:inline"
-              title={zcashSnapshot?.shieldedAddress ?? undefined}
-            >
-              {zcashAddressDisplay}
+              {zcashBadgeLabel}
             </span>
             <span className="ny-num text-[var(--text-muted)]">
-              {activeNotes.length} active note{activeNotes.length === 1 ? '' : 's'}
+              {activeNotes.length} note{activeNotes.length === 1 ? '' : 's'}
             </span>
-            {primaryNote && (
-              <span className="hidden font-mono text-[var(--text-muted)] 2xl:inline">
-                vk:{shortHex(primaryNote.viewingKey, 6, 4)}
-              </span>
-            )}
           </div>
 
-          {/* RIGHT CLUSTER — CHAIN 56 V4 + CHAIN 97 DEMO */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="ny-badge ny-badge-verified" title="4 Live BSC Mainnet stablecoin vaults (13/13 Sourcify v2 exact_match)">
-              Chain 56 V4 · 4 Vaults · 13/13
-            </span>
-            <span className="hidden items-center gap-1 text-[var(--text-secondary)] md:inline-flex">
-              <Globe className="h-3 w-3 text-[var(--accent-bnb)]" strokeWidth={1.75} aria-hidden="true" />
-              <span>Chain 97 Demo</span>
+          {/* RIGHT — LIVE NETWORK STATUS */}
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              className="ny-badge ny-badge-verified"
+              title="4 Live BSC Mainnet stablecoin vaults (13/13 Sourcify v2 exact_match)"
+            >
+              Chain 56 V4 · 4 Vaults
             </span>
             <span className="ny-num text-[var(--text-secondary)]">
-              vBNB:{' '}
+              vBNB{' '}
               <strong className="font-semibold text-[var(--status-verified-text)]">
                 {supplyApyDisplay}
               </strong>
-            </span>
-            <span className="hidden ny-num font-mono text-[var(--text-primary)] lg:inline">
-              {blockDisplay}
-            </span>
-            <span className="hidden ny-num text-[var(--text-muted)] 2xl:inline">
-              {totalManagedDisplay}
-            </span>
-            <span
-              className="hidden font-mono text-[var(--text-muted)] 2xl:inline"
-              title={`Depth-12 Poseidon Root: ${activeRoot.toString()}`}
-            >
-              root:{shortHex(activeRoot, 6, 4)}
             </span>
             <button
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
               className="ny-btn ny-btn-ghost h-7 min-h-7 w-7 shrink-0 p-0"
-              aria-label="Refresh live BSC Testnet and Venus vBNB telemetry"
-              title="Refresh live Chain 97 RPC telemetry"
+              aria-label="Refresh live BSC telemetry"
+              title="Refresh live telemetry"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
@@ -161,30 +106,7 @@ export function PrivacyTelemetryBar() {
             </button>
           </div>
         </div>
-        {rpcDown && (
-          <div className="ny-banner ny-banner-warn mt-2" role="status" aria-live="polite">
-            <span>
-              Chain 97 RPC is not answering right now
-              {telemetry.lastUpdated
-                ? `, so the numbers above are the last known values from ${telemetry.lastUpdated}.`
-                : ', so live numbers are unavailable.'}{' '}
-              Retrying automatically with backoff
-              {telemetry.nextRetryInSec
-                ? ` (next try in about ${telemetry.nextRetryInSec}s, attempt ${telemetry.consecutiveFailures + 1})`
-                : ''}
-              . Your notes and proofs in this browser are unaffected.
-            </span>
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="ny-btn ny-btn-secondary shrink-0 px-3 py-1.5 text-xs"
-            >
-              Retry now
-            </button>
-          </div>
-        )}
       </div>
-    </header>
+    </div>
   );
 }

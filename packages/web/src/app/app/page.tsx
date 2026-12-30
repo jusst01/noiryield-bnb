@@ -93,8 +93,8 @@ function Studio() {
   const { activityLog, vaultConfig } = useNoirYield();
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Compact Single-Row Live Telemetry Strip */}
+    <div className="ny-app-canvas min-h-dvh text-[var(--text-primary)]">
+      {/* Guaranteed Single-Row Live Telemetry Strip */}
       <PrivacyTelemetryBar />
 
       <main className="mx-auto max-w-7xl px-4 pb-16 pt-5 sm:px-6">
@@ -112,29 +112,23 @@ function Studio() {
                 NoirYield Studio
               </h1>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-                BSC Mainnet Micro-Beta (4 Live USDC/USDT Vaults) · Testnet 60s Judge Demo · Shielded Zcash · In-browser Groth16
+                4 Live Venus Stablecoin Vaults · Chain 97 60s Judge Demo · Groth16 Privacy
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-nowrap items-center gap-2">
             <Link
               href="/proof#mainnet-microbeta"
-              className="ny-badge ny-badge-amber text-[11px] hover:underline"
+              className="ny-badge ny-badge-amber whitespace-nowrap text-[11px] hover:underline"
             >
-              Chain 56 Micro-Beta · 13/13 Sourcify
-            </Link>
-            <Link
-              href="/proof"
-              className="ny-btn ny-btn-ghost px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            >
-              Proof Ledger
+              Chain 56 · 13/13 Sourcify
             </Link>
             <button
               type="button"
               onClick={() => setShowGuide((prev) => !prev)}
               aria-expanded={showGuide}
-              className="ny-btn ny-btn-secondary px-3 py-2 text-xs"
+              className="ny-btn ny-btn-secondary whitespace-nowrap px-3 py-1.5 text-xs"
             >
               <span>How it works</span>
               <ChevronDown

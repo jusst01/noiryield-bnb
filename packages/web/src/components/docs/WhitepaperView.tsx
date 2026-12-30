@@ -27,6 +27,7 @@ const chapters = [
   ['deployment', 'Deployment'],
   ['privacy-boundary', 'Privacy boundary'],
   ['quickstart', 'Quickstart'],
+  ['roadmap', 'Roadmap V2 & sustainability'],
 ] as const;
 
 function inline(s: string): ReactNode[] {
@@ -390,7 +391,7 @@ function ChapterVisual({ id }: { id: string }) {
         </li>
         <li>
           <strong>Run the suites.</strong>
-          <p>129 automated tests (54 contracts · 24 circuits · 13 zcash-core · 38 web) and strict TypeScript checks across all four packages.</p>
+          <p>154 automated tests (70 contracts · 24 circuits · 13 zcash-core · 47 web) and strict TypeScript checks across all four packages.</p>
         </li>
         <li>
           <strong>Audit the live deployment.</strong>
@@ -406,11 +407,39 @@ function ChapterVisual({ id }: { id: string }) {
         </li>
       </ol>
     );
+  if (id === 'roadmap')
+    return (
+      <div className="doc-cards">
+        <article className="doc-card">
+          <h3 style={{ marginTop: 0 }}>Phase 1 · Live Micro-Beta</h3>
+          <p>
+            4 BSC Mainnet Venus Core/Hub stablecoin vaults (13/13 Sourcify <code>exact_match</code>),
+            Zero-EOA <code>CREATE2</code> Zap, gasless <code>relayWithdraw</code> (50 bps),
+            Anti-AML-Freeze <code>NoirYieldAuditVerifier</code>, and Chain 97 60s demo.
+          </p>
+        </article>
+        <article className="doc-card">
+          <h3 style={{ marginTop: 0 }}>Phase 2 · Unified V2 Upgrade (Security Gate + ZEC-Exposed Yield)</h3>
+          <p>
+            Merges external third-party audit, public Groth16 MPC ceremony, and phased TVL caps
+            with Delta-Matched Synthetic ZEC (80% <code>vhUSDT</code> + 20% 5× Long on Aster DEX),
+            ZEC-native Covered Call Vaults, and modular ERC-4626 adapters (Lista, Aave V3, Pendle PT).
+          </p>
+        </article>
+        <article className="doc-card">
+          <h3 style={{ marginTop: 0 }}>Phase 3 · Institutional Scale</h3>
+          <p>
+            Scheduled viewing-key compliance SDK, deeper Merkle tree (&gt;4,096 notes/epoch),
+            and self-sustaining yield-only performance fee loop.
+          </p>
+        </article>
+      </div>
+    );
   return null;
 }
 
 export function WhitepaperView() {
-  const [intro = '', why = '', flow, bench, deploy, quick, privacy, license] = sections('README.md');
+  const [intro = '', why = '', flow, bench, deploy, quick, privacy, roadmap, license] = sections('README.md');
   const [, keys, circuits, venus, rails = ''] = sections('docs/ARCHITECTURE.md');
   const marker = rails.indexOf('- **Nonce-Safe');
   const split = marker < 0 ? rails.length : marker;
@@ -426,6 +455,7 @@ export function WhitepaperView() {
     deploy,
     privacy,
     quick,
+    roadmap,
   ];
   return (
     <main className="paper">

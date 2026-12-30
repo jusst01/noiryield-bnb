@@ -195,14 +195,14 @@ pnpm verify:live
 
 ## Roadmap V2 & Sustainable Business Model
 
-### Roadmap
+### Roadmap (Unified V2 Architecture)
 1. **Phase 1 — Live V4 Micro-Beta (Now):** 4 BSC Mainnet Venus Core/Hub stablecoin vaults (`vhUSDT`, `vUSDT`, `vhUSDC`, `vUSDC`, `13/13` Sourcify v2 `exact_match`), Zero-EOA `CREATE2` Zap, gasless `relayWithdraw` (`50 bps`), Groth16 spend + Anti-AML-Freeze `NoirYieldAuditVerifier`, `154/154` tests, plus Chain 97 `vBNB` 60s Judge Demo.
-2. **Phase 2 — External Security Gate (Before TVL Scale):** Independent third-party smart contract audit + public multi-party Groth16 MPC ceremony replacing the single-contributor Phase-2 beacon, with phased TVL caps.
-3. **Phase 3 — V2 ZEC-Exposed Yield & Modular Adapters:**
+2. **Phase 2 — Unified V2 Upgrade (External Security Gate + ZEC-Exposed Yield):**
+   - **Security Gate (Before Scaling TVL):** Independent third-party smart contract audit + public multi-party Groth16 MPC ceremony replacing the single-contributor Phase-2 beacon, with phased TVL caps.
    - **Delta-Matched Synthetic ZEC Vault (`80% vhUSDT` + `20% 5× Long ZECUSDT` perp on Aster DEX):** Retains ~1× ZEC price exposure inside deep BSC USDT liquidity, gated by an **Auto-Funding Guard** (`Net Carry = 0.8 × APY_vhUSDT − Funding Rate`; paused when funding is strongly positive, e.g. `+0.01%/8h ≈ 10.95% APR`). Interactive 30-day simulator live on `/#roadmap`.
    - **True ZEC-Native Covered Call Vault:** Sells out-of-the-money calls (e.g. `+30%` strike) earning real yield directly in ZEC — zero borrow liquidation risk, zero AMM Impermanent Loss.
    - **Modular `ERC4626YieldAdapter` Expansion:** Add Lista Lending curated vaults, Aave V3, and Pendle PT markets without modifying ZK circuits (`SpendVerifier` / `AuditVerifier`).
-4. **Phase 4 — Institutional Adoption & Deeper Tree:** Scoped viewing-key compliance SDK for DAOs/treasuries and Merkle tree scaling beyond 4,096 notes/epoch.
+3. **Phase 3 — Institutional Adoption & Deeper Tree:** Scoped viewing-key compliance SDK for DAOs/treasuries, Merkle tree scaling beyond 4,096 notes/epoch, and self-sustaining yield-only fee routing.
 
 ### Sustainable Business Model (Funding Hosting, Keeper & RPC)
 - **0% Deposit Fee:** Frictionless entry from shielded Zcash (`u1…`).
