@@ -66,13 +66,15 @@ export function VaultDirectorySection() {
                 <small className="block text-[var(--text-muted)]">vUSDC (0xecA8…67C8)</small>
               </td>
               <td>
-                <strong className="vault-apy-num">{(vUsdcBench?.avg90dApyPct ?? 3.731).toFixed(2)}%</strong>
-                <small className="block text-[var(--text-muted)]">90d Mainnet avg</small>
+                <strong className="vault-apy-num">{(vUsdcBench?.latestApyPct ?? 2.74).toFixed(2)}%</strong>
+                <small className="block text-[var(--text-muted)]">
+                  Live · {(vUsdcBench?.avg90dApyPct ?? 3.73).toFixed(2)}% 90d avg
+                </small>
               </td>
-              <td className="ny-num">~{vUsdcBench?.breakevenDaysAt50Bps ?? 49} days</td>
+              <td className="ny-num">~{vUsdcBench?.breakevenDaysAt50Bps ?? 49}d (50 bps)*</td>
               <td>
                 <span className="ny-badge ny-badge-verified">
-                  <ShieldCheck size={12} aria-hidden="true" /> Astra GO · 4/4 Sourcify
+                  <ShieldCheck size={12} aria-hidden="true" /> Astra GO · CREATE2 Zap
                 </span>
               </td>
               <td className="text-right">
@@ -95,17 +97,19 @@ export function VaultDirectorySection() {
                 </div>
               </td>
               <td>
-                <span>Venus Core Pool</span>
-                <small className="block text-[var(--text-muted)]">vUSDT (0xfD58…0255)</small>
+                <span>Venus vUSDT / ERC-4626</span>
+                <small className="block text-[var(--text-muted)]">vUSDT (0xfD58…0255) · ERC-4626 adapter ready</small>
               </td>
               <td>
-                <strong className="vault-apy-num">{(vUsdtBench?.avg90dApyPct ?? 3.508).toFixed(2)}%</strong>
-                <small className="block text-[var(--text-muted)]">90d Mainnet avg</small>
+                <strong className="vault-apy-num">{(vUsdtBench?.latestApyPct ?? 2.54).toFixed(2)}%</strong>
+                <small className="block text-[var(--text-muted)]">
+                  Live · {(vUsdtBench?.avg90dApyPct ?? 3.51).toFixed(2)}% 90d avg
+                </small>
               </td>
-              <td className="ny-num">~{vUsdtBench?.breakevenDaysAt50Bps ?? 52} days</td>
+              <td className="ny-num">~{vUsdtBench?.breakevenDaysAt50Bps ?? 52}d (50 bps)*</td>
               <td>
                 <span className="ny-badge ny-badge-verified">
-                  <ShieldCheck size={12} aria-hidden="true" /> Mainnet fork verified
+                  <ShieldCheck size={12} aria-hidden="true" /> Mainnet fork verified (vUSDT)
                 </span>
               </td>
               <td className="text-right">
@@ -144,7 +148,7 @@ export function VaultDirectorySection() {
               <td className="ny-num">
                 ~{testnetVbnbBreakeven ?? 34}d Testnet*
                 <small className="block text-[var(--text-muted)]">
-                  Mainnet ~{(vBnbBench?.avg90dApyPct ?? 0.0185).toFixed(4)}%
+                  Mainnet ~{(vBnbBench?.avg90dApyPct ?? 0.0172).toFixed(4)}%
                 </small>
               </td>
               <td>
@@ -167,7 +171,7 @@ export function VaultDirectorySection() {
         demo BEP-20 <code>USDC</code> pool; real Venus <code>vUSDC</code> / <code>vUSDT</code>{' '}
         execution is fork-proven against BSC Mainnet block{' '}
         <code>#{(forkData.forkBlockNumber).toLocaleString('en-US')}</code>. Mainnet{' '}
-        <code>vBNB</code> averages ~{(vBnbBench?.avg90dApyPct ?? 0.0185).toFixed(4)}% (90d), which is why stablecoin pools carry the
+        <code>vBNB</code> averages ~{(vBnbBench?.avg90dApyPct ?? 0.0172).toFixed(4)}% (90d), which is why stablecoin pools carry the
         production fee economics.
       </p>
     </section>

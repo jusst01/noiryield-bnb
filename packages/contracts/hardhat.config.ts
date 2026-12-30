@@ -7,6 +7,9 @@ dotenv.config();
 const bscTestnetRpc =
   process.env.BSC_TESTNET_RPC_URL || 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
 const deployerKey = process.env.BSC_TESTNET_DEPLOYER_KEY;
+const bscMainnetRpc =
+  process.env.BSC_MAINNET_RPC_URL || 'https://bsc-dataseed.binance.org';
+const mainnetDeployerKey = process.env.BSC_MAINNET_DEPLOYER_KEY;
 const forkRpc = process.env.BSC_MAINNET_FORK_RPC?.trim();
 
 const config: HardhatUserConfig = {
@@ -36,6 +39,11 @@ const config: HardhatUserConfig = {
       url: bscTestnetRpc,
       chainId: 97,
       accounts: deployerKey ? [deployerKey] : [],
+    },
+    bscMainnet: {
+      url: bscMainnetRpc,
+      chainId: 56,
+      accounts: mainnetDeployerKey ? [mainnetDeployerKey] : [],
     },
   },
   paths: {

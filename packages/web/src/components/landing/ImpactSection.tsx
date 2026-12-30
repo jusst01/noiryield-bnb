@@ -6,26 +6,33 @@ import { Reveal } from '@/components/ui/primitives';
 import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 import forkData from '../../../../../evidence/mainnet-fork-vusdc-proof.json';
 
-const ZEC_REF_PRICE_USD = 826.39; // Live 1Click spot reference (29 Dec 2026)
+const ZEC_REF_PRICE_USD = 881.35; // Live 1Click spot reference (30 Dec 2026)
+
+const vUsdcBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC');
+const vUsdtBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT');
+const vUsdcLive = (vUsdcBench?.latestApyPct ?? 2.73).toFixed(2);
+const vUsdtLive = (vUsdtBench?.latestApyPct ?? 2.56).toFixed(2);
+const vUsdcAvg = (vUsdcBench?.avg90dApyPct ?? 3.73).toFixed(2);
+const vUsdtAvg = (vUsdtBench?.avg90dApyPct ?? 3.51).toFixed(2);
 
 const SEGMENTS = [
   {
     icon: Coins,
-    title: 'ZEC Stablecoin Yield Seekers',
-    size: '49–52d breakeven',
-    text: 'Keep shielded Zcash thesis without BNB price volatility: route ZEC → USDC/USDT → NoirYieldERC20Vault (Venus vUSDC 3.77% / vUSDT 3.54%), harvesting yield periodically back into shielded ZEC.',
+    title: 'Private USD Profit-Lock & Yield',
+    size: 'USD-denominated',
+    text: `Rotate a chosen slice of ZEC profits into private Venus vUSDC (${vUsdcLive}% live / ${vUsdcAvg}% 90d avg) or vUSDT (${vUsdtLive}% live / ${vUsdtAvg}% 90d avg) via CREATE2 auto-deposit — zero idle EOA balance. Principal is USD-denominated (not ZEC) until you exit back to u1….`,
   },
   {
     icon: TrendingUp,
-    title: 'ZEC BNB & LST Holders',
-    size: 'Live Chain 97 vBNB',
-    text: 'Supply native BNB privately into Venus vBNB (live on Chain 97) with atomic change-notes so principal stays compounding while only profits exit.',
+    title: 'Auto-Sweep Back to Shielded ZEC',
+    size: 'No BNB gas needed',
+    text: 'Partial-harvest only accrued interest (once above 1Click swap minimum) straight back to your shielded ZEC (u1…) while an atomic change-note keeps principal compounding on BNB Chain.',
   },
   {
     icon: Building2,
     title: 'Tax-Compliant Treasuries',
     size: 'Selective ZK audit',
-    text: 'Export a zero-secret CSV tax ledger alongside Groth16 NoirYieldAudit viewing-key proofs so auditors verify cost basis and realized yield without exposing other notes.',
+    text: 'Export a zero-secret CSV tax ledger alongside Groth16 NoirYieldAudit viewing-key proofs so auditors verify cost basis and realized yield without exposing spendSecret or other notes.',
   },
 ];
 
@@ -33,17 +40,17 @@ const FLYWHEEL = [
   {
     actor: 'Shielded Labs · Zcash',
     role: 'No permanent capital flight',
-    text: 'Yield flows back into shielded ZEC (u1…) via 1Click exit quotes bound to Groth16 zecMemoHash. Holders stay ZEC-aligned instead of selling permanently for yield elsewhere.',
+    text: 'Interest streams back into shielded ZEC (u1…) via 1Click exit quotes bound to Groth16 zecMemoHash. Zcash stays your private home; BNB Chain works invisibly behind the scenes.',
   },
   {
-    actor: 'NoirWallet',
-    role: 'Daily utility beyond storage',
-    text: 'Complements NoirWallet native lending (7.38K ZEC / $6.11M supplied at <0.01% APY, 2.16% utilization on 29 Dec 2026) with a BNB Chain Venus stablecoin yield rail (>350× higher) plugged in via both official SDKs.',
+    actor: 'NoirWallet · Honest Comparison',
+    role: 'Different chain, different job',
+    text: 'On app.zknoir.com/lending (NEAR/Rhea), native ZEC earns <0.01% (2.16% util) while USDC/USDT earn ~7.85%–9.86% (83–85% util, public lendingPubkey). NoirYield adds BNB Chain native private UTXO vaults, CREATE2 zero-gas auto-deposit, and ZK tax proofs.',
   },
   {
-    actor: 'BNB Chain · Venus',
-    role: 'Privacy-preserving TVL',
-    text: 'Unlocks Zcash liquidity into BSC Core Pool TVL (vBNB, vUSDC, vUSDT) with zero public EOA balance doxxing and full on-chain pool solvency visibility.',
+    actor: 'BNB Chain · Sustainable Model',
+    role: '1Click appFees + yield-only V4',
+    text: 'Brings privacy-preserving TVL to BSC Venus & ERC-4626 (0xbow ppUSDT / Aave v3). Sustainable revenue path: official 1Click appFees on swaps, optional 10% yield-only V4 fee (never cutting principal), and B2B audit exports.',
   },
 ];
 
@@ -108,11 +115,8 @@ export function ImpactSection() {
             </h3>
             <p>
               Same-address Mint+Redeem ratio (
-              <strong>{cum?.overlapWithZecAddressCount ?? 0} real ZEC ∩ Venus overlap</strong>
-              {cum?.overlapWithZecAddressesTruncated?.[0]
-                ? ` · ${cum.overlapWithZecAddressesTruncated[0]}`
-                : ''}
-              ).
+              <strong>{cum?.overlapWithZecAddressCount ?? 0} overlapping BSC addresses</strong>
+              {' '}(1 verified EOA <code>0x897a…9765</code> + 4 contracts/aggregators)).
             </p>
           </article>
           <article className="proof-card" style={{ gridColumn: 'span 3' }}>

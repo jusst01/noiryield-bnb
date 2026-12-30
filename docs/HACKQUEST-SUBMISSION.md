@@ -17,14 +17,17 @@
 - **GitHub Repo:** `https://github.com/jusst01/noiryield-bnb` (branch `feat/noiryield-v2` → merge to `main` on final gate)
 - **Judge Claim Map:** `JUDGES.md`
 - **Formal Circuit Audit:** `docs/CIRCUIT-AUDIT.md`
-- **Demo Video (1080p):** https://github.com/jusst01/noiryield-bnb/releases/download/v3.3-demo/noiryield-demo-1080p-v10.mp4
+- **Demo Video (1080p, v12 — live 6/6 Attack Lab, 0% frozen, non-builder PASS):** `[SLOT: upload noiryield-demo-1080p-v12.mp4 to GitHub Release v3.4-demo; prev v10: https://github.com/jusst01/noiryield-bnb/releases/download/v3.3-demo/noiryield-demo-1080p-v10.mp4]`
 - **X Announcement Link:** `[SLOT: fill after Jallu posts docs/X-POST-DRAFT.md]`
 
 ---
 
 ## 2. Short Description (HackQuest Card)
 
-NoirYield lets shielded ZEC earn **private stablecoin yield** (`USDC`/`USDT` via Venus Core Pool) — and native BNB yield (`Venus vBNB`) — without exposing your identity or compounding balance. NoirYield V3.3 combines dual in-browser BN254 Groth16 circuits (`NoirYieldSpend` issuance-bound partial harvest with atomic change-notes + `NoirYieldAudit` viewing-key disclosure & CSV/JSON/MD tax exports), both official NoirWallet SDKs, EIP-712 v3.2 counterparty-pinned `OP_SHA256` atomic locks with `minShares` protection & beneficiary native recovery, token-unit residue isolation, and a live 50 bps permissionless relayer — verified by **129/129 automated tests (54 contracts · 24 circuits · 13 zcash-core · 38 web)**, **6/6 Attack Lab refusal checks**, **Sourcify v2 6/6 + 4/4 `exact_match`**, **live BSC Mainnet Fork proofs against real Venus `vUSDC`/`vUSDT`**, **live Mainnet Zcash Shielded → BSC Mainnet USDC proof (`0x17d763ef…`, block `#142,124,216`)**, **Astra `BNB-2612-013` `GO` (`0C/0H/0M/0L`)**, and **33/33 zero-key live checks**.
+**Zcash is your private home. BNB Chain is the invisible yield engine.**  
+Lock ZEC profits into private BSC USD yield (**Venus `vUSDC`/`vUSDT`**) through an ownerless **`CREATE2` auto-deposit box** (`NoirYieldZapDeposit.sol`) — zero idle EOA balance, zero BNB gas needed. Stream only earned interest back to shielded ZEC (`u1…`) via an in-browser Groth16 proof, and export zero-secret ZK tax receipts (`NoirYieldAudit`). Verified with a live Mainnet **`ZEC Shielded → 1Click → BSC Mainnet USDC`** TX (`0x17d763ef…`, `3.1039 USDC` in `1m 40s`), **BSC Mainnet Fork CREATE2 Zap proofs**, **Astra `GO` (`0C/0H/0M/0L`)** on both vaults, **6/6 Attack Lab refusal checks**, and **148/148 automated tests** (70 contracts · 24 circuits · 13 zcash-core · 41 web).
+
+*(Honest note: while parked in USDC/USDT, principal is USD-denominated — not ZEC-denominated. Internal Carbon audit on V4 Zap/ERC-4626 closed all `2C/4H/5M/2L` findings (`0C/0H/0M/0L`); live Mainnet micro-beta deploy script is ready pending funding.)*
 
 ---
 
@@ -32,14 +35,14 @@ NoirYield lets shielded ZEC earn **private stablecoin yield** (`USDC`/`USDT` via
 
 Shielded ZEC earns **~0%** native DeFi yield, while supplying to public BNB Chain money markets permanently links your wallet, timing, balance, and exits on BscScan. Our hourly read-only accumulator (`pnpm measure:leakage -- --accumulate`, 84 windows `141444436..142117475`) tracks **Venus `vBNB` + `vUSDT` + `vUSDC` + Binance-Peg ZEC**:
 
-- **Sponsor-Ecosystem Demand Signal (`app.zknoir.com/lending`, 29 Dec 2026):** **`7.38K ZEC ($6.11M)`** supplied at **`<0.01%` APY** (`2.16%` utilization, `$0` daily rewards; NoirWallet extension shows `Lending APR 0.00%`). NoirYield acts as the complementary BNB Chain yield rail plugged into NoirWallet via both official SDKs — unlocking **`3.54%–3.77%`** real Venus stablecoin yield (**`>350×`** higher) without EOA balance doxxing.
-- **Binance-Peg ZEC (`0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb`):** **`357,386` transfers** (`41,176.39 ZEC`, `9,542` unique addresses) tracked across 84 rolling hourly windows (840,000 blocks / 105.05h). **`28.17%` Venus round-trips** and **4 real BSC Mainnet ZEC∩Venus overlaps** (`0x4fe9…e003`, `0x897a…9765`, etc.) captured directly from public RPC logs.
-- **90-Day Yield & 50 bps Relayer Breakeven (DeFiLlama):**
-  - `Venus vUSDC`: **`3.7764%`** (~49 days breakeven — 1Click `ZEC→USDC` ready)
-  - `Venus vUSDT`: **`3.5446%`** (~52 days breakeven — 1Click `ZEC→USDT` ready)
-  - `Lista slisBNB`: **`0.7272%`** (~251 days breakeven)
-  - `Venus vBNB` (Mainnet): **`0.0185%`** (honestly noted vs `5.42%` Chain 97 Testnet demo rate)
-  - Idle shielded ZEC: **`0.0000%`**
+- **Sponsor-Ecosystem Context (`app.zknoir.com/lending`, NEAR/Rhea, 29–30 Dec 2026):** Native ZEC sits at **`7.38K ZEC ($6.11M)`** earning **`<0.01%` APY** (`2.16%` util), while NoirWallet Lending's **stablecoin** pools on NEAR pay higher variable rates (**`USDC ~7.85%` / `USDT ~9.86%`** at `83%–85%` util, public `lendingPubkey`). NoirYield intentionally stays **BNB Chain native** (`Venus vUSDC/vUSDT` + `ERC4626YieldAdapter`) to deliver private UTXO positions, CREATE2 auto-deposit (0 idle EOA), partial harvest back to `u1…`, and Groth16 tax proofs.
+- **Binance-Peg ZEC (`0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb`):** Tracked hourly via read-only RPC accumulator (`evidence/bsc-mainnet-leakage.json`): **`5` overlapping BSC addresses (`1` verified EOA `0x897a…9765` + `4` smart-contract/aggregator addresses, incl. `0x4fe9…e003`)**.
+- **Live DeFiLlama Yield & Real 1Click Spread (30 Dec 2026):**
+  - `Venus vUSDC`: **`2.73%` live** / **`3.73%` 90d avg** (`1Click`-native, instant redeem)
+  - `Venus vUSDT`: **`2.56%` live** / **`3.51%` 90d avg** (`1Click`-native, instant redeem)
+  - `Lista slisBNB`: **`0.77%` live** · `Venus vBNB` (Mainnet): **`0.01%` live** (`0.0172%` 90d avg)
+  - Measured 1Click spread: **`0.84%`** on 29 Dec Mainnet TX (`$3.129 → $3.103`, `-9 bps`), **`~1.2%`** on 30 Dec `0.1 ZEC` quote.
+- **Sustainable Business Model (V4 Roadmap):** Live V3.3 `50 bps` fee goes 100% to `ext.relayer` (`0%` protocol treasury). V4 mainnet sustainability uses official **1Click `appFees`** (`ONECLICK_APP_FEE_RECIPIENT` / `BPS` wired), **yield-only performance fee** (e.g. `10%` of interest, `0%` on principal), and B2B **`NoirYieldAudit`** reporting.
 - **HackQuest Census (23 Dec 2026, dated):** **324 total entries · 22 ZEC/NoirWallet entries** at that date. Yield-adjacent entries since include **ZecPledge, ZecCollat, ZecFuel Vault, and ShadeZEC** — we withdraw any “0 yield vaults” claim; the differentiator is private Venus stablecoin/BNB yield with Groth16 partial harvest + viewing-key disclosure.
 
 ---
@@ -49,7 +52,7 @@ Shielded ZEC earns **~0%** native DeFi yield, while supplying to public BNB Chai
 - **Active vBNB vault:** `NoirYieldVault` `0xe2b691930A35b048123Bd388e26ced1341738F8D` — live demo cycle on Chain 97.
 - **Stablecoin vault:** `NoirYieldERC20Vault` `0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384` with `VenusERC20Adapter` `0x2645079B0aBC14F9eBE39000d27F0355A246Dc4A` — honest status: **currently empty**, demo BEP-20 token + mock Venus vToken on Chain 97; real Venus `vUSDC`/`vUSDT` is verified only on the BSC Mainnet fork (block `#141692353`).
 
-**30-second judge path (no wallet needed):** open https://noiryield-bnb-jusst.vercel.app/app?tab=attack → run an Attack Lab refusal check → https://noiryield-bnb-jusst.vercel.app/proof (129/129 tests, both vaults, fork block `#141692353`, live Mainnet ZEC→BSC USDC TX `0x17d763ef…`).
+**30-second judge path (no wallet needed):** open https://noiryield-bnb-jusst.vercel.app/app?tab=attack → run an Attack Lab refusal check → https://noiryield-bnb-jusst.vercel.app/proof (148/148 tests, both vaults, fork proofs, live Mainnet ZEC→BSC USDC TX `0x17d763ef…`).
 
 | Contract / Action | Address / TX Hash | Verification |
 |---|---|---|

@@ -29,6 +29,7 @@ import {
 import { decodeEventLog, hexToBytes, keccak256, sha256, toBytes } from 'viem';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { PlainIntro } from '@/components/ui/primitives';
+import { PrivateYieldZapPlanner } from '@/components/PrivateYieldZapPlanner';
 import {
   BSC_TESTNET_CHAIN_ID,
   JUDGE_RELAY_LIMITS,
@@ -40,12 +41,20 @@ import {
   shortHex,
 } from '@/lib/zk-prover';
 
-type QuoteDirection = 'ZEC_TO_BNB' | 'BNB_TO_ZEC' | 'ZEC_TO_USDC' | 'ZEC_TO_USDT';
+type QuoteDirection =
+  | 'ZEC_TO_BNB'
+  | 'BNB_TO_ZEC'
+  | 'ZEC_TO_USDC'
+  | 'ZEC_TO_USDT'
+  | 'USDC_TO_ZEC'
+  | 'USDT_TO_ZEC';
+
+const isToZec = (d: QuoteDirection) => d.endsWith('_TO_ZEC');
 
 const DIRECTION_OPTIONS: Array<{
   id: QuoteDirection;
   label: string;
-  originSymbol: 'ZEC' | 'BNB';
+  originSymbol: 'ZEC' | 'BNB' | 'USDC' | 'USDT';
   originDecimals: 8 | 18;
   atomicUnitLabel: string;
   defaultAmount: string;
@@ -91,6 +100,26 @@ const DIRECTION_OPTIONS: Array<{
     defaultAmount: '0.1',
     defaultRecipient: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
     defaultRefund: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+  },
+  {
+    id: 'USDC_TO_ZEC',
+    label: 'BSC USDC → ZEC',
+    originSymbol: 'USDC',
+    originDecimals: 18,
+    atomicUnitLabel: 'wei',
+    defaultAmount: '10',
+    defaultRecipient: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+    defaultRefund: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+  },
+  {
+    id: 'USDT_TO_ZEC',
+    label: 'BSC USDT → ZEC',
+    originSymbol: 'USDT',
+    originDecimals: 18,
+    atomicUnitLabel: 'wei',
+    defaultAmount: '10',
+    defaultRecipient: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+    defaultRefund: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
   },
 ];
 
@@ -406,7 +435,8 @@ export function BridgeScriptDesk({
   );
   const tokenSymbol = activeDirectionMeta.originSymbol;
   const tokenDecimals = activeDirectionMeta.originDecimals;
-  const spotPriceUsd = livePrices[tokenSymbol];
+  const spotPriceUsd =
+    tokenSymbol === 'USDC' || tokenSymbol === 'USDT' ? 1 : livePrices[tokenSymbol];
 
   const amountDerived = useMemo(() => {
     const raw = amountInput.trim();
@@ -449,7 +479,7 @@ export function BridgeScriptDesk({
 
   // Sync connected wallet addresses into empty recipient/refund inputs (never prefill dummy constants)
   useEffect(() => {
-    if (direction === 'BNB_TO_ZEC') {
+    if (isToZec(direction)) {
       if (!quoteRecipient && zcashSnapshot?.transparentAddress) {
         setQuoteRecipient(zcashSnapshot.transparentAddress);
       }
@@ -472,7 +502,7 @@ export function BridgeScriptDesk({
     if (amountUnit === 'token') {
       setAmountInput(preset.defaultAmount);
     }
-    if (next === 'BNB_TO_ZEC') {
+    if (isToZec(next)) {
       setQuoteRecipient(zcashSnapshot?.transparentAddress ?? '');
       setQuoteRefund(evmAddress ?? '');
     } else {
@@ -565,7 +595,7 @@ export function BridgeScriptDesk({
       typeof quoteResult?.quote?.depositAddress === 'string'
         ? quoteResult.quote.depositAddress.trim()
         : '';
-    if (!depositAddress || direction === 'BNB_TO_ZEC') return;
+    if (!depositAddress || isToZec(direction)) return;
 
     const amountZec = String(
       quoteResult?.quote?.amountInFormatted ?? amountDerived.tokenAmountStr ?? '',
@@ -965,6 +995,7 @@ export function BridgeScriptDesk({
 
       {/* SECTION 1: 2-COLUMN DEFI SWAP & STATUS WORKSPACE */}
       {bridgeView === 'oneclick' && (
+      <>
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* LEFT COLUMN — SWAP FORM CARD */}
         <div className="ny-panel p-5 sm:p-6 lg:col-span-7">
@@ -1010,7 +1041,7 @@ export function BridgeScriptDesk({
           />
 
           {/* Pair / Direction Selector */}
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {DIRECTION_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
@@ -1111,7 +1142,7 @@ export function BridgeScriptDesk({
                 value={quoteRecipient}
                 onChange={(e) => setQuoteRecipient(e.target.value)}
                 placeholder={
-                  direction === 'BNB_TO_ZEC'
+                  isToZec(direction)
                     ? 't1... (your Zcash address; leave blank for dry preview)'
                     : '0x... (your BSC address; leave blank for dry preview)'
                 }
@@ -1126,7 +1157,7 @@ export function BridgeScriptDesk({
                 value={quoteRefund}
                 onChange={(e) => setQuoteRefund(e.target.value)}
                 placeholder={
-                  direction === 'BNB_TO_ZEC'
+                  isToZec(direction)
                     ? '0x... (your BSC refund address; leave blank for dry preview)'
                     : 't1... (your Noir Wallet Legacy ZEC address; leave blank for dry preview)'
                 }
@@ -1224,8 +1255,8 @@ export function BridgeScriptDesk({
                     >
                       {formatAtomicUnits(
                         quoteResult.quote.minAmountOut,
-                        quoteResult.direction === 'BNB_TO_ZEC' ? 8 : 18,
-                        quoteResult.direction === 'BNB_TO_ZEC'
+                        isToZec(quoteResult.direction) ? 8 : 18,
+                        isToZec(quoteResult.direction)
                           ? 'ZEC'
                           : quoteResult.direction === 'ZEC_TO_USDC'
                             ? 'USDC'
@@ -1273,7 +1304,7 @@ export function BridgeScriptDesk({
                           Send exact input amount before {String(quoteResult.quote.deadline)}. Status address auto-filled below.
                         </p>
                       )}
-                      {direction !== 'BNB_TO_ZEC' && (
+                      {!isToZec(direction) && (
                         <div className="mt-3 space-y-2">
                           <button
                             type="button"
@@ -1391,6 +1422,8 @@ export function BridgeScriptDesk({
           </div>
         </div>
       </section>
+      <PrivateYieldZapPlanner />
+      </>
       )}
 
       {/* SECTION 2: ZIP-321 QR + 512B ZIP-302 MEMO STUDIO */}

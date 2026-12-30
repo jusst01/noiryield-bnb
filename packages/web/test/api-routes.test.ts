@@ -1032,6 +1032,123 @@ describe('/api/oneclick/quote and /api/oneclick/status', () => {
     expect(secondJson.cached).toBe(true);
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('supports USDC_TO_ZEC and USDT_TO_ZEC return-leg quotes with correct originAsset (HIGH-04)', async () => {
+    const mockFetch = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ quote: { amountOut: '100000' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    setOneClickFetch(mockFetch);
+
+    for (const [dir, expectedOrigin] of [
+      ['USDC_TO_ZEC', ONECLICK_EXTENDED_ASSETS.USDC],
+      ['USDT_TO_ZEC', ONECLICK_EXTENDED_ASSETS.USDT],
+    ] as const) {
+      const res = await handleOneClickQuote(
+        jsonPost('http://localhost/api/oneclick/quote', {
+          direction: dir,
+          amount: '10000000000000000000',
+          recipient: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+          refundTo: RECIPIENT_ADDR,
+          dry: true,
+        }),
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.originAsset).toBe(expectedOrigin);
+      expect(body.destinationAsset).toBe(ONECLICK_EXTENDED_ASSETS.ZEC);
+    }
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    const firstSent = JSON.parse(String(mockFetch.mock.calls[0]?.[1]?.body));
+    expect(firstSent.originAsset).toBe(ONECLICK_EXTENDED_ASSETS.USDC);
+    expect(firstSent.destinationAsset).toBe(ONECLICK_EXTENDED_ASSETS.ZEC);
+  });
+
+  it('normalizes checksummed appFees recipient, skips invalid recipient, and exposes appFeeBps (MEDIUM-05)', async () => {
+    const prevJwt = process.env.ONECLICK_JWT;
+    const prevRec = process.env.ONECLICK_APP_FEE_RECIPIENT;
+    const prevBps = process.env.ONECLICK_APP_FEE_BPS;
+    process.env.ONECLICK_JWT = 'test-jwt';
+    process.env.ONECLICK_APP_FEE_RECIPIENT = '0xAc7E877ebBa85AC08417e6934ff4723A94A0f6Cd';
+    process.env.ONECLICK_APP_FEE_BPS = '15';
+    try {
+      const mockFetch = vi.fn().mockImplementation(async () =>
+        new Response(JSON.stringify({ quote: { amountOut: '100' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      setOneClickFetch(mockFetch);
+
+      const okRes = await handleOneClickQuote(
+        jsonPost('http://localhost/api/oneclick/quote', {
+          direction: 'ZEC_TO_USDC',
+          amount: '1000000',
+          recipient: RECIPIENT_ADDR,
+          refundTo: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+          dry: true,
+        }),
+      );
+      expect(okRes.status).toBe(200);
+      expect((await okRes.json()).appFeeBps).toBe(15);
+      const sentPayload = JSON.parse(String(mockFetch.mock.calls[0]?.[1]?.body));
+      expect(sentPayload.appFees).toEqual([
+        { recipient: '0xac7e877ebba85ac08417e6934ff4723a94a0f6cd', fee: 15 },
+      ]);
+
+      process.env.ONECLICK_APP_FEE_RECIPIENT = 'INVALID!RECIPIENT';
+      const skipRes = await handleOneClickQuote(
+        jsonPost('http://localhost/api/oneclick/quote', {
+          direction: 'ZEC_TO_USDC',
+          amount: '1000000',
+          recipient: RECIPIENT_ADDR,
+          refundTo: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+          dry: true,
+        }),
+      );
+      expect(skipRes.status).toBe(200);
+      expect((await skipRes.json()).appFeeBps).toBe(0);
+      const sentPayload2 = JSON.parse(String(mockFetch.mock.calls[1]?.[1]?.body));
+      expect(sentPayload2.appFees).toBeUndefined();
+    } finally {
+      if (prevJwt === undefined) delete process.env.ONECLICK_JWT;
+      else process.env.ONECLICK_JWT = prevJwt;
+      if (prevRec === undefined) delete process.env.ONECLICK_APP_FEE_RECIPIENT;
+      else process.env.ONECLICK_APP_FEE_RECIPIENT = prevRec;
+      if (prevBps === undefined) delete process.env.ONECLICK_APP_FEE_BPS;
+      else process.env.ONECLICK_APP_FEE_BPS = prevBps;
+    }
+  });
+
+  it('rejects non-number slippageToleranceBps and invalid/past deadlineIso (LOW-01)', async () => {
+    for (const badSlippage of [null, '', false, '100', 10001, -1]) {
+      const res = await handleOneClickQuote(
+        jsonPost('http://localhost/api/oneclick/quote', {
+          direction: 'ZEC_TO_BNB',
+          amount: '1000000',
+          recipient: RECIPIENT_ADDR,
+          refundTo: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+          slippageToleranceBps: badSlippage,
+        }),
+      );
+      expect(res.status).toBe(400);
+    }
+
+    for (const badDeadline of ['', 'not-a-date', '2020-01-01T00:00:00.000Z']) {
+      const res = await handleOneClickQuote(
+        jsonPost('http://localhost/api/oneclick/quote', {
+          direction: 'ZEC_TO_BNB',
+          amount: '1000000',
+          recipient: RECIPIENT_ADDR,
+          refundTo: 't1eWjzCoiem9PAx8zLvcNnFgmF2oLEWjM6F',
+          deadlineIso: badDeadline,
+        }),
+      );
+      expect(res.status).toBe(400);
+    }
+  });
 });
 
 describe('merkle-indexer (/api/vault/merkle)', () => {

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "verifiedAt": "2026-12-30T04:08:51.439Z",
+  "chainId": 56,
+  "network": "bsc-mainnet-hardhat-fork",
+  "forkBlockNumber": 142301022,
+  "replayCommand": "pnpm --filter @noiryield/contracts test:fork:zap",
+  "note": "Tests ownerless CREATE2 auto-deposit Zap directly into live BSC Mainnet Venus vUSDC AND Venus vUSDT (both 1Click-native BEP-20 stablecoins), followed by Groth16 partial harvest & full exit with zero idle balance.",
+  "markets": [
+    {
+      "market": "CREATE2 Zap → Venus vUSDC (Mainnet Fork)",
+      "adapterKind": "venus",
+      "underlying": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+      "yieldToken": "0xecA88125a5ADbe82614ffC12D0DB554E2e2867C8",
+      "predictedCreate2Box": "0xE4c193c7e7d3Ac898935a8dB19892d0eD3cb97b5",
+      "depositAmountFormatted": "25.0",
+      "boxIdleBalanceAfterSweep": "0",
+      "activeUnderlyingAfter200Blocks": "25.000001939529981376",
+      "totalRecipientOutFormatted": "25.000001956123778138",
+      "remainingShares": "0",
+      "sweepAndDepositGas": "2104869",
+      "partialHarvestGas": "1099340",
+      "fullExitGas": "615971",
+      "status": "PASS"
+    },
+    {
+      "market": "CREATE2 Zap → Venus vUSDT (Mainnet Fork)",
+      "adapterKind": "venus",
+      "underlying": "0x55d398326f99059fF775485246999027B3197955",
+      "yieldToken": "0xfD5840Cd36d94D7229439859C0112a4185BC0255",
+      "predictedCreate2Box": "0x80410b9d3F15d6804220Ab664c388aF5EeA16546",
+      "depositAmountFormatted": "25.0",
+      "boxIdleBalanceAfterSweep": "0",
+      "activeUnderlyingAfter200Blocks": "25.000001812072587678",
+      "totalRecipientOutFormatted": "25.000001827427311318",
+      "remainingShares": "0",
+      "sweepAndDepositGas": "2084857",
+      "partialHarvestGas": "1082226",
+      "fullExitGas": "598869",
+      "status": "PASS"
+    }
+  ],
+  "status": "VERIFIED"
+}

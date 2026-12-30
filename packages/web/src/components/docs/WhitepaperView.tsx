@@ -276,7 +276,7 @@ function ChapterVisual({ id }: { id: string }) {
           Astra BNB-2612-013 GO) and the stablecoin vault{' '}
           <code>0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384</code> (currently empty on Chain 97;
           demo BEP-20 token + mock Venus there — real Venus vUSDC/vUSDT is fork-proven at block
-          #141692353). Covered by 129/129 tests (54 contracts · 24 circuits · 13 zcash-core · 38
+          #141692353). Covered by 148/148 tests (70 contracts · 24 circuits · 13 zcash-core · 41
           web) and a line-by-line formal circuit audit (<code>docs/CIRCUIT-AUDIT.md</code>).
           V3.3 scoped audit BNB-2612-014 findings are fixed with re-audit GO (0C/0H/0M/0L).
         </p>
@@ -338,8 +338,8 @@ function ChapterVisual({ id }: { id: string }) {
         <div className="callout" data-tone="warn" role="note">
           <h3>Security disclosure for this deployment</h3>
           <p>
-            Testnet demo only. V3.3 is covered by 129/129 tests (54 contracts · 24 circuits · 13
-            zcash-core · 38 web); Astra BNB-2612-013 (vBNB) and BNB-2612-014 re-audit (stablecoin)
+            Testnet demo only. V3.3 is covered by 148/148 tests (70 contracts · 24 circuits · 13
+            zcash-core · 41 web); Astra BNB-2612-013 (vBNB) and BNB-2612-014 re-audit (stablecoin)
             both returned GO (0C/0H/0M/0L). Mainnet Phase-2 MPC remains required before real user
             funds.
           </p>
@@ -461,7 +461,7 @@ export function WhitepaperView() {
           <div className="paper-stat">
             <small>Live verification</small>
             <strong>33/33 checks</strong>
-            <small>Sourcify 6/6 + 4/4 exact_match · V3.3 Chain 97 · 129/129 tests.</small>
+            <small>Sourcify 6/6 + 4/4 exact_match · V3.3 Chain 97 · 148/148 tests.</small>
           </div>
         </dl>
       </header>

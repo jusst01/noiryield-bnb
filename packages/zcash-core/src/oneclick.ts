@@ -15,6 +15,7 @@ export interface OneClickQuoteInput {
   swapType?: 'EXACT_INPUT' | 'EXACT_OUTPUT';
   slippageToleranceBps?: number;
   deadlineIso?: string;
+  originAsset?: string;
   destinationAsset?: string;
 }
 
@@ -33,6 +34,7 @@ export function buildOneClickQuoteRequest(
     swapType = 'EXACT_INPUT',
     slippageToleranceBps = 100,
     deadlineIso,
+    originAsset: customOriginAsset,
     destinationAsset,
   } = input;
 
@@ -54,7 +56,8 @@ export function buildOneClickQuoteRequest(
   }
 
   const originAsset =
-    direction === 'ZEC_TO_BNB' ? ONECLICK_ASSETS.ZEC : ONECLICK_ASSETS.BNB;
+    customOriginAsset ??
+    (direction === 'ZEC_TO_BNB' ? ONECLICK_ASSETS.ZEC : ONECLICK_ASSETS.BNB);
   const resolvedDestinationAsset =
     destinationAsset ??
     (direction === 'ZEC_TO_BNB' ? ONECLICK_ASSETS.BNB : ONECLICK_ASSETS.ZEC);

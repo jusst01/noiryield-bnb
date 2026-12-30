@@ -177,7 +177,7 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
             <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
               Reuses the exact same BN254 Groth16 circuits &amp; verifiers as the BNB vault for
               BEP-20 stablecoins — closing the biggest economic gap (Mainnet Venus{' '}
-              <strong>vUSDC 3.77%</strong> / <strong>vUSDT 3.54%</strong> vs 0.018% vBNB, ~49–52d
+              <strong>vUSDC 2.74% live (3.73% 90d)</strong> / <strong>vUSDT 2.54% live (3.51% 90d)</strong> vs ~0.017% vBNB · spread ~0.8–1.2%
               breakeven at 50 bps relayer fee).
             </p>
           </div>

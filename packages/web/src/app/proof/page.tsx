@@ -166,7 +166,7 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>129 / 129 PASS</strong>
+              <strong>148 / 148 PASS</strong>
               <small>54 Solidity · 24 Circom · 13 Zcash · 38 Web.</small>
             </div>
             <div className="paper-stat">
@@ -253,8 +253,31 @@ export default function ProofLedgerPage() {
           <h2>NoirYieldERC20Vault &amp; BSC Mainnet fork proof</h2>
           <p>
             Reuses the exact same Groth16 circuits &amp; verifiers from Chain 97 for BEP-20
-            stablecoins so holders can access Venus <strong>vUSDC (~3.77% APY)</strong> and{' '}
-            <strong>vUSDT (~3.54% APY)</strong> (~49–52d breakeven at 50 bps fee). Replay the
+            stablecoins so holders can access Venus{' '}
+            <strong>
+              vUSDC (
+              {leakageData.yieldComparison.mainnetBenchmarks
+                .find((b) => b.key === 'vUSDC')
+                ?.latestApyPct.toFixed(2)}
+              % live /{' '}
+              {leakageData.yieldComparison.mainnetBenchmarks
+                .find((b) => b.key === 'vUSDC')
+                ?.avg90dApyPct.toFixed(2)}
+              % 90d avg)
+            </strong>{' '}
+            and{' '}
+            <strong>
+              vUSDT (
+              {leakageData.yieldComparison.mainnetBenchmarks
+                .find((b) => b.key === 'vUSDT')
+                ?.latestApyPct.toFixed(2)}
+              % live /{' '}
+              {leakageData.yieldComparison.mainnetBenchmarks
+                .find((b) => b.key === 'vUSDT')
+                ?.avg90dApyPct.toFixed(2)}
+              % 90d avg)
+            </strong>{' '}
+            plus instant-redeem ERC-4626 adapters (e.g. 0xbow <code>ppUSDT</code>). Replay the
             live BSC Mainnet fork proof with zero keys:{' '}
             <CopyValue value={forkData.replayCommand} label="mainnet fork replay command" />
           </p>
@@ -523,12 +546,10 @@ export default function ProofLedgerPage() {
             <a href={mainnetBridgeData.noirWalletLendingSnapshot.sourceUrl} target="_blank" rel="noreferrer">
               app.zknoir.com/lending
             </a>{' '}
-            shows <strong>{mainnetBridgeData.noirWalletLendingSnapshot.zecSupplied} ({mainnetBridgeData.noirWalletLendingSnapshot.zecSuppliedUsd})</strong>{' '}
-            supplied at <strong>{mainnetBridgeData.noirWalletLendingSnapshot.zecSupplyApyDisplay}</strong> APY
-            (only {mainnetBridgeData.noirWalletLendingSnapshot.zecBorrowed} / {mainnetBridgeData.noirWalletLendingSnapshot.zecUtilizationPct}% borrowed,
-            NoirWallet extension displays <code>Lending APR {mainnetBridgeData.noirWalletLendingSnapshot.noirWalletExtensionAprDisplay}</code>).
-            NoirYield complements NoirWallet with a BNB Chain Venus stablecoin yield rail ({' '}
-            <strong>3.54%–3.77%</strong>, <strong>&gt;350×</strong> higher) without EOA balance doxxing.
+            (NEAR / Rhea Lending) shows{' '}
+            <strong>{mainnetBridgeData.noirWalletLendingSnapshot.zecSupplied} ({mainnetBridgeData.noirWalletLendingSnapshot.zecSuppliedUsd})</strong>{' '}
+            native ZEC supplied at <strong>{mainnetBridgeData.noirWalletLendingSnapshot.zecSupplyApyDisplay}</strong> APY
+            ({mainnetBridgeData.noirWalletLendingSnapshot.zecUtilizationPct}% util), while its stablecoin markets pay higher variable rates (~7.85% USDC / ~9.86% USDT at 83–85% utilization, observed 30 Dec 2026) publicly tied to <code>lendingPubkey</code> on NEAR. NoirYield targets <strong>BNB Chain</strong> directly with private UTXO positions, CREATE2 auto-deposit, partial harvest back to <code>u1…</code>, and Groth16 tax proofs.
           </p>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
             Sample Mainnet Mint TX:{' '}

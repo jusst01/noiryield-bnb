@@ -7,10 +7,12 @@ import { AnimatedNumber } from '@/components/ui/primitives';
 import { JourneySimulator } from './JourneySimulator';
 import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
 
-const vUsdcApy =
-  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC')?.avg90dApyPct ?? 3.731;
-const vUsdtApy =
-  leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT')?.avg90dApyPct ?? 3.508;
+const vUsdcBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC');
+const vUsdtBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT');
+const vUsdcLive = vUsdcBench?.latestApyPct ?? 2.74;
+const vUsdtLive = vUsdtBench?.latestApyPct ?? 2.54;
+const vUsdcApy = vUsdcBench?.avg90dApyPct ?? 3.73;
+const vUsdtApy = vUsdtBench?.avg90dApyPct ?? 3.51;
 
 export function HeroSection() {
   const { telemetry, vaultConfig } = useNoirYield();
@@ -24,26 +26,27 @@ export function HeroSection() {
         <div>
           <span className="hero-status-pill">
             <ShieldCheck size={14} aria-hidden="true" />
-            BSC Testnet 97 · Astra Audit GO · 129/129 Tests
+            Zcash Home · BNB Chain Yield Engine · Astra Audit GO
           </span>
-          <h1 id="overview-title">Private savings, real DeFi yield.</h1>
+          <h1 id="overview-title">Lock ZEC profits into private USD yield.</h1>
           <p className="dek">
-            Route shielded Zcash into Venus Protocol{' '}
-            <strong>USDC ({vUsdcApy.toFixed(2)}%)</strong>, <strong>USDT ({vUsdtApy.toFixed(2)}%)</strong>, or live{' '}
-            <strong>vBNB</strong> vaults. Harvest only the interest to a fresh wallet using an
-            in-browser Groth16 proof — your deposit stays hidden and compounding.
+            Bridge shielded ZEC straight into a <strong>CREATE2 auto-deposit vault</strong> on BNB
+            Chain — no idle EOA balance, no BNB gas needed. Earn Venus{' '}
+            <strong>USDC ({vUsdcLive.toFixed(2)}% live)</strong> or{' '}
+            <strong>USDT ({vUsdtLive.toFixed(2)}% live)</strong> privately, stream only the interest
+            back to shielded ZEC (<code>u1…</code>), and export ZK tax proofs anytime.
           </p>
           <div className="actions">
             <Link className="launch pressable" href="/app?tab=vault&demo=1">
               Try the 60s live flow <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <Link className="btn-outline pressable" href="/app?tab=bridge">
-              Bridge ZEC ↔ BNB/USDC
+              Private ZEC → Yield Zap
             </Link>
           </div>
           <p className="hero-hint">
-            No wallet or extension required for the testnet walkthrough. Real proofs run inside
-            your browser in seconds.
+            No wallet or extension required for the testnet walkthrough. While parked in USDC/USDT,
+            principal is USD-denominated (not ZEC) until withdrawn back to Zcash.
           </p>
         </div>
         <JourneySimulator apyPct={apyLive} apyError={Boolean(telemetry.error)} />
@@ -63,12 +66,12 @@ export function HeroSection() {
           </dd>
         </div>
         <div>
-          <dt>Mainnet fork stablecoin yield</dt>
-          <dd>{vUsdcApy.toFixed(2)}% vUSDC · {vUsdtApy.toFixed(2)}% vUSDT</dd>
+          <dt>Mainnet Venus stablecoin (live / 90d)</dt>
+          <dd>{vUsdcLive.toFixed(2)}% / {vUsdcApy.toFixed(2)}% vUSDC · {vUsdtLive.toFixed(2)}% / {vUsdtApy.toFixed(2)}% vUSDT</dd>
         </div>
         <div>
           <dt>Automated test suite</dt>
-          <dd>129 / 129 PASS</dd>
+          <dd>148 / 148 PASS</dd>
         </div>
         <div>
           <dt>Security &amp; Sourcify</dt>

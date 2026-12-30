@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
 import { buildOneClickQuoteRequest, type OneClickDirection } from '@noiryield/zcash-core';
 import { ONECLICK_API_BASE, ONECLICK_EXTENDED_ASSETS } from './vault-config';
+import { FixedWindowRateLimiter } from './relay-queue';
+import { getClientIp } from './judge-relay';
 
 export type ExtendedOneClickDirection =
   | 'ZEC_TO_BNB'
   | 'BNB_TO_ZEC'
   | 'ZEC_TO_USDC'
-  | 'ZEC_TO_USDT';
+  | 'ZEC_TO_USDT'
+  | 'USDC_TO_ZEC'
+  | 'USDT_TO_ZEC';
 
 const DIRECTION_MAP: Record<
   ExtendedOneClickDirection,
@@ -32,10 +36,23 @@ const DIRECTION_MAP: Record<
     originAsset: ONECLICK_EXTENDED_ASSETS.ZEC,
     destinationAsset: ONECLICK_EXTENDED_ASSETS.USDT,
   },
+  USDC_TO_ZEC: {
+    coreDirection: 'BNB_TO_ZEC',
+    originAsset: ONECLICK_EXTENDED_ASSETS.USDC,
+    destinationAsset: ONECLICK_EXTENDED_ASSETS.ZEC,
+  },
+  USDT_TO_ZEC: {
+    coreDirection: 'BNB_TO_ZEC',
+    originAsset: ONECLICK_EXTENDED_ASSETS.USDT,
+    destinationAsset: ONECLICK_EXTENDED_ASSETS.ZEC,
+  },
 };
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
 const PRICES_CACHE_TTL_MS = 60_000;
+const VALID_APP_FEE_RECIPIENT_RE = /^(0x[0-9a-f]{40}|[0-9a-f]{64}|[a-z0-9_-]+(\.[a-z0-9_-]+)+)$/;
+const quoteRateLimiter = new FixedWindowRateLimiter(30, 10 * 60 * 1000);
+const statusRateLimiter = new FixedWindowRateLimiter(60, 10 * 60 * 1000);
 let customFetch: typeof fetch | null = null;
 let pricesCache: {
   expiresAt: number;
@@ -54,6 +71,16 @@ export function setOneClickFetch(fn: typeof fetch): void {
 export function resetOneClickDeps(): void {
   customFetch = null;
   pricesCache = null;
+  quoteRateLimiter.reset();
+  statusRateLimiter.reset();
+}
+
+function normalizeAppFeeRecipient(raw: string): string | null {
+  const trimmed = raw.trim();
+  const normalized = trimmed.startsWith('0x') || trimmed.startsWith('0X')
+    ? trimmed.toLowerCase()
+    : trimmed;
+  return VALID_APP_FEE_RECIPIENT_RE.test(normalized) ? normalized : null;
 }
 
 function buildAuthHeaders(): Record<string, string> {
@@ -72,6 +99,14 @@ function clampErrorStatus(status: number): number {
 }
 
 export async function handleOneClickQuote(req: Request): Promise<Response> {
+  const clientIp = getClientIp(req);
+  if (!quoteRateLimiter.consume(clientIp).allowed) {
+    return NextResponse.json(
+      { error: 'RateLimitExceeded', message: 'Too many quote requests. Please wait before retrying.' },
+      { status: 429 },
+    );
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await req.json();
@@ -95,7 +130,7 @@ export async function handleOneClickQuote(req: Request): Promise<Response> {
     return NextResponse.json(
       {
         error: 'InvalidDirection',
-        message: 'direction must be one of: ZEC_TO_BNB, BNB_TO_ZEC, ZEC_TO_USDC, ZEC_TO_USDT.',
+        message: 'direction must be one of: ZEC_TO_BNB, BNB_TO_ZEC, ZEC_TO_USDC, ZEC_TO_USDT, USDC_TO_ZEC, USDT_TO_ZEC.',
       },
       { status: 400 },
     );
@@ -121,12 +156,45 @@ export async function handleOneClickQuote(req: Request): Promise<Response> {
       { status: 400 },
     );
   }
+  if (
+    body.slippageToleranceBps !== undefined &&
+    (typeof body.slippageToleranceBps !== 'number' ||
+      !Number.isInteger(body.slippageToleranceBps) ||
+      body.slippageToleranceBps < 0 ||
+      body.slippageToleranceBps > 10_000)
+  ) {
+    return NextResponse.json(
+      {
+        error: 'InvalidSlippageBps',
+        message: 'slippageToleranceBps must be an integer number between 0 and 10000.',
+      },
+      { status: 400 },
+    );
+  }
+  let validatedDeadlineIso: string | undefined;
+  if (body.deadlineIso !== undefined) {
+    if (typeof body.deadlineIso !== 'string' || !body.deadlineIso.trim()) {
+      return NextResponse.json(
+        { error: 'InvalidDeadlineIso', message: 'deadlineIso must be a valid future ISO-8601 date string.' },
+        { status: 400 },
+      );
+    }
+    const parsedTs = Date.parse(body.deadlineIso);
+    if (!Number.isFinite(parsedTs) || parsedTs <= Date.now()) {
+      return NextResponse.json(
+        { error: 'InvalidDeadlineIso', message: 'deadlineIso must be a valid future ISO-8601 date string.' },
+        { status: 400 },
+      );
+    }
+    validatedDeadlineIso = body.deadlineIso;
+  }
   const dry = body.dry === undefined ? true : body.dry;
   const swapType = body.swapType ?? 'EXACT_INPUT';
   const slippageToleranceBps =
-    body.slippageToleranceBps === undefined ? 100 : Number(body.slippageToleranceBps);
+    body.slippageToleranceBps === undefined ? 100 : body.slippageToleranceBps;
 
   let quotePayload: Record<string, unknown>;
+  let appFeeBps = 0;
   try {
     quotePayload = buildOneClickQuoteRequest({
       direction: mapped.coreDirection,
@@ -136,9 +204,22 @@ export async function handleOneClickQuote(req: Request): Promise<Response> {
       dry,
       swapType,
       slippageToleranceBps,
+      originAsset: mapped.originAsset,
       destinationAsset: mapped.destinationAsset,
-      deadlineIso: typeof body.deadlineIso === 'string' ? body.deadlineIso : undefined,
+      deadlineIso: validatedDeadlineIso,
     });
+    // Optional sustainable protocol revenue via official 1Click appFees (requires ONECLICK_JWT + valid recipient).
+    const feeRecipientRaw = process.env.ONECLICK_APP_FEE_RECIPIENT?.trim();
+    const feeBpsRaw = process.env.ONECLICK_APP_FEE_BPS?.trim();
+    const hasJwt = Boolean(process.env.ONECLICK_JWT?.trim());
+    const normalizedRecipient = feeRecipientRaw ? normalizeAppFeeRecipient(feeRecipientRaw) : null;
+    if (hasJwt && normalizedRecipient && feeBpsRaw && /^\d+$/.test(feeBpsRaw)) {
+      const parsedFeeBps = Number(feeBpsRaw);
+      if (parsedFeeBps >= 1 && parsedFeeBps <= 100) {
+        quotePayload.appFees = [{ recipient: normalizedRecipient, fee: parsedFeeBps }];
+        appFeeBps = parsedFeeBps;
+      }
+    }
   } catch (err) {
     return NextResponse.json(
       {
@@ -194,6 +275,7 @@ export async function handleOneClickQuote(req: Request): Promise<Response> {
         direction,
         originAsset: mapped.originAsset,
         destinationAsset: mapped.destinationAsset,
+        appFeeBps,
         upstreamStatus: upstreamRes.status,
         quote,
         raw: parsed,
@@ -212,6 +294,14 @@ export async function handleOneClickQuote(req: Request): Promise<Response> {
 }
 
 export async function handleOneClickStatus(req: Request): Promise<Response> {
+  const clientIp = getClientIp(req);
+  if (!statusRateLimiter.consume(clientIp).allowed) {
+    return NextResponse.json(
+      { error: 'RateLimitExceeded', message: 'Too many status requests. Please wait before retrying.' },
+      { status: 429 },
+    );
+  }
+
   const url = new URL(req.url);
   const depositAddress = url.searchParams.get('depositAddress')?.trim() ?? '';
   const depositMemo = url.searchParams.get('depositMemo')?.trim() ?? '';
@@ -294,7 +384,7 @@ export async function handleOneClickPrices(): Promise<Response> {
   try {
     const upstreamRes = await fetchImpl(`${ONECLICK_API_BASE}/tokens`, {
       method: 'GET',
-      headers: { accept: 'application/json' },
+      headers: buildAuthHeaders(),
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       cache: 'no-store',
     });
@@ -360,10 +450,12 @@ export async function handleOneClickPrices(): Promise<Response> {
       updatedAt,
       source: '1click.chaindefuser.com/v0/tokens' as const,
     };
-    pricesCache = {
-      expiresAt: now + PRICES_CACHE_TTL_MS,
-      payload,
-    };
+    if (zecPrice !== null && bnbPrice !== null) {
+      pricesCache = {
+        expiresAt: now + PRICES_CACHE_TTL_MS,
+        payload,
+      };
+    }
 
     return NextResponse.json(
       { ...payload, cached: false },
