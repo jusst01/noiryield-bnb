@@ -71,7 +71,7 @@ export default function OpenGraphImage() {
             fontSize: 20,
           }}
         >
-          <span>154/154 Tests · 13/13 Chain 56 Sourcify · Astra &amp; Carbon GO</span>
+          <span>154/154 Tests · 13/13 Chain 56 Sourcify · Zero-EOA CREATE2 · Groth16 ZK</span>
           <span style={{ color: '#EDF4F0' }}>noiryield-bnb-jusst.vercel.app</span>
         </div>
       </div>

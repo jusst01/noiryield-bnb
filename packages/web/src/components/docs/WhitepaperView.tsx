@@ -275,8 +275,8 @@ function ChapterVisual({ id }: { id: string }) {
           <code>vhUSDC</code> Liquidity Hub ERC-4626, <code>vUSDT</code> Core, <code>vhUSDT</code>{' '}
           Liquidity Hub ERC-4626) are live and <strong>13/13 Sourcify v2 exact_match</strong>,
           alongside the Chain 97 vBNB demo vault{' '}
-          <code>0xe2b691930A35b048123Bd388e26ced1341738F8D</code> (V3.2 FINAL, Astra
-          BNB-2612-013 GO) and Chain 97 dUSDC sandbox{' '}
+          <code>0xe2b691930A35b048123Bd388e26ced1341738F8D</code> (V3.2 FINAL, internal security
+          review: 0 open findings) and Chain 97 dUSDC sandbox{' '}
           <code>0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384</code>. Covered by 154/154 tests (70
           contracts · 24 circuits · 13 zcash-core · 47 web) and{' '}
           <code>docs/CIRCUIT-AUDIT.md</code>. Phase-2 Groth16 keys use a single-contributor beacon
@@ -341,9 +341,9 @@ function ChapterVisual({ id }: { id: string }) {
           <h3>Security disclosure for this deployment</h3>
           <p>
             Micro-beta pilot (Chain 56) + Testnet sandboxes (Chain 97). Covered by 154/154 tests
-            (70 contracts · 24 circuits · 13 zcash-core · 47 web); Astra BNB-2612-013 (vBNB) and
-            BNB-2612-014 re-audit (stablecoin) both returned GO (0C/0H/0M/0L). Mainnet Phase-2 MPC
-            remains required before accepting large TVL.
+            (70 contracts · 24 circuits · 13 zcash-core · 47 web); internal security review
+            (0 open findings, pending third-party external audit) on vBNB, stablecoin, and V4
+            Zap/ERC-4626 contracts. Mainnet Phase-2 MPC remains required before accepting large TVL.
           </p>
         </div>
       </>

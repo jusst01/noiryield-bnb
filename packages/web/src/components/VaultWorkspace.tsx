@@ -144,9 +144,9 @@ export function VaultWorkspace({
       ? 'vusdc-core'
       : poolParam === 'vusdt'
         ? 'vusdt-core'
-        : poolParam === 'vhusdt'
-          ? 'vhusdt-hub'
-          : 'vhusdc-hub';
+        : poolParam === 'vhusdc'
+          ? 'vhusdc-hub'
+          : 'vhusdt-hub';
 
   const [selectedPool, setSelectedPool] = useState<'MAINNET_USDC' | 'BNB' | 'DUSDC'>(initialPool);
   const [mainnetVaultId, setMainnetVaultId] = useState<MainnetVaultId>(initialMainnetVaultId);
@@ -1219,8 +1219,9 @@ export function VaultWorkspace({
                   )}
                 </div>
                 <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">{step.label}</p>
-                <p className="mt-1.5 text-[11px] leading-[1.35] text-[var(--accent-primary)]">
-                  {step.bscScanSees}
+                <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-[1.35] text-[var(--accent-primary)]">
+                  <EyeOff className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{step.bscScanSees}</span>
                 </p>
                 {step.detail && (
                   <p className="mt-1.5 text-xs leading-[1.45] text-[var(--text-secondary)]">
@@ -1506,6 +1507,24 @@ export function VaultWorkspace({
 
       {/* INTERACTIVE DEPOSIT & PARTIAL HARVEST / PRIVATE EXIT */}
       {vaultView === 'manual' && (
+      <div className="space-y-4">
+        {/* Compact Zero-EOA Privacy Route & Inline Note Backup Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3.5 py-2 text-[11px]">
+          <span className="font-mono text-[var(--text-primary)]">
+            NoirWallet (<code>u1…</code>) → 1Click → Ownerless CREATE2 Zap → Pooled Venus Vault ·{' '}
+            <strong className="text-[var(--status-verified-text)]">0 Personal EVM Address Touched</strong>
+          </span>
+          {notes.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="ny-btn ny-btn-secondary min-h-7 px-2.5 py-1 text-[11px]"
+            >
+              <Download className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+              <span>Export JSON Backup ({notes.length})</span>
+            </button>
+          )}
+        </div>
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Deposit Column */}
         <div className="ny-panel flex flex-col justify-between p-5 lg:col-span-5">
@@ -1851,6 +1870,7 @@ export function VaultWorkspace({
           </div>
         </div>
       </section>
+      </div>
       )}
 
       {/* BROWSER-RAM SHIELDED NOTE VAULT & BACKUP/RESTORE */}

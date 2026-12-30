@@ -7,6 +7,8 @@ import { AnimatedNumber } from '@/components/ui/primitives';
 import { JourneySimulator } from './JourneySimulator';
 import { VAULT_APY_CONSTANTS } from '@/config/deployments.v4';
 
+const vhUsdcBase = VAULT_APY_CONSTANTS.vhUSDC.basePct;
+const vhUsdtBase = VAULT_APY_CONSTANTS.vhUSDT.basePct;
 const vUsdcLive = VAULT_APY_CONSTANTS.vUSDC.livePct;
 const vUsdtLive = VAULT_APY_CONSTANTS.vUSDT.livePct;
 
@@ -22,7 +24,7 @@ export function HeroSection() {
         <div>
           <span className="hero-status-pill">
             <ShieldCheck size={14} aria-hidden="true" />
-            Zcash Home · BNB Chain Yield Engine · Astra Audit GO
+            Zcash Home · BNB Chain Yield Engine · 13/13 Sourcify Verified
           </span>
           <h1 id="overview-title">Lock ZEC profits into private USD yield.</h1>
           <p className="dek">
@@ -37,7 +39,7 @@ export function HeroSection() {
               Try the 60s live flow <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <Link className="btn-outline pressable" href="/app?tab=bridge">
-              Private ZEC Zap (Zero-EOA)
+              Zap ZEC → Private Yield
             </Link>
           </div>
           <p className="hero-hint">
@@ -63,7 +65,7 @@ export function HeroSection() {
         </div>
         <div>
           <dt>Mainnet Venus stablecoins (Chain 56)</dt>
-          <dd>vhUSDC ~4.29% · vUSDC {vUsdcLive.toFixed(2)}% · vUSDT {vUsdtLive.toFixed(2)}% · vhUSDT ~2.52%</dd>
+          <dd>vhUSDC ~{vhUsdcBase.toFixed(2)}% · vUSDC {vUsdcLive.toFixed(2)}% · vUSDT {vUsdtLive.toFixed(2)}% · vhUSDT ~{vhUsdtBase.toFixed(2)}%</dd>
         </div>
         <div>
           <dt>Automated test suite</dt>
@@ -77,7 +79,7 @@ export function HeroSection() {
                 13/13 Mainnet · 6/6+4/4 Testnet
               </a>
             ) : (
-              '13/13 Mainnet · Astra GO'
+              '13/13 Mainnet · Sourcify exact_match'
             )}
           </dd>
         </div>

@@ -112,8 +112,9 @@ const MAINNET_NOTES_STORAGE_KEY = 'noiryield_mainnet_notes_v1';
 
 const mainnetPublicClient = createPublicClient({
   chain: bsc,
+  batch: { multicall: true },
   transport: fallback(
-    BSC_MAINNET_RPC_FALLBACKS.map((url) => http(url, { retryCount: 1, timeout: 10_000 })),
+    BSC_MAINNET_RPC_FALLBACKS.map((url) => http(url, { retryCount: 2, timeout: 10_000 })),
   ),
 });
 
@@ -200,7 +201,7 @@ function decodeDepositEventFromLogs(
 }
 
 export function MainnetDualVaultPanel({
-  initialVaultId = 'vhusdc-hub',
+  initialVaultId = 'vhusdt-hub',
   onJumpToBridge,
 }: {
   initialVaultId?: MainnetVaultId;
@@ -315,9 +316,9 @@ export function MainnetDualVaultPanel({
   const loadAllVaultStats = useCallback(async () => {
     setStatsLoading(true);
     try {
-      const entries = await Promise.all(
+      const vaultResults = await Promise.allSettled(
         allVaults.map(async (v) => {
-          const [managed, shares, priceRay, nextIdx, residue] = await Promise.all([
+          const [managedR, sharesR, priceR, nextIdxR, residueR] = await Promise.allSettled([
             mainnetPublicClient.readContract({
               address: v.vaultAddress,
               abi: NOIR_YIELD_ERC20_VAULT_ABI,
@@ -344,72 +345,82 @@ export function MainnetDualVaultPanel({
               functionName: 'protocolResidue',
             }),
           ]);
+          const managed = managedR.status === 'fulfilled' ? managedR.value : null;
+          const shares = sharesR.status === 'fulfilled' ? sharesR.value : null;
+          const priceRay = priceR.status === 'fulfilled' ? priceR.value : null;
+          const nextIdx = nextIdxR.status === 'fulfilled' ? nextIdxR.value : null;
+          const residue = residueR.status === 'fulfilled' ? residueR.value : null;
+          if (managed === null && shares === null && priceRay === null && nextIdx === null) {
+            return null;
+          }
           return [
             v.id,
             {
-              totalManaged: Number(formatEther(managed)).toFixed(4),
-              totalShares: shares.toString(),
-              sharePriceX: (Number(priceRay) / 1e27).toFixed(6),
-              nextLeafIndex: Number(nextIdx),
-              residueWei: residue.toString(),
+              totalManaged: managed !== null ? Number(formatEther(managed)).toFixed(4) : '0.0000',
+              totalShares: shares !== null ? shares.toString() : '0',
+              sharePriceX: priceRay !== null ? (Number(priceRay) / 1e27).toFixed(6) : '1.000000',
+              nextLeafIndex: nextIdx !== null ? Number(nextIdx) : 0,
+              residueWei: residue !== null ? residue.toString() : '0',
             } satisfies VaultLiveStats,
           ] as const;
         }),
       );
       const next: Partial<Record<MainnetVaultId, VaultLiveStats>> = {};
-      for (const [id, data] of entries) next[id] = data;
-      setStatsByVault(next);
+      for (const r of vaultResults) {
+        if (r.status === 'fulfilled' && r.value) {
+          next[r.value[0]] = r.value[1];
+        }
+      }
+      if (Object.keys(next).length > 0) {
+        setStatsByVault((prev) => ({ ...prev, ...next }));
+      }
 
       // Fetch live Venus Liquidity Hub breakdown directly from stateless HubLens on Chain 56
       const hubVaults = allVaults.filter((v) => v.riskTier === 'Auto-Routed');
-      const lensResults = await Promise.all(
+      const lensResults = await Promise.allSettled(
         hubVaults.map(async (hv) => {
-          try {
-            const [apyBps, maxDep, breakdown] = await Promise.all([
-              mainnetPublicClient.readContract({
-                address: VENUS_MAINNET_HUB_LENS,
-                abi: VENUS_HUB_LENS_ABI,
-                functionName: 'spotAPYBps',
-                args: [hv.yieldToken],
-              }),
-              mainnetPublicClient.readContract({
-                address: VENUS_MAINNET_HUB_LENS,
-                abi: VENUS_HUB_LENS_ABI,
-                functionName: 'maxDeposit',
-                args: [hv.yieldToken],
-              }),
-              mainnetPublicClient.readContract({
-                address: VENUS_MAINNET_HUB_LENS,
-                abi: VENUS_HUB_LENS_ABI,
-                functionName: 'depositCapacityBreakdown',
-                args: [hv.yieldToken],
-              }),
-            ]);
-            const [yieldGroups, capacities] = breakdown;
-            const groups = yieldGroups.map((addr, idx) => ({
-              address: addr,
-              capacityFormatted: Number(formatEther(capacities[idx] ?? 0n)).toLocaleString('en-US', {
+          const [apyBps, maxDep, breakdown] = await Promise.all([
+            mainnetPublicClient.readContract({
+              address: VENUS_MAINNET_HUB_LENS,
+              abi: VENUS_HUB_LENS_ABI,
+              functionName: 'spotAPYBps',
+              args: [hv.yieldToken],
+            }),
+            mainnetPublicClient.readContract({
+              address: VENUS_MAINNET_HUB_LENS,
+              abi: VENUS_HUB_LENS_ABI,
+              functionName: 'maxDeposit',
+              args: [hv.yieldToken],
+            }),
+            mainnetPublicClient.readContract({
+              address: VENUS_MAINNET_HUB_LENS,
+              abi: VENUS_HUB_LENS_ABI,
+              functionName: 'depositCapacityBreakdown',
+              args: [hv.yieldToken],
+            }),
+          ]);
+          const [yieldGroups, capacities] = breakdown;
+          const groups = yieldGroups.map((addr, idx) => ({
+            address: addr,
+            capacityFormatted: Number(formatEther(capacities[idx] ?? 0n)).toLocaleString('en-US', {
+              maximumFractionDigits: 0,
+            }),
+          }));
+          return [
+            hv.id,
+            {
+              spotApyPct: Number(apyBps) / 100,
+              maxDepositFormatted: Number(formatEther(maxDep)).toLocaleString('en-US', {
                 maximumFractionDigits: 0,
               }),
-            }));
-            return [
-              hv.id,
-              {
-                spotApyPct: Number(apyBps) / 100,
-                maxDepositFormatted: Number(formatEther(maxDep)).toLocaleString('en-US', {
-                  maximumFractionDigits: 0,
-                }),
-                groups,
-              } satisfies HubLensTelemetry,
-            ] as const;
-          } catch {
-            return null;
-          }
+              groups,
+            } satisfies HubLensTelemetry,
+          ] as const;
         }),
       );
       const nextLens: Partial<Record<MainnetVaultId, HubLensTelemetry>> = {};
       for (const item of lensResults) {
-        if (item) nextLens[item[0]] = item[1];
+        if (item.status === 'fulfilled') nextLens[item.value[0]] = item.value[1];
       }
       if (Object.keys(nextLens).length > 0) {
         setHubLensByVault((prev) => ({ ...prev, ...nextLens }));
@@ -418,7 +429,7 @@ export function MainnetDualVaultPanel({
       if (evmAddress) {
         const usdcAddr = allVaults.find((v) => v.assetSymbol === 'USDC')?.asset;
         const usdtAddr = allVaults.find((v) => v.assetSymbol === 'USDT')?.asset;
-        const [usdcBal, usdtBal] = await Promise.all([
+        const [usdcBalR, usdtBalR] = await Promise.allSettled([
           usdcAddr
             ? mainnetPublicClient.readContract({
                 address: usdcAddr,
@@ -436,6 +447,8 @@ export function MainnetDualVaultPanel({
               })
             : Promise.resolve(null),
         ]);
+        const usdcBal = usdcBalR.status === 'fulfilled' ? usdcBalR.value : null;
+        const usdtBal = usdtBalR.status === 'fulfilled' ? usdtBalR.value : null;
         setUserTokenBalances({
           USDC: usdcBal !== null ? Number(formatEther(usdcBal)).toFixed(4) : null,
           USDT: usdtBal !== null ? Number(formatEther(usdtBal)).toFixed(4) : null,
@@ -1266,28 +1279,21 @@ export function MainnetDualVaultPanel({
     BigInt(prediction.usdcBalanceWei) >= BigInt(prediction.zapParams.minAmount);
 
   return (
-    <div className="space-y-5">
-      {/* MICRO-BETA BANNER */}
-      <div className="ny-amber-callout flex flex-wrap items-start justify-between gap-3 rounded-xl px-4 py-3 text-xs">
-        <div className="flex items-start gap-2.5">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div>
-            <strong className="block text-[var(--text-primary)]">
-              BSC Mainnet Micro-Beta (Chain 56) — Single-Contributor Phase-2 Beacon
-            </strong>
-            <span className="text-[var(--text-secondary)]">
-              All 4 stablecoin vaults (<strong>USDC &amp; USDT · Venus Core + Liquidity Hub</strong>)
-              are live and <strong>Sourcify v2 exact_match</strong> (13/13 Chain 56 contracts).
-              Groth16 proving keys currently use a single-contributor Phase-2 beacon pending
-              community MPC ceremony — keep pilot tests small (<strong>$5–$50</strong>).
-            </span>
-          </div>
-        </div>
+    <div className="space-y-4">
+      {/* COMPACT 1-LINE MICRO-BETA STRIP */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)] px-3.5 py-2 text-[11px]">
+        <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+          <AlertTriangle size={13} className="shrink-0 text-[var(--accent-zcash)]" aria-hidden="true" />
+          <span>
+            <strong className="text-[var(--text-primary)]">Chain 56 Micro-Beta</strong> · 13/13 Sourcify{' '}
+            <code>exact_match</code> · Single-contributor Phase-2 beacon · Pilot $5–$50
+          </span>
+        </span>
         <Link
           href="/proof#mainnet-microbeta"
           className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--accent-zcash)] hover:underline"
         >
-          Inspect 13/13 proofs <ArrowRight size={13} aria-hidden="true" />
+          Proofs <ArrowRight size={12} aria-hidden="true" />
         </Link>
       </div>
 
@@ -1388,84 +1394,6 @@ export function MainnetDualVaultPanel({
             </button>
           );
         })}
-      </div>
-
-      {/* HONEST RISK DISCLOSURE STRIP (expanded cleanly for vhUSDC) */}
-      <div
-        className={`rounded-xl border px-4 py-3 text-xs ${
-          activeVault.riskTier === 'Auto-Routed'
-            ? 'border-[var(--accent-zcash-border)] bg-[var(--accent-zcash-bg)]'
-            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-            <ShieldAlert size={14} aria-hidden="true" />
-            <span>
-              {activeVault.shortLabel} Risk &amp; Architecture Disclosure
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-[11px]">
-            <a
-              href={`${activeVault.explorerUrl}/address/${activeVault.vaultAddress}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
-            >
-              Vault <ExternalLink size={11} />
-            </a>
-            <a
-              href={`${activeVault.explorerUrl}/address/${activeVault.adapterAddress}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
-            >
-              Adapter <ExternalLink size={11} />
-            </a>
-            <a
-              href={`${activeVault.explorerUrl}/address/${activeVault.yieldToken}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
-            >
-              {activeVault.yieldTokenSymbol} <ExternalLink size={11} />
-            </a>
-          </div>
-        </div>
-        <ul className="mt-2 list-disc space-y-1 pl-4 text-[var(--text-secondary)]">
-          {activeVault.riskBullets.map((b) => (
-            <li key={b}>{b}</li>
-          ))}
-        </ul>
-        {activeVault.riskTier === 'Auto-Routed' && hubLensByVault[activeVault.id] && (
-          <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-[11px]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="text-[var(--text-primary)]">
-                Live Venus HubLens Breakdown (<code>{shortHex(VENUS_MAINNET_HUB_LENS, 6, 4)}</code>)
-              </strong>
-              <span className="font-mono text-[var(--status-verified-text)]">
-                Spot Base: {hubLensByVault[activeVault.id]!.spotApyPct.toFixed(2)}% · Max Deposit: $
-                {hubLensByVault[activeVault.id]!.maxDepositFormatted}
-              </span>
-            </div>
-            <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
-              {hubLensByVault[activeVault.id]!.groups.map((g, i) => (
-                <a
-                  key={g.address}
-                  href={`${activeVault.explorerUrl}/address/${g.address}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-1.5 font-mono text-[10px] hover:border-[var(--accent-primary)]"
-                >
-                  <span className="block text-[var(--text-muted)]">
-                    Yield Group #{i + 1} · {shortHex(g.address, 6, 4)}
-                  </span>
-                  <strong className="text-[var(--text-primary)]">Cap: ${g.capacityFormatted}</strong>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* INNER WORKSPACE PANEL */}
@@ -1570,15 +1498,95 @@ export function MainnetDualVaultPanel({
           </div>
         </div>
 
-        <details className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3.5 py-2 text-xs">
+        {/* COMPACT 1-LINE ZERO-EOA ROUTE PILL */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3 py-1.5 text-[11px]">
+          <span className="font-mono text-[var(--text-primary)]">
+            NoirWallet (<code>u1…</code>) → 1Click → Ownerless CREATE2 Zap → Pooled {activeVault.yieldTokenSymbol} Vault
+          </span>
+          <span className="font-semibold text-[var(--status-verified-text)]">
+            0 Personal EVM Address Touched
+          </span>
+        </div>
+
+        {/* CONSOLIDATED COLLAPSIBLE DRAWER: RISK, HUBLENS, PRIVACY X-RAY & CONTRACTS */}
+        <details className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3.5 py-2 text-xs">
           <summary className="cursor-pointer font-medium text-[var(--text-secondary)]">
-            Protocol &amp; Contract Details ({activeVault.shortLabel})
+            Details, Risk, HubLens &amp; Privacy X-Ray ({activeVault.shortLabel})
           </summary>
-          <div className="mt-2 grid gap-1.5 font-mono text-[11px] text-[var(--text-muted)] sm:grid-cols-2">
-            <div>Quarantined Residue: <strong className="text-[var(--text-primary)]">{activeStats ? `${activeStats.residueWei} wei` : '—'}</strong></div>
-            <div>Adapter: <code>{activeVault.adapterType}</code> ({shortHex(activeVault.adapterAddress, 8, 6)})</div>
-            <div>Vault: <code>{activeVault.vaultAddress}</code></div>
-            <div>DOMAIN: <code>{shortHex(activeVault.domain, 10, 6)}</code></div>
+          <div className="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+            {/* Risk Bullets */}
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <strong className="inline-flex items-center gap-1 text-[var(--text-primary)]">
+                  <ShieldAlert size={13} aria-hidden="true" /> Risk &amp; Architecture Notes
+                </strong>
+                <div className="flex items-center gap-3">
+                  <a href={`${activeVault.explorerUrl}/address/${activeVault.vaultAddress}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline">Vault <ExternalLink size={11} /></a>
+                  <a href={`${activeVault.explorerUrl}/address/${activeVault.adapterAddress}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline">Adapter <ExternalLink size={11} /></a>
+                  <a href={`${activeVault.explorerUrl}/address/${activeVault.yieldToken}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline">{activeVault.yieldTokenSymbol} <ExternalLink size={11} /></a>
+                </div>
+              </div>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-[var(--text-secondary)]">
+                {activeVault.riskBullets.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Live Venus HubLens Breakdown (Auto-Routed Hubs) */}
+            {activeVault.riskTier === 'Auto-Routed' && hubLensByVault[activeVault.id] && (
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-[var(--text-primary)]">
+                    Live Venus HubLens Breakdown (<code>{shortHex(VENUS_MAINNET_HUB_LENS, 6, 4)}</code>)
+                  </strong>
+                  <span className="font-mono text-[var(--status-verified-text)]">
+                    Spot Base: {hubLensByVault[activeVault.id]!.spotApyPct.toFixed(2)}% · Max Deposit: $
+                    {hubLensByVault[activeVault.id]!.maxDepositFormatted}
+                  </span>
+                </div>
+                <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
+                  {hubLensByVault[activeVault.id]!.groups.map((g, i) => (
+                    <a
+                      key={g.address}
+                      href={`${activeVault.explorerUrl}/address/${g.address}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-1.5 font-mono text-[10px] hover:border-[var(--accent-primary)]"
+                    >
+                      <span className="block text-[var(--text-muted)]">
+                        Yield Group #{i + 1} · {shortHex(g.address, 6, 4)}
+                      </span>
+                      <strong className="text-[var(--text-primary)]">Cap: ${g.capacityFormatted}</strong>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Direct Bridge vs Zero-EOA Privacy X-Ray */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-[11px]">
+                <strong className="block text-[var(--status-danger-text)]">Direct Bridge → MetaMask (Exposed)</strong>
+                <span className="text-[var(--text-secondary)]">
+                  0x wallet, exact balance, deposit timing, Venus strategy &amp; BNB gas funding source all public on BscScan.
+                </span>
+              </div>
+              <div className="rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3 py-2 text-[11px]">
+                <strong className="block text-[var(--status-verified-text)]">NoirYield Zero-EOA CREATE2 + Pooled Vault</strong>
+                <span className="text-[var(--text-secondary)]">
+                  0 personal EVM address on entry &amp; exit · pooled shares · gasless relayer (50 bps) · unlinked exit to fresh <code>u1…</code>.
+                </span>
+              </div>
+            </div>
+
+            {/* Contract Details */}
+            <div className="grid gap-1.5 font-mono text-[11px] text-[var(--text-muted)] sm:grid-cols-2">
+              <div>Quarantined Residue: <strong className="text-[var(--text-primary)]">{activeStats ? `${activeStats.residueWei} wei` : '—'}</strong></div>
+              <div>Adapter: <code>{activeVault.adapterType}</code> ({shortHex(activeVault.adapterAddress, 8, 6)})</div>
+              <div>Vault: <code>{activeVault.vaultAddress}</code></div>
+              <div>DOMAIN: <code>{shortHex(activeVault.domain, 10, 6)}</code></div>
+            </div>
           </div>
         </details>
 
@@ -1610,27 +1618,6 @@ export function MainnetDualVaultPanel({
 
         {/* TAB 1: ZEC AUTO-ZAP (CREATE2) */}
         {innerMode === 'zap' && (
-          <>
-          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 text-[11px]">
-              <strong className="block text-[var(--status-danger-text)]">
-                Direct Bridge → MetaMask (Exposed)
-              </strong>
-              <span className="text-[var(--text-secondary)]">
-                0x wallet, exact balance, deposit timing, Venus strategy &amp; BNB gas funding
-                source all permanently public on BscScan.
-              </span>
-            </div>
-            <div className="rounded-xl border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3.5 py-2.5 text-[11px]">
-              <strong className="block text-[var(--status-verified-text)]">
-                NoirYield Zero-EOA CREATE2 + Pooled ZK Vault
-              </strong>
-              <span className="text-[var(--text-secondary)]">
-                0 personal EVM address on entry &amp; exit · pooled shares · gasless relayer
-                (50 bps) · Groth16 unlinked return to fresh <code>u1…</code>.
-              </span>
-            </div>
-          </div>
           <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Step 1 + Step 2 */}
             <div className="space-y-4">
@@ -1938,7 +1925,6 @@ export function MainnetDualVaultPanel({
               </div>
             </div>
           </div>
-          </>
         )}
 
         {/* TAB 2: DIRECT BSC MAINNET USDC */}

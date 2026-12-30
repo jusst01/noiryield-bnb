@@ -28,6 +28,7 @@ import { bsc } from 'viem/chains';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { PlainIntro } from '@/components/ui/primitives';
 import {
+  BSC_MAINNET_CHAIN_ID,
   BSC_MAINNET_RPC_FALLBACKS,
   BSC_TESTNET_CHAIN_ID,
   DEPLOYMENTS_V4,
@@ -35,6 +36,23 @@ import {
   NOIR_YIELD_VAULT_ABI,
   NOIR_YIELD_ZAP_FACTORY_ABI,
 } from '@/lib/vault-config';
+
+const AUDIT_TARGETS = [
+  { id: 'testnet-vbnb', label: 'Chain 97 · vBNB Demo', chainId: BSC_TESTNET_CHAIN_ID, vaultAddress: null as `0x${string}` | null },
+  { id: 'vhusdt-hub', label: 'Chain 56 · vhUSDT Hub', chainId: BSC_MAINNET_CHAIN_ID, vaultAddress: DEPLOYMENTS_V4.vaults['vhusdt-hub'].vault.address },
+  { id: 'vusdt-core', label: 'Chain 56 · vUSDT Core', chainId: BSC_MAINNET_CHAIN_ID, vaultAddress: DEPLOYMENTS_V4.vaults['vusdt-core'].vault.address },
+  { id: 'vhusdc-hub', label: 'Chain 56 · vhUSDC Hub', chainId: BSC_MAINNET_CHAIN_ID, vaultAddress: DEPLOYMENTS_V4.vaults['vhusdc-hub'].vault.address },
+  { id: 'vusdc-core', label: 'Chain 56 · vUSDC Core', chainId: BSC_MAINNET_CHAIN_ID, vaultAddress: DEPLOYMENTS_V4.vaults['vusdc-core'].vault.address },
+] as const;
+
+type AuditTargetId = (typeof AUDIT_TARGETS)[number]['id'];
+
+const auditMainnetClient = createPublicClient({
+  chain: bsc,
+  transport: fallback(
+    BSC_MAINNET_RPC_FALLBACKS.map((url) => http(url, { retryCount: 1, timeout: 10_000 })),
+  ),
+});
 import mainnet1ClickProof from '../../../../evidence/mainnet-1click-proof.json';
 import {
   createShieldedNote,
@@ -84,7 +102,16 @@ export function ViewingKeyAuditTab() {
   } = useNoirYield();
 
   const [auditView, setAuditView] = useState<'prove' | 'inspect'>('prove');
+  const [auditTargetId, setAuditTargetId] = useState<AuditTargetId>('testnet-vbnb');
   const [ephemeralPreviewNote, setEphemeralPreviewNote] = useState<ShieldedNote | null>(null);
+
+  const selectedAuditTarget = useMemo(() => {
+    const t = AUDIT_TARGETS.find((x) => x.id === auditTargetId) ?? AUDIT_TARGETS[0];
+    return {
+      ...t,
+      resolvedVault: t.vaultAddress ?? vaultConfig.vaultAddress ?? null,
+    };
+  }, [auditTargetId, vaultConfig.vaultAddress]);
 
   const targetNote: ShieldedNote | null = useMemo(() => {
     const picked = notes.find((n) => n.id === selectedNoteId);
@@ -171,11 +198,23 @@ export function ViewingKeyAuditTab() {
       setLastAuditProof(result);
 
       let onChainVerified: boolean | null = null;
-      if (telemetry.vault.deployed && vaultConfig.vaultAddress) {
+      const targetVaultAddr = selectedAuditTarget.resolvedVault;
+      const shouldVerifyOnChain =
+        selectedAuditTarget.chainId === BSC_MAINNET_CHAIN_ID
+          ? Boolean(targetVaultAddr)
+          : Boolean(telemetry.vault.deployed && targetVaultAddr);
+
+      if (shouldVerifyOnChain && targetVaultAddr) {
+        const readClient =
+          selectedAuditTarget.chainId === BSC_MAINNET_CHAIN_ID ? auditMainnetClient : publicClient;
+        const targetAbi =
+          selectedAuditTarget.chainId === BSC_MAINNET_CHAIN_ID
+            ? NOIR_YIELD_ERC20_VAULT_ABI
+            : NOIR_YIELD_VAULT_ABI;
         const [verified, isSpent] = await Promise.all([
-          publicClient.readContract({
-            address: vaultConfig.vaultAddress,
-            abi: NOIR_YIELD_VAULT_ABI,
+          readClient.readContract({
+            address: targetVaultAddr,
+            abi: targetAbi,
             functionName: 'verifyAuditDisclosure',
             args: [
               result.calldata.a,
@@ -187,9 +226,9 @@ export function ViewingKeyAuditTab() {
               note.shares,
             ],
           }),
-          publicClient.readContract({
-            address: vaultConfig.vaultAddress,
-            abi: NOIR_YIELD_VAULT_ABI,
+          readClient.readContract({
+            address: targetVaultAddr,
+            abi: targetAbi,
             functionName: 'nullifierSpent',
             args: [note.nullifierHash],
           }),
@@ -236,8 +275,9 @@ export function ViewingKeyAuditTab() {
       const payload: AuditReceiptPayload = {
         v: 1,
         kind: 'NOIRYIELD_AUDIT_RECEIPT',
-        chainId: BSC_TESTNET_CHAIN_ID,
-        vaultAddress: vaultConfig.vaultAddress ?? '0x0000000000000000000000000000000000000000',
+        chainId: selectedAuditTarget.chainId,
+        vaultAddress:
+          selectedAuditTarget.resolvedVault ?? '0x0000000000000000000000000000000000000000',
         viewingKey: note.viewingKey.toString(),
         depositLeaf: note.leaf.toString(),
         nullifierHash: note.nullifierHash.toString(),
@@ -608,21 +648,41 @@ ${lastAuditReceipt.canonicalMessage}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleGenerateAuditProof()}
-            disabled={provingAudit}
-            className="ny-btn ny-btn-primary shrink-0 px-4 py-2.5 text-sm"
-          >
-            {provingAudit ? (
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-            ) : (
-              <Fingerprint className="h-4 w-4" strokeWidth={1.75} />
-            )}
-            <span>
-              {provingAudit ? 'Proving NoirYieldAudit…' : 'Generate NoirYieldAudit Groth16 Proof'}
-            </span>
-          </button>
+          <div className="flex flex-col gap-2 sm:items-end">
+            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <span>Target Vault:</span>
+              <select
+                value={auditTargetId}
+                onChange={(e) => {
+                  setAuditTargetId(e.target.value as AuditTargetId);
+                  setOnChainAuditResult(null);
+                }}
+                className="ny-input py-1.5 pl-2.5 pr-7 text-xs"
+                aria-label="Choose vault for on-chain audit verification"
+              >
+                {AUDIT_TARGETS.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => void handleGenerateAuditProof()}
+              disabled={provingAudit}
+              className="ny-btn ny-btn-primary shrink-0 px-4 py-2.5 text-sm"
+            >
+              {provingAudit ? (
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+              ) : (
+                <Fingerprint className="h-4 w-4" strokeWidth={1.75} />
+              )}
+              <span>
+                {provingAudit ? 'Proving NoirYieldAudit…' : 'Generate NoirYieldAudit Groth16 Proof'}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Note selector bar */}
@@ -757,7 +817,7 @@ ${lastAuditReceipt.canonicalMessage}
                   </div>
                   {onChainAuditResult?.checked ? (
                     <p className="mt-1 font-mono text-[11px]">
-                      On-chain NoirYieldVault.verifyAuditDisclosure():{' '}
+                      On-chain {selectedAuditTarget.label} verifyAuditDisclosure():{' '}
                       <strong>{String(onChainAuditResult.verified)}</strong> · nullifierSpent:{' '}
                       <strong>{String(onChainAuditResult.nullifierSpent)}</strong>
                     </p>

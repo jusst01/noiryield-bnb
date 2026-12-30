@@ -232,7 +232,7 @@ export function VaultDirectorySection() {
               </td>
               <td>
                 <span className="ny-badge ny-badge-verified">
-                  <ShieldCheck size={12} aria-hidden="true" /> Astra GO · 6/6 Sourcify
+                  <ShieldCheck size={12} aria-hidden="true" /> 6/6 Sourcify · 6/6 Attack Lab
                 </span>
               </td>
               <td className="text-right">

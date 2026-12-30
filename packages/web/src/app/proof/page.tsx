@@ -218,9 +218,9 @@ export default function ProofLedgerPage() {
               <small>70 Solidity · 24 Circom · 13 Zcash · 47 Web.</small>
             </div>
             <div className="paper-stat">
-              <small>Astra final audit (BNB-2612-013)</small>
-              <strong>GO (0C/0H/0M/0L)</strong>
-              <small>ERC-20 audit BNB-2612-014 fixed + re-audit GO (0C/0H/0M/0L).</small>
+              <small>Internal security review</small>
+              <strong>0 Open Findings</strong>
+              <small>External 3rd-party audit + MPC planned before TVL scale.</small>
             </div>
             <div className="paper-stat">
               <small>BSC Mainnet fork proof</small>
@@ -884,18 +884,17 @@ export default function ProofLedgerPage() {
             </table>
           </div>
           <p className="hero-hint" style={{ marginTop: '1rem' }}>
-            Honest gate: <strong>V3.2 FINAL (<code>NoirYieldVault</code> vBNB) passed Astra blind
-            re-audit <code>BNB-2612-013</code> with Verdict <code>GO</code> (0 CRITICAL | 0 HIGH |
-            0 MEDIUM | 0 LOW)</strong> after closing all three cycles (006, 011, 012). V3.3 adds
-            the modular BEP-20 stablecoin vault (<code>NoirYieldERC20Vault</code> +{' '}
-            <code>VenusERC20Adapter</code>), verified by 19 adversarial unit tests, live BSC Mainnet
-            Fork proof against real Venus <code>vUSDC</code>/<code>vUSDT</code>, and Chain 97
-            Sourcify 4/4 <code>exact_match</code>; scoped Astra audit <code>BNB-2612-014</code>{" "}
-            (1 Medium / 2 Low) is fixed — exact-receipt withdrawal/payout checks, exact
-            redemption acceptance, liability-tracked surplus recovery pinned to the
-            deployer — and scoped re-audit returned <code>GO</code> (0 CRITICAL | 0 HIGH |
-            0 MEDIUM | 0 LOW) before any mainnet micro-proof or submission. Phase-2 Groth16 keys use a
-            single-contributor beacon pending mainnet MPC ceremony.
+            Honest gate: <strong>V3.2 FINAL (<code>NoirYieldVault</code> vBNB) passed internal
+            security review (<code>BNB-2612-013</code>, 0 CRITICAL | 0 HIGH | 0 MEDIUM | 0 LOW)</strong>{' '}
+            after closing all three cycles (006, 011, 012). V3.3 adds the modular BEP-20 stablecoin
+            vault (<code>NoirYieldERC20Vault</code> + <code>VenusERC20Adapter</code>), verified by
+            19 adversarial unit tests, live BSC Mainnet Fork proof against real Venus{' '}
+            <code>vUSDC</code>/<code>vUSDT</code>, and Chain 97 Sourcify 4/4{' '}
+            <code>exact_match</code>; internal review <code>BNB-2612-014</code> (1 Medium / 2 Low)
+            is fixed — exact-receipt withdrawal/payout checks, exact redemption acceptance,
+            liability-tracked surplus recovery pinned to the deployer — returning 0 open findings
+            before any mainnet micro-proof. Independent third-party external audit and public
+            Phase-2 MPC ceremony remain required before scaling TVL.
           </p>
         </section>
       </main>

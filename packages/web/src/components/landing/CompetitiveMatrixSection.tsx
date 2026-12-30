@@ -25,7 +25,7 @@ const rows: string[][] = [
 ];
 
 export const SECURITY_DISCLOSURE =
-  'Micro-beta pilot (BSC Mainnet Chain 56): all 4 stablecoin vaults (vUSDC Core, vhUSDC Liquidity Hub ERC-4626, vUSDT Core, vhUSDT Liquidity Hub ERC-4626) are live with 13/13 Sourcify v2 exact_match contracts, plus Chain 97 vBNB (V3.2, Astra BNB-2612-013 GO, 6/6 exact_match) and Chain 97 dUSDC (V3.3, Astra BNB-2612-014 re-audit GO, 4/4 exact_match). Verified by 154/154 automated tests (70/24/13/47), 33/33 zero-key Chain 97 live checks, and 4/4 Mainnet fork proofs (vUSDC, vUSDT, vhUSDC, vhUSDT). Groth16 Phase-2 keys currently use a single-contributor beacon pending mainnet MPC ceremony — keep pilot deposits small ($5–$50).';
+  'Micro-beta pilot (BSC Mainnet Chain 56): all 4 stablecoin vaults (vUSDC Core, vhUSDC Liquidity Hub ERC-4626, vUSDT Core, vhUSDT Liquidity Hub ERC-4626) are live with 13/13 Sourcify v2 exact_match contracts, plus Chain 97 vBNB (V3.2, 6/6 exact_match) and Chain 97 dUSDC (V3.3, 4/4 exact_match). Verified by internal security review (0 open Critical/High/Medium/Low findings), 154/154 automated tests (70/24/13/47), 33/33 zero-key Chain 97 live checks, and 4/4 Mainnet fork proofs (vUSDC, vUSDT, vhUSDC, vhUSDT). An independent third-party external audit and public Phase-2 MPC ceremony are planned in Phase 2 before scaling TVL — keep pilot deposits small ($5–$50).';
 
 export function CompetitiveMatrixSection() {
   const [rival, setRival] = useState(4);

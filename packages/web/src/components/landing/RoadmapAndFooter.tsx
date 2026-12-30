@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
 import { Reveal } from '@/components/ui/primitives';
+import { DeltaMatchedSimulator } from './DeltaMatchedSimulator';
 
 const usecases = [
   {
@@ -36,27 +37,45 @@ const usecases = [
 const phases = [
   {
     name: 'Shipped on Mainnet Micro-Beta & Testnet',
-    body: 'All 4 BSC Mainnet stablecoin vaults (vUSDC, vhUSDC, vUSDT, vhUSDT — 13/13 Sourcify exact_match) + Chain 97 vBNB & dUSDC sandboxes (6/6 + 4/4), Astra GO (0C/0H/0M/0L), 4/4 Mainnet fork proofs, 154/154 tests.',
+    body: 'All 4 BSC Mainnet stablecoin vaults (vhUSDT, vUSDT, vhUSDC, vUSDC — 13/13 Sourcify v2 exact_match), Zero-EOA CREATE2 Zap, gasless relayWithdraw (50 bps), Groth16 spend + Anti-AML-Freeze NoirYieldAuditVerifier, Chain 97 vBNB 60s Judge Demo, and 154/154 automated tests (0 open internal review findings).',
     done: true,
     tag: 'Live now',
   },
   {
-    name: 'Mainnet MPC ceremony and external audit',
-    body: 'Replace the single-contributor Phase-2 beacon with a multi-party ceremony and commission independent external review before accepting institutional mainnet TVL.',
+    name: 'Independent External Audit & Public MPC Ceremony',
+    body: 'Commission a third-party external smart contract audit and replace the single-contributor Groth16 Phase-2 beacon with a public multi-party ceremony, paired with phased TVL caps before scaling mainnet deposits.',
+    done: false,
+    tag: 'Security Gate',
+  },
+  {
+    name: 'V2 ZEC-Exposed Yield & Modular Adapters',
+    body: 'Add Delta-Matched Synthetic ZEC (80% vhUSDT + 20% 5× Long ZECUSDT perp on Aster DEX with Auto-Funding Guard), true ZEC-native Covered Call Vaults (OTM +30% calls paying ZEC premiums — zero liquidation, zero AMM IL), and modular ERC4626YieldAdapter integrations (Lista Lending, Aave V3, Pendle PT) with zero circuit changes.',
+    done: false,
+    tag: 'Roadmap V2',
+  },
+  {
+    name: 'Institutional Compliance SDK & Deeper Tree',
+    body: 'Scheduled viewing-key audit SDK for DAOs and treasuries, deeper Merkle tree capacity (>4,096 notes/epoch), and self-sustaining fee routing for keeper, RPC, and hosting.',
     done: false,
     tag: 'Planned',
   },
+];
+
+const businessModel = [
   {
-    name: 'Multi-venue yield and deeper note tree',
-    body: 'Expand beyond Venus Core Pool to Lista slisBNB and additional BNB Chain money markets, and scale beyond the depth-12 tree (4,096 notes per epoch).',
-    done: false,
-    tag: 'Planned',
+    title: '0% Deposit Fee',
+    meta: 'Frictionless ZEC entry',
+    body: 'Zero protocol fee when zapping shielded ZEC into Venus Core or Liquidity Hub vaults. Users only pay the external cross-chain swap spread.',
   },
   {
-    name: 'Institutional viewing-key SDK',
-    body: 'Package scoped disclosure for treasury reporting: scheduled auditor proofs, exportable receipts, and policy controls over what a viewing key reveals.',
-    done: false,
-    tag: 'Planned',
+    title: '50 bps (0.50%) Relayer Fee',
+    meta: 'Live · Harvest / Exit only',
+    body: 'Paid strictly when withdrawing via the permissionless gasless relayer. Covers BSC gas (~$0.005/tx at 0.05 gwei), keeper uptime, RPC nodes, and web hosting.',
+  },
+  {
+    title: '5–10% Yield-Only Fee + Audit SDK',
+    meta: 'Roadmap V2 · Never touches principal',
+    body: 'Future performance fee applies strictly to generated interest, paired with optional institutional viewing-key tax/compliance reporting for DAOs and treasuries.',
   },
 ];
 
@@ -111,6 +130,30 @@ export function RoadmapAndFooter() {
                 </span>
               </div>
             </Reveal>
+          ))}
+        </div>
+
+        <DeltaMatchedSimulator />
+
+        <h2 style={{ marginTop: '3.5rem' }}>Sustainable Business Model</h2>
+        <p className="section-lede">
+          Built to keep contracts, gasless keeper, RPC nodes, and hosting self-funded beyond the
+          hackathon — without taxing user principal.
+        </p>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '1rem',
+            marginTop: '1.25rem',
+          }}
+        >
+          {businessModel.map((item) => (
+            <article key={item.title} className="usecase" style={{ margin: 0 }}>
+              <p className="who">{item.meta}</p>
+              <h3>{item.title}</h3>
+              <p style={{ marginBottom: 0 }}>{item.body}</p>
+            </article>
           ))}
         </div>
 

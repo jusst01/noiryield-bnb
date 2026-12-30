@@ -51,7 +51,7 @@ const cards = [
     span: 7,
     num: 'Live V4 Micro-Beta · Chain 56 + 97',
     title: 'Deployed, source-verified, and red-team hardened',
-    body: 'Four live BSC Mainnet stablecoin vaults (vUSDC, vhUSDC ERC-4626, vUSDT, vhUSDT ERC-4626 — 13/13 Sourcify v2 exact_match) plus Chain 97 vBNB 60s demo (Astra BNB-2612-013 GO, 6/6 + 4/4 exact_match), 4/4 fork-verified Venus markets, and live Mainnet Zcash Shielded → BSC Mainnet USDC proof (0x17d7…7327). 154/154 tests (70/24/13/47).',
+    body: 'Four live BSC Mainnet stablecoin vaults (vUSDC, vhUSDC ERC-4626, vUSDT, vhUSDT ERC-4626 — 13/13 Sourcify v2 exact_match) plus Chain 97 vBNB 60s demo (6/6 + 4/4 exact_match, 6/6 Attack Lab controls), 4/4 fork-verified Venus markets, and live Mainnet Zcash Shielded → BSC Mainnet USDC proof (0x17d7…7327). 154/154 tests (70/24/13/47).',
     extra: 'vault' as const,
     link: { href: '/proof', text: 'Open the full Proof Ledger (/proof)' },
   },
