@@ -68,13 +68,24 @@ let defaultClient: PublicClient | null = null;
 const mainnetCache = new Map<string, MerkleCacheEntry>();
 let defaultMainnetClient: PublicClient | null = null;
 
+// Immutable historical leaf 0 confirmed live on BSC Mainnet Chain 56 (vhUSDC Hub, block 142495498).
+// Reconstructed root is ALWAYS verified live against on-chain vault.getLastRoot().
+export const VHUSDC_HUB_ADDRESS = '0x7812180f8831f0b986bb773198134dba274dec2e';
+export const VHUSDC_SEED_LAST_BLOCK = 142_495_498;
+export const VHUSDC_SEED_LEAVES: readonly bigint[] = [
+  BigInt('653365943854532229554954724546393367532241247539681718770021675446183031265'),
+];
+
 function getDefaultMainnetClient(): PublicClient {
   if (!defaultMainnetClient) {
+    // Only publicnode supports wide eth_getLogs on BSC Mainnet; binance dataseed rejects even 1-block getLogs.
     defaultMainnetClient = createPublicClient({
       chain: bsc,
-      transport: fallback(
-        BSC_MAINNET_RPC_FALLBACKS.map((url) => http(url, { retryCount: 1, timeout: 10_000 })),
-      ),
+      transport: http(BSC_MAINNET_RPC_FALLBACKS[0], {
+        retryCount: 2,
+        retryDelay: 400,
+        timeout: 12_000,
+      }),
     }) as PublicClient;
   }
   return defaultMainnetClient;
@@ -99,11 +110,19 @@ export async function getMainnetVaultMerkleSnapshot(
 
   let vaultEntry = mainnetCache.get(key);
   if (!vaultEntry) {
-    vaultEntry = {
-      vaultAddress: key,
-      leaves: [],
-      lastScannedBlock: entry.deployBlock > 0 ? entry.deployBlock - 1 : 0,
-    };
+    if (key === VHUSDC_HUB_ADDRESS) {
+      vaultEntry = {
+        vaultAddress: key,
+        leaves: [...VHUSDC_SEED_LEAVES],
+        lastScannedBlock: VHUSDC_SEED_LAST_BLOCK,
+      };
+    } else {
+      vaultEntry = {
+        vaultAddress: key,
+        leaves: [],
+        lastScannedBlock: entry.deployBlock > 0 ? entry.deployBlock - 1 : 0,
+      };
+    }
     mainnetCache.set(key, vaultEntry);
   }
 
@@ -150,8 +169,8 @@ export async function getMainnetVaultMerkleSnapshot(
   const scanFrom = vaultEntry.lastScannedBlock + 1;
 
   if (scanFrom <= targetBlock && onChainNextLeafIndex > 0) {
-    const MAINNET_CHUNK_SIZE = 4_500; // Strictly below publicnode (10k) and binance dataseed (5k) limits
-    const MAINNET_CONCURRENCY = 4;
+    const MAINNET_CHUNK_SIZE = 9_000; // Fits publicnode's 10,000-block eth_getLogs cap
+    const MAINNET_CONCURRENCY = 1; // Sequential to prevent publicnode burst 429s
     const collected = new Map<number, bigint>();
     vaultEntry.leaves.forEach((leaf, idx) => collected.set(idx, leaf));
 
