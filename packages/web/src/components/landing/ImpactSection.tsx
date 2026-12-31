@@ -82,17 +82,59 @@ export function ImpactSection() {
       </div>
 
       <div className="impact-split">
-        {/* LEFT COLUMN — ART-DIRECTED VISUAL + HAIRLINE METRIC LEDGER */}
+        {/* LEFT COLUMN — LIQUID GLASS LIVE APY COMPARISON + HAIRLINE METRIC LEDGER */}
         <Reveal>
-          <figure className="impact-artwork-frame">
-            <img
-              src="/images/shielded-liquidity-monolith.jpg"
-              alt="Brushed dark-emerald vault louvers shielding warm metallic gold light"
-              width={1200}
-              height={900}
-              className="impact-artwork-img"
-            />
-          </figure>
+          <div className="ny-panel p-5" aria-label="Venus stablecoin APY comparison vs idle ZEC">
+            <div className="flex items-center justify-between gap-2 pb-3">
+              <strong className="text-sm font-semibold text-[var(--text-primary)]">
+                Live Yield Gap on BNB Chain
+              </strong>
+              <span className="font-mono text-[11px] text-[var(--status-verified-text)]">
+                ~200× vs vBNB
+              </span>
+            </div>
+            <div className="space-y-3">
+              {[
+                { label: 'vhUSDC Hub (ERC-4626)', value: 4.4, display: '4.40%', note: 'Live HubLens base', highlight: true },
+                { label: 'vUSDC Core (90d avg)', value: 3.73, display: '3.73%', note: '2.74% live', highlight: false },
+                { label: 'vUSDT Core (90d avg)', value: 3.51, display: '3.51%', note: '2.54% live', highlight: false },
+                { label: 'vhUSDT Hub (ERC-4626)', value: 2.64, display: '2.64%', note: 'Live HubLens base', highlight: true },
+                { label: 'Venus vBNB (Mainnet)', value: 0.017, display: '0.017%', note: '90d avg', highlight: false },
+                { label: 'Idle Shielded ZEC', value: 0, display: '0.00%', note: 'No native yield', highlight: false },
+              ].map((row) => (
+                <div key={row.label} className="space-y-1">
+                  <div className="flex items-baseline justify-between gap-2 text-xs">
+                    <span className="font-medium text-[var(--text-primary)]">{row.label}</span>
+                    <span className="flex items-baseline gap-2">
+                      <span className="text-[10px] text-[var(--text-muted)]">{row.note}</span>
+                      <strong className="ny-num font-mono text-xs text-[var(--text-primary)]">
+                        {row.display}
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-inset)]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: row.value === 0 ? '2%' : `${Math.max(3, (row.value / 4.5) * 100)}%`,
+                        background:
+                          row.value === 0
+                            ? 'var(--border-strong)'
+                            : row.highlight
+                              ? 'linear-gradient(90deg, var(--accent-primary), #34d399)'
+                              : 'color-mix(in srgb, var(--accent-primary) 65%, transparent)',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-[11px] text-[var(--text-muted)]">
+              Verified on BSC Mainnet (31 Dec 2026): 6-TX Zero-EOA cycle{' '}
+              <code>0x91f4…e6d6</code> / <code>628639…8ed9</code> + fail-safe refund{' '}
+              <code>0x747a…62fb2</code>.
+            </p>
+          </div>
 
           <dl className="impact-ledger" aria-label="Measured BSC Mainnet ZEC market sizing">
             <div>

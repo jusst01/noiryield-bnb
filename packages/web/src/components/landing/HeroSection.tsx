@@ -20,17 +20,6 @@ export function HeroSection() {
 
   return (
     <section className="hero-stage" aria-labelledby="overview-title">
-      <div className="hero-backdrop" aria-hidden="true">
-        <img
-          src="/images/hero-vault-prism.jpg"
-          alt=""
-          width={1920}
-          height={1080}
-          className="hero-backdrop-img"
-        />
-        <div className="hero-scrim" />
-      </div>
-
       <div className="folio hero-inner">
         <div className="hero-grid">
           <div>
@@ -78,7 +67,7 @@ export function HeroSection() {
           </div>
           <div>
             <dt>Automated test suite</dt>
-            <dd>154 / 154 PASS</dd>
+            <dd>158 / 158 PASS</dd>
           </div>
           <div>
             <dt>Source verification</dt>

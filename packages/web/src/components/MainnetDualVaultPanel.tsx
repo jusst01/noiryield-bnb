@@ -285,11 +285,13 @@ export function MainnetDualVaultPanel({
     zcashSnapshot,
     zcashAdapterKind,
     zcashNoirDetected,
+    walletConnectConfigured,
     connectZcash,
     signZcashDerivedMessage,
     sendShieldedZec,
     pushActivity,
   } = useNoirYield();
+  const [showOtherWallets, setShowOtherWallets] = useState(false);
 
   const allVaults = useMemo(() => getMainnetDualVaults(), []);
   const [assetFilter, setAssetFilter] = useState<'ALL' | 'USDC' | 'USDT'>('ALL');
@@ -1473,69 +1475,109 @@ export function MainnetDualVaultPanel({
 
   return (
     <div className="space-y-4">
-      {/* NOIRWALLET DETERMINISTIC VAULT BAR */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <KeyRound
-            size={14}
-            className={masterSeed !== null ? 'text-[var(--status-verified-text)]' : 'text-[var(--text-muted)]'}
-            aria-hidden="true"
-          />
-          {masterSeed !== null ? (
-            <span className="font-medium text-[var(--status-verified-text)]">
-              NoirWallet Vault Unlocked · Auto-Recovery Active (0B sent)
-            </span>
-          ) : (
-            <span className="text-[var(--text-secondary)]">
-              Sign in with NoirWallet to auto-recover notes without <code>.json</code> juggling.
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {masterSeed === null && (
+      {/* MULTI-ZCASH WALLET & DETERMINISTIC VAULT BAR */}
+      <div className="ny-glass space-y-2 rounded-xl px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <KeyRound
+              size={14}
+              className={masterSeed !== null ? 'text-[var(--status-verified-text)]' : 'text-[var(--text-muted)]'}
+              aria-hidden="true"
+            />
+            {masterSeed !== null ? (
+              <span className="font-medium text-[var(--status-verified-text)]">
+                NoirWallet Vault Unlocked · Auto-Recovery Active (0B sent)
+              </span>
+            ) : (
+              <span className="text-[var(--text-secondary)]">
+                Connect <strong>NoirWallet</strong> (auto-recover notes), <strong>Zashi / Mobile</strong>, or any ZIP-321 ZEC wallet.
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {masterSeed === null && (
+              <>
+                <button
+                  type="button"
+                  disabled={noirSigningIn}
+                  onClick={() => void handleNoirSignIn()}
+                  className="ny-btn ny-btn-primary px-3 py-1.5 text-xs"
+                >
+                  {noirSigningIn && <Loader2 size={12} className="animate-spin" />}
+                  Sign in with NoirWallet
+                </button>
+                <button
+                  type="button"
+                  disabled={noirSigningIn}
+                  onClick={() => {
+                    if (walletConnectConfigured) {
+                      void connectZcash('noir-zcash-walletconnect');
+                    } else {
+                      setShowOtherWallets(true);
+                    }
+                  }}
+                  className="ny-btn ny-btn-secondary px-2.5 py-1.5 text-[11px]"
+                >
+                  Zashi / Mobile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowOtherWallets((prev) => !prev)}
+                  className="ny-btn ny-btn-secondary px-2.5 py-1.5 text-[11px]"
+                >
+                  <QrCode size={12} aria-hidden="true" /> Other ZEC Wallets
+                </button>
+              </>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={handleImportBackup}
+            />
             <button
               type="button"
-              disabled={noirSigningIn}
-              onClick={() => void handleNoirSignIn()}
-              className="ny-btn ny-btn-primary px-3 py-1.5 text-xs"
+              onClick={() => fileInputRef.current?.click()}
+              className="ny-btn ny-btn-secondary px-2.5 py-1.5 text-[11px]"
             >
-              {noirSigningIn && <Loader2 size={12} className="animate-spin" />}
-              Sign in with NoirWallet
+              <Upload size={12} aria-hidden="true" /> Import .json
             </button>
-          )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={handleImportBackup}
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="ny-btn ny-btn-secondary px-2.5 py-1.5 text-[11px]"
-          >
-            <Upload size={12} aria-hidden="true" /> Import .json
-          </button>
-          <button
-            type="button"
-            onClick={handleExportBackup}
-            className="ny-btn ny-btn-secondary px-2.5 py-1.5 text-[11px]"
-          >
-            <Download size={12} aria-hidden="true" /> Export .json
-          </button>
-          {notes.length > 0 && (
             <button
               type="button"
-              onClick={handleClearLocalCache}
-              className="ny-btn ny-btn-ghost px-2 py-1.5 text-[11px]"
-              title="Clear local browser cache"
-              aria-label="Clear local browser cache"
+              onClick={handleExportBackup}
+              className="ny-btn ny-btn-secondary px-2.5 py-1.5 text-[11px]"
             >
-              <Trash2 size={12} />
+              <Download size={12} aria-hidden="true" /> Export .json
             </button>
-          )}
+            {notes.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearLocalCache}
+                className="ny-btn ny-btn-ghost px-2 py-1.5 text-[11px]"
+                title="Clear local browser cache"
+                aria-label="Clear local browser cache"
+              >
+                <Trash2 size={12} />
+              </button>
+            )}
+          </div>
         </div>
+        {showOtherWallets && (
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+            <strong>Zashi, Zodl, YWallet, Zingo!, and Nighthawk</strong> work with zero browser
+            extension: click <strong>Deposit Shielded ZEC</strong> below, scan the standard{' '}
+            <code>ZIP-321</code> QR code from your mobile or desktop wallet, and keep the auto-saved{' '}
+            <code>.json</code> backup file for withdrawing later.
+            {!walletConnectConfigured && (
+              <span className="mt-1 block text-[var(--text-muted)]">
+                Tip: Mobile WalletConnect pairing activates automatically when{' '}
+                <code>NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID</code> is configured; ZIP-321 QR works
+                right now with every Zcash wallet.
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* AMBER RECOVERY BAR IF AN UNSWEPT CREATE2 BOX EXISTS */}
@@ -1599,10 +1641,11 @@ export function MainnetDualVaultPanel({
         </Link>
       </div>
 
-      {/* ULTRA-CLEAN COMPACT VAULT PICKER: NAME + APY ONLY */}
+      {/* COMPACT VAULT PICKER: UNSELECTED = NAME + APY, SELECTED = INLINE EXPANDED DETAILS */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Choose yield vault">
         {visibleVaults.map((v) => {
           const isSelected = v.id === activeVault.id;
+          const st = statsByVault[v.id];
           const vaultNoteCount = notes.filter(
             (n) => n.status === 'active' && n.domain.toString() === v.domain,
           ).length;
@@ -1613,37 +1656,75 @@ export function MainnetDualVaultPanel({
               role="radio"
               aria-checked={isSelected}
               onClick={() => handleSelectVault(v.id)}
-              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${
+              className={`rounded-xl border px-4 py-3 text-left transition ${
                 isSelected
-                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-bg)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-primary-border)]'
+                  ? 'ny-glass border-[var(--accent-primary)] bg-[var(--accent-primary-bg)]'
+                  : 'ny-glass border-[var(--border-subtle)] hover:border-[var(--accent-primary-border)]'
               }`}
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <strong className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                    {v.shortLabel}
-                  </strong>
-                  {vaultNoteCount > 0 && (
-                    <span className="ny-badge ny-badge-verified text-[10px]">
-                      {vaultNoteCount} note{vaultNoteCount === 1 ? '' : 's'}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <strong className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {v.shortLabel}
+                    </strong>
+                    {vaultNoteCount > 0 && (
+                      <span className="ny-badge ny-badge-verified text-[10px]">
+                        {vaultNoteCount} note{vaultNoteCount === 1 ? '' : 's'}
+                      </span>
+                    )}
+                  </div>
+                  <span className="block truncate text-[11px] text-[var(--text-muted)]">
+                    {v.riskTier === 'Auto-Routed' ? 'Venus Hub · ERC-4626' : 'Venus Core Pool'}
+                  </span>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="ny-num font-mono text-base font-semibold leading-none text-[var(--text-primary)]">
+                    {hubLensByVault[v.id]
+                      ? `${hubLensByVault[v.id]!.spotApyPct.toFixed(2)}%`
+                      : v.apyHeadline}
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                    {hubLensByVault[v.id] ? 'Live APY' : '90d avg'}
+                  </div>
+                </div>
+              </div>
+
+              {isSelected && (
+                <div className="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+                  <div className="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+                    <div>
+                      <span className="block text-[10px] text-[var(--text-muted)]">Market TVL</span>
+                      <strong className="ny-num font-mono text-[var(--text-primary)]">{v.tvlLabel}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-[var(--text-muted)]">Vault TVL</span>
+                      <strong className="ny-num font-mono text-[var(--text-primary)]">
+                        {st ? `${st.totalManaged} ${v.assetSymbol}` : '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-[var(--text-muted)]">Share Index</span>
+                      <strong className="ny-num font-mono text-[var(--text-primary)]">
+                        {st ? `${st.sharePriceX}x` : '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-[var(--text-muted)]">Leaves</span>
+                      <strong className="ny-num font-mono text-[var(--text-primary)]">
+                        {st ? `${st.nextLeafIndex} / 4096` : '—'}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+                    <span className="truncate">{v.strategyLabel}</span>
+                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[var(--status-verified-text)]">
+                      <ShieldCheck size={11} aria-hidden="true" />
+                      {v.sourcifyMatch}
                     </span>
-                  )}
+                  </div>
                 </div>
-                <span className="block truncate text-[11px] text-[var(--text-muted)]">
-                  {v.riskTier === 'Auto-Routed' ? 'Venus Hub · ERC-4626' : 'Venus Core Pool'}
-                </span>
-              </div>
-              <div className="shrink-0 text-right">
-                <div className="ny-num font-mono text-base font-semibold leading-none text-[var(--text-primary)]">
-                  {hubLensByVault[v.id]
-                    ? `${hubLensByVault[v.id]!.spotApyPct.toFixed(2)}%`
-                    : v.apyHeadline}
-                </div>
-                <div className="mt-0.5 text-[10px] text-[var(--text-muted)]">
-                  {hubLensByVault[v.id] ? 'Live APY' : '90d avg'}
-                </div>
-              </div>
+              )}
             </button>
           );
         })}

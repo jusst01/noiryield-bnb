@@ -25,7 +25,7 @@ const rows: string[][] = [
 ];
 
 export const SECURITY_DISCLOSURE =
-  'Micro-beta pilot (BSC Mainnet Chain 56): all 4 stablecoin vaults (vUSDC Core, vhUSDC Liquidity Hub ERC-4626, vUSDT Core, vhUSDT Liquidity Hub ERC-4626) are live with 13/13 Sourcify v2 exact_match contracts, plus Chain 97 vBNB (V3.2, 6/6 exact_match) and Chain 97 dUSDC (V3.3, 4/4 exact_match). Verified by internal security review (0 open Critical/High/Medium/Low findings), 154/154 automated tests (70/24/13/47), 33/33 zero-key Chain 97 live checks, and 4/4 Mainnet fork proofs (vUSDC, vUSDT, vhUSDC, vhUSDT). An independent third-party external audit and public Phase-2 MPC ceremony are planned in Phase 2 before scaling TVL — keep pilot deposits small ($5–$50).';
+  'Micro-beta pilot (BSC Mainnet Chain 56): all 4 stablecoin vaults (vUSDC Core, vhUSDC Liquidity Hub ERC-4626, vUSDT Core, vhUSDT Liquidity Hub ERC-4626) are live with 13/13 Sourcify v2 exact_match contracts, plus Chain 97 vBNB (V3.2, 6/6 exact_match) and Chain 97 dUSDC (V3.3, 4/4 exact_match). Verified by internal security review (0 open Critical/High/Medium/Low findings), 158/158 automated tests (70/24/13/51), 33/33 zero-key Chain 97 live checks, 4/4 Mainnet fork proofs, 6-TX live Mainnet Zero-EOA E2E (0x91f4… / 628639…), and fail-safe refundExpired (0x747a…). An independent third-party external audit and public Phase-2 MPC ceremony are planned in Phase 2 before scaling TVL — keep pilot deposits small ($5–$50).';
 
 export function CompetitiveMatrixSection() {
   const [rival, setRival] = useState(4);

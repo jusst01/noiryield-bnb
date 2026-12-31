@@ -182,7 +182,7 @@ function Studio() {
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           {/* Desktop Slim Left Sidebar */}
           <aside className="hidden w-[232px] shrink-0 lg:sticky lg:top-20 lg:flex lg:flex-col">
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <div className="ny-glass rounded-2xl p-3">
               <div className="px-2 pb-2.5 pt-1">
                 <span className="block text-[11px] font-medium text-[var(--text-muted)]">
                   NoirYield Studio

@@ -29,7 +29,7 @@ const usecases = [
     span: 7,
     who: 'Builders and judges',
     title: 'Verify everything without a key',
-    body: 'Sourcify exact_match across 13/13 Chain 56 Mainnet contracts + 6/6 & 4/4 Chain 97, 154/154 automated tests, 6 live Attack Lab controls, /verify Chain 56/97 receipt checker, and verify:live 33/33.',
+    body: 'Sourcify exact_match across 13/13 Chain 56 Mainnet contracts + 6/6 & 4/4 Chain 97, 158/158 automated tests, 6 live Attack Lab controls, /verify Chain 56/97 receipt checker, and verify:live 33/33.',
     cta: { href: '/proof', text: 'Open Proof Ledger' },
   },
 ];
@@ -37,7 +37,7 @@ const usecases = [
 const phases = [
   {
     name: 'Shipped on Mainnet Micro-Beta & Testnet',
-    body: 'All 4 BSC Mainnet stablecoin vaults (vhUSDT, vUSDT, vhUSDC, vUSDC — 13/13 Sourcify v2 exact_match), Zero-EOA CREATE2 Zap, gasless relayWithdraw (50 bps), Groth16 spend + Anti-AML-Freeze NoirYieldAuditVerifier, Chain 97 vBNB 60s Judge Demo, and 154/154 automated tests (0 open internal review findings).',
+    body: 'All 4 BSC Mainnet stablecoin vaults (vhUSDT, vUSDT, vhUSDC, vUSDC — 13/13 Sourcify v2 exact_match), Zero-EOA CREATE2 Zap, gasless relayWithdraw (50 bps), Groth16 spend + Anti-AML-Freeze NoirYieldAuditVerifier, 6-TX live Mainnet Zero-EOA E2E (0x91f4… / 628639…), fail-safe refundExpired (0x747a…), Chain 97 vBNB 60s Judge Demo, and 158/158 automated tests (0 open internal review findings).',
     done: true,
     tag: 'Live now',
   },
