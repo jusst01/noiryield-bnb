@@ -1185,6 +1185,30 @@ ${lastAuditReceipt.canonicalMessage}
             <button
               type="button"
               onClick={() => {
+                const tx = '0x8af4378e0804d339a1fc2815f13fd171030467e55b519830a2256f2102853929';
+                setBscChain('mainnet56');
+                setBscTxInput(tx);
+                void handleInspectBscTx(tx, 'mainnet56');
+              }}
+              className="ny-btn ny-btn-secondary min-h-6 px-2 py-0.5 font-mono"
+            >
+              Sample: Live Keeper Sweep (0x8af4…3929)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const tx = '0x91f479d4e06d3d61ea9453a1c572bd31b1eb7b014125f320d2ac8e386829e6d6';
+                setBscChain('mainnet56');
+                setBscTxInput(tx);
+                void handleInspectBscTx(tx, 'mainnet56');
+              }}
+              className="ny-btn ny-btn-secondary min-h-6 px-2 py-0.5 font-mono"
+            >
+              Sample: Live Groth16 Exit (0x91f4…e6d6)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 const tx = mainnet1ClickProof.stage3OneClickAndBscMainnetSettlement.bscTxHash;
                 setBscChain('mainnet56');
                 setBscTxInput(tx);

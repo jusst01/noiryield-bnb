@@ -17,6 +17,7 @@ import zcashHtlcData from '../../../../../evidence/zcash-testnet-htlc.json';
 import forkData from '../../../../../evidence/mainnet-fork-vusdc-proof.json';
 import forkZapData from '../../../../../evidence/mainnet-fork-zap-proof.json';
 import mainnetBridgeData from '../../../../../evidence/mainnet-1click-proof.json';
+import mainnetE2eData from '../../../../../evidence/mainnet-e2e-vhusdc-proof.json';
 
 function formatWeiShort(weiStr: string | undefined): string {
   if (!weiStr) return '—';
@@ -214,8 +215,8 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>154 / 154 PASS</strong>
-              <small>70 Solidity · 24 Circom · 13 Zcash · 47 Web.</small>
+              <strong>156 / 156 PASS</strong>
+              <small>70 Solidity · 24 Circom · 13 Zcash · 49 Web.</small>
             </div>
             <div className="paper-stat">
               <small>Internal security review</small>
@@ -233,6 +234,117 @@ export default function ProofLedgerPage() {
         <section id="mainnet-microbeta" className="doc-chapter">
           <p className="kicker">01a / Live BSC Mainnet Micro-Beta (Chain 56 · 4 Stablecoin Vaults)</p>
           <h2>13/13 Sourcify exact_match Mainnet contracts</h2>
+          <div className="callout" style={{ marginBottom: '1rem' }}>
+            <h3>
+              <ShieldCheck size={17} aria-hidden="true" style={{ verticalAlign: '-3px' }} /> VERIFIED
+              LIVE ON-CHAIN · Full BSC Mainnet × Zcash Mainnet Zero-EOA Cycle (31 Dec 2026)
+            </h3>
+            <p style={{ marginBottom: '0.75rem' }}>
+              End-to-end real-money cycle through <strong>{mainnetE2eData.vault.name}</strong> —{' '}
+              <strong>0 personal BSC wallet used</strong>, <strong>0 user BNB gas spent</strong>,{' '}
+              <strong>0 idle balance left in CREATE2 box</strong>, and{' '}
+              <strong>0 yield donation</strong>.
+            </p>
+            <div className="doc-table" tabIndex={0} role="region" aria-label="Full live BSC Mainnet and Zcash Mainnet E2E cycle">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Leg</th>
+                    <th scope="col">Verified Details</th>
+                    <th scope="col">Explorer / API</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1 · Zcash Orchard Send</strong></td>
+                    <td>
+                      <code>{mainnetE2eData.leg1ZcashShieldedSend.transparentInputs}</code> transparent inputs ·{' '}
+                      <code>{mainnetE2eData.leg1ZcashShieldedSend.orchardActions}</code> Orchard action ·{' '}
+                      <strong>{mainnetE2eData.leg1ZcashShieldedSend.amountInZec} ZEC</strong> (~${mainnetE2eData.leg1ZcashShieldedSend.amountInUsd})
+                    </td>
+                    <td>
+                      <a href={mainnetE2eData.leg1ZcashShieldedSend.explorerUrl} target="_blank" rel="noreferrer">
+                        <code>{truncHash(mainnetE2eData.leg1ZcashShieldedSend.txid)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>2 · 1Click BSC Settlement</strong></td>
+                    <td>
+                      <strong>{Number(mainnetE2eData.leg2OneClickBscSettlement.settledUsdcFormatted).toFixed(6)} USDC</strong>{' '}
+                      → ownerless CREATE2 box <code>{truncHash(mainnetE2eData.leg2OneClickBscSettlement.recipientCreate2Box)}</code>
+                    </td>
+                    <td>
+                      <a href={mainnetE2eData.leg2OneClickBscSettlement.explorerUrl} target="_blank" rel="noreferrer">
+                        <code>{truncHash(mainnetE2eData.leg2OneClickBscSettlement.bscTxHash)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>3 · Keeper Sweep Deposit</strong></td>
+                    <td>
+                      Block <code>#{mainnetE2eData.leg3KeeperSweepDeposit.blockNumber.toLocaleString('en-US')}</code> · leaf{' '}
+                      <code>#{mainnetE2eData.leg3KeeperSweepDeposit.leafIndex}</code> · box idle{' '}
+                      <code>{mainnetE2eData.leg3KeeperSweepDeposit.boxIdleAfterSweepWei} wei</code>
+                    </td>
+                    <td>
+                      <a href={mainnetE2eData.leg3KeeperSweepDeposit.explorerUrl} target="_blank" rel="noreferrer">
+                        <code>{truncHash(mainnetE2eData.leg3KeeperSweepDeposit.bscTxHash)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>4 · Organic Venus Yield</strong></td>
+                    <td>
+                      <strong>+{Number(mainnetE2eData.leg4OrganicVenusYield.organicYieldUsdcFormatted).toFixed(8)} USDC</strong>{' '}
+                      accrued over ~{mainnetE2eData.leg4OrganicVenusYield.durationMinutes} min (<code>0</code> donation)
+                    </td>
+                    <td>
+                      <span>vhUSDC Hub live rate</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>5 · Groth16 Gasless Exit</strong></td>
+                    <td>
+                      Block <code>#{mainnetE2eData.leg5Groth16GaslessExit.blockNumber.toLocaleString('en-US')}</code> ·{' '}
+                      <code>{mainnetE2eData.leg5Groth16GaslessExit.browserProvingMs}ms</code> browser prove ·{' '}
+                      <code>exitMode={mainnetE2eData.leg5Groth16GaslessExit.exitMode}</code> ·{' '}
+                      <code>{mainnetE2eData.leg5Groth16GaslessExit.relayerFeeBps} bps</code> relayer fee
+                    </td>
+                    <td>
+                      <a href={mainnetE2eData.leg5Groth16GaslessExit.explorerUrl} target="_blank" rel="noreferrer">
+                        <code>{truncHash(mainnetE2eData.leg5Groth16GaslessExit.bscTxHash)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>6 · Zcash Return Settlement</strong></td>
+                    <td>
+                      1Click <strong>{mainnetE2eData.leg6ZcashReturnSettlement.status}</strong> ·{' '}
+                      <strong>{mainnetE2eData.leg6ZcashReturnSettlement.amountOutZec} ZEC</strong> (~${mainnetE2eData.leg6ZcashReturnSettlement.amountOutUsd}) ·{' '}
+                      <code>{mainnetE2eData.leg6ZcashReturnSettlement.slippageBps} bps</code> slippage →{' '}
+                      <code>{mainnetE2eData.leg6ZcashReturnSettlement.recipientRedacted}</code>
+                    </td>
+                    <td>
+                      <a href={mainnetE2eData.leg6ZcashReturnSettlement.explorerUrl} target="_blank" rel="noreferrer">
+                        <code>{truncHash(mainnetE2eData.leg6ZcashReturnSettlement.zcashTxid)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                      {' · '}
+                      <a href={mainnetE2eData.leg6ZcashReturnSettlement.oneClickStatusUrl} target="_blank" rel="noreferrer">
+                        1Click API
+                      </a>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div className="callout" style={{ marginBottom: '1rem' }}>
             <h3>Micro-Beta Notice — Single-Contributor Phase-2 Beacon</h3>
             <p style={{ marginBottom: 0 }}>

@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "executedDateUtc": "2026-12-31",
+  "title": "NoirYield V4 Live BSC Mainnet × Zcash Mainnet Zero-EOA E2E Cycle (vhUSDC Hub)",
+  "network": {
+    "bscChainId": 56,
+    "zcashNetwork": "mainnet"
+  },
+  "vault": {
+    "id": "vhusdc-hub",
+    "name": "Venus Liquidity Hub · vhUSDC",
+    "vaultAddress": "0x7812180f8831f0b986Bb773198134DbA274dEc2e",
+    "adapterAddress": "0x04E96e723E5AECB7AD030b95e4cd291Ef6ED57a0",
+    "zapFactoryAddress": "0x15c12FD07ea1C8FF1e98aA63D6eB2Bc465E90029",
+    "create2BoxAddress": "0x892D4A7Caa473A47EFFC5651f68769aD552a33e9"
+  },
+  "zeroEoaGuarantees": {
+    "personalEvmAddressUsed": false,
+    "userBnbGasSpentWei": "0",
+    "create2IdleBalanceAfterSweepWei": "0",
+    "yieldDonationWei": "0"
+  },
+  "leg1ZcashShieldedSend": {
+    "txid": "93b131ab2dcad8906a1ca7a7885506e882ec62154761ce82d709b03df748078b",
+    "transparentInputs": 0,
+    "orchardActions": 1,
+    "amountInZec": "0.00800801",
+    "amountInUsd": "8.00",
+    "feeZatoshis": 3600,
+    "oneClickDepositAddress": "t1aVjjdxN7RmTJXbaTb155aaysvBhXeDoJh",
+    "explorerUrl": "https://blockchair.com/zcash/transaction/93b131ab2dcad8906a1ca7a7885506e882ec62154761ce82d709b03df748078b"
+  },
+  "leg2OneClickBscSettlement": {
+    "bscTxHash": "0x565e54bc9308c9a62cfbcbd22cf67a5ae200dd9c966285bd02caefb1e508f1e7",
+    "settledUsdcWei": "7934414737515953953",
+    "settledUsdcFormatted": "7.934414737515953953",
+    "recipientCreate2Box": "0x892D4A7Caa473A47EFFC5651f68769aD552a33e9",
+    "explorerUrl": "https://bscscan.com/tx/0x565e54bc9308c9a62cfbcbd22cf67a5ae200dd9c966285bd02caefb1e508f1e7"
+  },
+  "leg3KeeperSweepDeposit": {
+    "bscTxHash": "0x8af4378e0804d339a1fc2815f13fd171030467e55b519830a2256f2102853929",
+    "blockNumber": 142495498,
+    "leafIndex": 0,
+    "leaf": "653365943854532229554954724546393367532241247539681718770021675446183031265",
+    "sharesMinted": "7934414737515953597000",
+    "depositedAssetsWei": "7934414737515953953",
+    "boxIdleAfterSweepWei": "0",
+    "explorerUrl": "https://bscscan.com/tx/0x8af4378e0804d339a1fc2815f13fd171030467e55b519830a2256f2102853929"
+  },
+  "leg4OrganicVenusYield": {
+    "depositAssetsWei": "7934414737515953953",
+    "redeemAssetsWei": "7934434536991995198",
+    "organicYieldWei": "19799476041245",
+    "organicYieldUsdcFormatted": "0.000019799476041245",
+    "durationMinutes": 35,
+    "yieldDonationWei": "0"
+  },
+  "leg5Groth16GaslessExit": {
+    "bscTxHash": "0x91f479d4e06d3d61ea9453a1c572bd31b1eb7b014125f320d2ac8e386829e6d6",
+    "blockNumber": 142499938,
+    "gasUsed": 2504575,
+    "browserProvingMs": 2914,
+    "exitMode": 1,
+    "relayerFeeBps": 50,
+    "assetsOutWei": "7934434536991995198",
+    "relayerFeeWei": "39672172684959975",
+    "netToOneClickWei": "7894762364307035223",
+    "oneClickReturnDepositAddress": "0xC187689A7dEA47201f339C600982B88064346611",
+    "nullifierHash": "14361402204993668349949822106919380247920468576820434167925819628021374942351",
+    "explorerUrl": "https://bscscan.com/tx/0x91f479d4e06d3d61ea9453a1c572bd31b1eb7b014125f320d2ac8e386829e6d6"
+  },
+  "leg6ZcashReturnSettlement": {
+    "zcashTxid": "62863999e33d6c4156e1e36aade56e8c002608ff1e94f19814489c2eca988ed9",
+    "status": "SUCCESS",
+    "amountOutZec": "0.00727671",
+    "amountOutUsd": "7.55",
+    "slippageBps": -12,
+    "recipientRedacted": "t1M2…Gp1cK",
+    "explorerUrl": "https://blockchair.com/zcash/transaction/62863999e33d6c4156e1e36aade56e8c002608ff1e94f19814489c2eca988ed9",
+    "oneClickStatusUrl": "https://1click.chaindefuser.com/v0/status?depositAddress=0xC187689A7dEA47201f339C600982B88064346611"
+  },
+  "redactedScreenshots": [
+    "screenshots/mainnet-e2e/01-noirwallet-shielded-send.jpg",
+    "screenshots/mainnet-e2e/02-1click-settled-keeper-sweep.jpg",
+    "screenshots/mainnet-e2e/03-groth16-gasless-exit-confirmed.jpg",
+    "screenshots/mainnet-e2e/04-noirwallet-zec-returned.jpg"
+  ]
+}
