@@ -1,60 +1,64 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Building2, Coins, TrendingUp, Users } from 'lucide-react';
 import { Reveal } from '@/components/ui/primitives';
+import { VAULT_APY_CONSTANTS } from '@/config/deployments.v4';
 import leakageData from '../../../../../evidence/bsc-mainnet-leakage.json';
-import forkData from '../../../../../evidence/mainnet-fork-vusdc-proof.json';
+import forkZapData from '../../../../../evidence/mainnet-fork-zap-proof.json';
 
 const ZEC_REF_PRICE_USD = 881.35; // Live 1Click spot reference (30 Dec 2026)
 
-const vUsdcBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDC');
-const vUsdtBench = leakageData.yieldComparison.mainnetBenchmarks.find((b) => b.key === 'vUSDT');
-const vUsdcLive = (vUsdcBench?.latestApyPct ?? 2.73).toFixed(2);
-const vUsdtLive = (vUsdtBench?.latestApyPct ?? 2.56).toFixed(2);
-const vUsdcAvg = (vUsdcBench?.avg90dApyPct ?? 3.73).toFixed(2);
-const vUsdtAvg = (vUsdtBench?.avg90dApyPct ?? 3.51).toFixed(2);
+const vUsdcLive = VAULT_APY_CONSTANTS.vUSDC.livePct.toFixed(2);
+const vUsdtLive = VAULT_APY_CONSTANTS.vUSDT.livePct.toFixed(2);
+const vUsdcAvg = VAULT_APY_CONSTANTS.vUSDC.avg90dPct.toFixed(2);
+const vUsdtAvg = VAULT_APY_CONSTANTS.vUSDT.avg90dPct.toFixed(2);
 
 const SEGMENTS = [
   {
     icon: Coins,
     title: 'Private USD Profit-Lock & Yield',
-    size: 'USD-denominated',
-    text: `Rotate a chosen slice of ZEC profits into private Venus vUSDC (${vUsdcLive}% live / ${vUsdcAvg}% 90d avg) or vUSDT (${vUsdtLive}% live / ${vUsdtAvg}% 90d avg) via CREATE2 auto-deposit — zero idle EOA balance. Principal is USD-denominated (not ZEC) until you exit back to u1….`,
+    meta: 'USD-denominated',
+    text: `Rotate a chosen slice of ZEC profits into private Venus vUSDC (${vUsdcLive}% live / ${vUsdcAvg}% 90d avg) or vUSDT (${vUsdtLive}% live / ${vUsdtAvg}% 90d avg) via CREATE2 auto-deposit with zero idle EOA balance. Principal remains USD-denominated until withdrawn back to u1….`,
   },
   {
     icon: TrendingUp,
     title: 'Auto-Sweep Back to Shielded ZEC',
-    size: 'No BNB gas needed',
-    text: 'Partial-harvest only accrued interest (once above 1Click swap minimum) straight back to your shielded ZEC (u1…) while an atomic change-note keeps principal compounding on BNB Chain.',
+    meta: 'No user BNB gas',
+    text: 'Partial-harvest only accrued interest back to fresh shielded ZEC (u1…) via the gasless relayer (50 bps) while an atomic change-note keeps principal compounding on BNB Chain.',
   },
   {
     icon: Building2,
-    title: 'Tax-Compliant Treasuries',
-    size: 'Selective ZK audit',
-    text: 'Export a zero-secret CSV tax ledger alongside Groth16 NoirYieldAudit viewing-key proofs so auditors verify cost basis and realized yield without exposing spendSecret or other notes.',
+    title: 'Tax-Compliant Treasuries & DAOs',
+    meta: 'Anti-AML-Freeze ZK proof',
+    text: 'Export a zero-secret CSV tax ledger alongside Groth16 NoirYieldAudit viewing-key proofs so auditors verify clean deposit ownership and realized yield without exposing spendSecret.',
   },
-];
+] as const;
 
 const FLYWHEEL = [
   {
-    actor: 'Shielded Labs · Zcash',
-    role: 'No permanent capital flight',
-    text: 'Interest streams back into shielded ZEC (u1…) via 1Click exit quotes bound to Groth16 zecMemoHash. Zcash stays your private home; BNB Chain works invisibly behind the scenes.',
+    icon: Users,
+    title: 'Shielded Labs · Zcash',
+    meta: 'Zero permanent capital flight',
+    text: 'Interest streams back into shielded ZEC (u1…) via 1Click exit quotes bound to Groth16 zecMemoHash. Zcash stays your private home while BNB Chain supplies real borrower yield.',
   },
   {
-    actor: 'NoirWallet · Honest Comparison',
-    role: 'Different chain, different job',
-    text: 'On app.zknoir.com/lending (NEAR/Rhea), native ZEC earns <0.01% (2.16% util) while USDC/USDT earn ~7.85%–9.86% (83–85% util, public lendingPubkey). NoirYield adds BNB Chain native private UTXO vaults, CREATE2 zero-gas auto-deposit, and ZK tax proofs.',
+    icon: Users,
+    title: 'NoirWallet · Honest Comparison',
+    meta: 'Different chain, different job',
+    text: 'On app.zknoir.com/lending (NEAR/Rhea), native ZEC earns <0.01% (2.16% util) while stablecoins are linked to a public lendingPubkey. NoirYield delivers BSC-native private UTXO vaults, CREATE2 zero-gas auto-deposit, and ZK tax proofs.',
   },
   {
-    actor: 'BNB Chain · Sustainable Model',
-    role: '1Click appFees + yield-only V4',
-    text: 'Brings privacy-preserving TVL to BSC Venus & ERC-4626 (0xbow ppUSDT / Aave v3). Sustainable revenue path: official 1Click appFees on swaps, optional 10% yield-only V4 fee (never cutting principal), and B2B audit exports.',
+    icon: Users,
+    title: 'BNB Chain · Sustainable Model',
+    meta: 'Self-funded protocol loop',
+    text: 'Channels net-new privacy-preserving TVL into Venus Core and Liquidity Hub ERC-4626 pools. Sustainable revenue: 50 bps relayer fee (live), optional 5 to 10% yield-only V2 fee, and institutional audit SDK.',
   },
-];
+] as const;
 
 export function ImpactSection() {
+  const [view, setView] = useState<'segments' | 'flywheel'>('segments');
+
   const cum = leakageData.cumulative;
   const totalZecVol = cum?.totalZecVolume ?? leakageData.binancePegZec.totalVolumeZec;
   const hoursCovered = cum?.totalHoursCovered ?? leakageData.windowHours;
@@ -63,101 +67,104 @@ export function ImpactSection() {
     return (totalZecVol * ZEC_REF_PRICE_USD * 24) / hoursCovered;
   }, [totalZecVol, hoursCovered]);
 
+  const activeItems = view === 'segments' ? SEGMENTS : FLYWHEEL;
+
   return (
     <section id="impact" className="chapter folio" aria-labelledby="impact-title">
       <div className="section-head">
-        <h2 id="impact-title">Measured demand, multi-asset yield.</h2>
+        <h2 id="impact-title">Measured demand, real Venus yield.</h2>
         <p className="section-lede">
-          Our hourly BSC Mainnet accumulator measures real ZEC liquidity moving on BNB Chain today
-          — and real Venus stablecoin APYs are <strong>~200× higher</strong> than Mainnet{' '}
-          <code>vBNB</code>, which is why NoirYield ships both native <code>BNB</code> and BEP-20{' '}
-          <code>USDC / USDT</code> shielded vaults.
+          Our hourly BSC Mainnet accumulator measures real ZEC liquidity moving on BNB Chain today.
+          Venus stablecoin APYs run roughly <strong>200× higher</strong> than Mainnet{' '}
+          <code>vBNB</code>, which is why V4 prioritizes deep <code>USDT</code> and{' '}
+          <code>USDC</code> vaults.
         </p>
       </div>
 
-      <Reveal>
-        <div
-          className="proof-grid2"
-          style={{ marginTop: '1.8rem', gap: '1rem' }}
-          aria-label="Measured BSC Mainnet ZEC market sizing"
-        >
-          <article className="proof-card" style={{ gridColumn: 'span 3' }}>
-            <p className="num">Daily ZEC flow (run-rate)</p>
-            <h3>~${(dailyUsdRunRate / 1_000_000).toFixed(1)}M / day</h3>
-            <p>
-              From <strong>{totalZecVol.toLocaleString('en-US')} ZEC</strong> across {hoursCovered}h
-              of Binance-Peg ZEC logs (at ~${ZEC_REF_PRICE_USD.toFixed(0)}/ZEC 1Click spot).
-            </p>
-          </article>
-          <article className="proof-card" style={{ gridColumn: 'span 3' }}>
-            <p className="num">Active ZEC participants</p>
-            <h3>
-              {(
-                cum?.uniqueZecAddresses ?? leakageData.binancePegZec.uniqueAddresses
-              ).toLocaleString('en-US')}{' '}
-              addrs
-            </h3>
-            <p>
-              Across{' '}
-              <strong>
+      <div className="impact-split">
+        {/* LEFT COLUMN — ART-DIRECTED VISUAL + HAIRLINE METRIC LEDGER */}
+        <Reveal>
+          <figure className="impact-artwork-frame">
+            <img
+              src="/images/shielded-liquidity-monolith.jpg"
+              alt="Brushed dark-emerald vault louvers shielding warm metallic gold light"
+              width={1200}
+              height={900}
+              className="impact-artwork-img"
+            />
+          </figure>
+
+          <dl className="impact-ledger" aria-label="Measured BSC Mainnet ZEC market sizing">
+            <div>
+              <dt>Daily ZEC flow (run-rate)</dt>
+              <dd>~${(dailyUsdRunRate / 1_000_000).toFixed(1)}M / day</dd>
+            </div>
+            <div>
+              <dt>Active BSC ZEC addresses</dt>
+              <dd>
                 {(
-                  cum?.totalZecTransfers ?? leakageData.binancePegZec.transferCount
+                  cum?.uniqueZecAddresses ?? leakageData.binancePegZec.uniqueAddresses
                 ).toLocaleString('en-US')}
-              </strong>{' '}
-              transfers over {cum?.windowsScanned ?? 1} hourly windows.
-            </p>
-          </article>
-          <article className="proof-card" style={{ gridColumn: 'span 3' }}>
-            <p className="num">Observed Venus exposure</p>
-            <h3>
-              {cum?.sameAddressRoundTripPct ?? leakageData.venusMultiMarket.sameAddressRoundTripPct}%
-              round-trip
-            </h3>
-            <p>
-              Same-address Mint+Redeem ratio (
-              <strong>{cum?.overlapWithZecAddressCount ?? 0} overlapping BSC addresses</strong>
-              {' '}(1 verified EOA <code>0x897a…9765</code> + 4 contracts/aggregators)).
-            </p>
-          </article>
-          <article className="proof-card" style={{ gridColumn: 'span 3' }}>
-            <p className="num">Mainnet fork proof</p>
-            <h3>{forkData.markets.length} / 2 Live Pools</h3>
-            <p>
-              Verified against real BSC Mainnet Venus <strong>vUSDC</strong> &amp;{' '}
-              <strong>vUSDT</strong> at block{' '}
-              <code>#{forkData.forkBlockNumber.toLocaleString('en-US')}</code>.
-            </p>
-          </article>
-        </div>
-      </Reveal>
+              </dd>
+            </div>
+            <div>
+              <dt>Venus same-address round-trip</dt>
+              <dd>
+                {cum?.sameAddressRoundTripPct ??
+                  leakageData.venusMultiMarket.sameAddressRoundTripPct}
+                %
+              </dd>
+            </div>
+            <div>
+              <dt>Mainnet fork proof (block #{forkZapData.forkBlockNumber.toLocaleString('en-US')})</dt>
+              <dd>{forkZapData.markets.length} / 4 Live Pools</dd>
+            </div>
+          </dl>
+        </Reveal>
 
-      <Reveal delay={80}>
-        <div className="doc-cards" style={{ marginTop: '2rem' }}>
-          {SEGMENTS.map(({ icon: Icon, title, size, text }) => (
-            <article key={title} className="doc-card">
-              <p className="vault-card-tag">
-                <Icon size={14} aria-hidden="true" /> {size}
-              </p>
-              <h3 style={{ marginTop: '0.4rem' }}>{title}</h3>
-              <p style={{ marginBottom: 0 }}>{text}</p>
-            </article>
-          ))}
-        </div>
-      </Reveal>
+        {/* RIGHT COLUMN — SEGMENTED EDITORIAL SWITCH (NO NESTED CARD CAGES) */}
+        <Reveal delay={90} className="impact-right">
+          <div className="ny-seg-group impact-tabs" role="tablist" aria-label="Ecosystem view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'segments'}
+              data-active={view === 'segments' ? 'true' : 'false'}
+              onClick={() => setView('segments')}
+              className="ny-seg-pill text-xs"
+            >
+              Who It Serves
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'flywheel'}
+              data-active={view === 'flywheel' ? 'true' : 'false'}
+              onClick={() => setView('flywheel')}
+              className="ny-seg-pill text-xs"
+            >
+              Ecosystem Flywheel
+            </button>
+          </div>
 
-      <Reveal delay={140}>
-        <div className="doc-cards" style={{ marginTop: '1.2rem' }}>
-          {FLYWHEEL.map((item) => (
-            <article key={item.actor} className="doc-card">
-              <p className="vault-card-tag">
-                <Users size={14} aria-hidden="true" /> {item.actor}
-              </p>
-              <h3 style={{ marginTop: '0.4rem' }}>{item.role}</h3>
-              <p style={{ marginBottom: 0 }}>{item.text}</p>
-            </article>
-          ))}
-        </div>
-      </Reveal>
+          <div className="impact-rows" role="tabpanel" key={view}>
+            {activeItems.map(({ icon: Icon, title, meta, text }) => (
+              <article key={title} className="impact-row">
+                <div className="impact-row-head">
+                  <span className="impact-row-icon" aria-hidden="true">
+                    <Icon size={16} strokeWidth={1.75} />
+                  </span>
+                  <div>
+                    <h3>{title}</h3>
+                    <span className="impact-row-meta">{meta}</span>
+                  </div>
+                </div>
+                <p>{text}</p>
+              </article>
+            ))}
+          </div>
+        </Reveal>
+      </div>
     </section>
   );
 }

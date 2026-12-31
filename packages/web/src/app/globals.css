@@ -601,6 +601,85 @@ body {
 /* ============================================================
    Editorial Landing (Swiss Private Yield Vault)
    ============================================================ */
+.hero-stage {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.hero-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.hero-backdrop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% 45%;
+  opacity: 0.22;
+  filter: saturate(0.85) contrast(1.06);
+}
+
+html[data-theme='dark'] .hero-backdrop-img {
+  opacity: 0.62;
+  filter: saturate(0.95) contrast(1.05);
+}
+
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      var(--bg-canvas) 0%,
+      color-mix(in srgb, var(--bg-canvas) 94%, transparent) 38%,
+      color-mix(in srgb, var(--bg-canvas) 62%, transparent) 72%,
+      color-mix(in srgb, var(--bg-canvas) 82%, transparent) 100%
+    ),
+    linear-gradient(
+      180deg,
+      transparent 55%,
+      var(--bg-canvas) 100%
+    );
+}
+
+html[data-theme='dark'] .hero-scrim {
+  background:
+    linear-gradient(
+      90deg,
+      var(--bg-canvas) 0%,
+      color-mix(in srgb, var(--bg-canvas) 88%, transparent) 42%,
+      color-mix(in srgb, var(--bg-canvas) 40%, transparent) 78%,
+      color-mix(in srgb, var(--bg-canvas) 68%, transparent) 100%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--bg-canvas) 40%, transparent) 0%,
+      transparent 28%,
+      transparent 65%,
+      var(--bg-canvas) 100%
+    );
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 1;
+  padding-block: clamp(3.25rem, 6.8vw, 5.75rem) clamp(2.25rem, 4.5vw, 3.5rem);
+}
+
+.band-elevated {
+  background: color-mix(in srgb, var(--bg-surface) 76%, var(--bg-canvas));
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.band-elevated > .chapter {
+  border-top: 0;
+}
+
 .hero {
   padding-block: clamp(3rem, 6.5vw, 5.5rem) clamp(2.5rem, 5vw, 4rem);
 }
@@ -618,28 +697,14 @@ body {
   align-items: center;
 }
 
-.hero-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.78rem;
-  border-radius: 999px;
-  border: 1px solid var(--accent-primary-border);
-  background: var(--accent-primary-bg);
-  color: var(--accent-primary);
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
 .editorial h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.75rem, 5.2vw, 4.3rem);
+  font-size: clamp(2.85rem, 5.3vw, 4.65rem);
   font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
+  letter-spacing: -0.035em;
+  line-height: 0.99;
   text-wrap: balance;
-  margin: 1.1rem 0 1.2rem;
+  margin: 0 0 1.25rem;
   color: var(--text-primary);
 }
 
@@ -668,7 +733,7 @@ body {
   color: var(--text-secondary);
   font-size: 1.05rem;
   line-height: 1.65;
-  max-width: 60ch;
+  max-width: 58ch;
 }
 
 .actions {
@@ -676,7 +741,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.85rem;
-  margin-top: 1.8rem;
+  margin-top: 1.85rem;
 }
 
 .hero-hint {
@@ -684,38 +749,214 @@ body {
   font-size: 0.86rem;
   color: var(--text-muted);
   line-height: 1.55;
+  max-width: 56ch;
 }
 
+.hero-ledger,
 .proof-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.5rem;
-  margin-top: 3rem;
-  padding-top: 1.35rem;
+  margin-top: clamp(2.4rem, 5vw, 3.5rem);
+  padding-top: 1.25rem;
   border-top: 1px solid var(--border-default);
 }
 
+.hero-ledger dt,
 .proof-strip dt {
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 550;
   color: var(--text-muted);
 }
 
+.hero-ledger dd,
 .proof-strip dd {
-  margin-top: 0.35rem;
-  font-size: 1.1rem;
+  margin-top: 0.3rem;
+  font-size: 1.05rem;
   font-weight: 650;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
+.hero-ledger dd a,
 .proof-strip dd a {
   color: var(--accent-primary);
   text-decoration: none;
 }
 
+.hero-ledger dd a:hover,
 .proof-strip dd a:hover {
   text-decoration: underline;
+}
+
+/* Authored Zero-EOA SVG Pipeline */
+.pipeline-stage {
+  margin: 1.75rem 0 1.4rem;
+  padding: 1.2rem 1rem 0.9rem;
+  border-radius: 16px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-panel);
+  overflow-x: auto;
+}
+
+.pipeline-svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+}
+
+.pipeline-active-seg {
+  transition: opacity 220ms var(--ease-out);
+}
+
+.pipeline-packet {
+  stroke-dasharray: 28 600;
+  stroke-dashoffset: 0;
+  animation: nyPipeTravel 2.4s linear infinite;
+}
+
+@keyframes nyPipeTravel {
+  0% {
+    stroke-dashoffset: 28;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -420;
+    opacity: 0;
+  }
+}
+
+/* Asymmetric Editorial Impact Split */
+.impact-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  gap: clamp(2rem, 4.5vw, 4rem);
+  margin-top: 2rem;
+  align-items: start;
+}
+
+.impact-artwork-frame {
+  margin: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lift);
+  aspect-ratio: 4 / 3;
+}
+
+.impact-artwork-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.impact-ledger {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--border-default);
+}
+
+.impact-ledger > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.78rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.impact-ledger dt {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.impact-ledger dd {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.impact-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.impact-tabs {
+  margin-bottom: 1.2rem;
+}
+
+.impact-rows {
+  width: 100%;
+  border-top: 1px solid var(--border-default);
+}
+
+.impact-row {
+  padding-block: 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.impact-row-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.impact-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  flex: none;
+  border-radius: 9px;
+  border: 1px solid var(--accent-primary-border);
+  background: var(--accent-primary-bg);
+  color: var(--accent-primary);
+}
+
+.impact-row h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.impact-row-meta {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 550;
+  color: var(--accent-primary);
+}
+
+.impact-row p {
+  margin: 0.65rem 0 0;
+  font-size: 0.95rem;
+  line-height: 1.62;
+  color: var(--text-secondary);
+  max-width: 58ch;
+}
+
+@media (max-width: 900px) {
+  .impact-split {
+    grid-template-columns: 1fr;
+  }
+  .hero-ledger,
+  .proof-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ============================================================
@@ -2946,7 +3187,8 @@ html[data-theme='dark'] .vault-asset-badge[data-asset='usdc'] {
   .tab-panel,
   .tour-card,
   .ny-live-dot::after,
-  .ny-route-strip::after {
+  .ny-route-strip::after,
+  .pipeline-packet {
     animation: none;
   }
   .ny-check-draw circle,

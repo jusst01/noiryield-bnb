@@ -20,7 +20,8 @@ export function VaultDirectorySection() {
       : null;
 
   return (
-    <section id="vaults" className="chapter folio" aria-labelledby="vaults-title">
+    <section id="vaults" className="band-elevated" aria-labelledby="vaults-title">
+      <div className="chapter folio">
       <div className="vault-dir-head">
         <div>
           <h2 id="vaults-title">Shielded yield markets</h2>
@@ -253,6 +254,7 @@ export function VaultDirectorySection() {
         (Prime 12.52% badge on <code>vhUSDT</code> requires XVS staking). Fork proof verified at
         block <code>#{(forkData.forkBlockNumber).toLocaleString('en-US')}</code>.
       </p>
+      </div>
     </section>
   );
 }

@@ -30,7 +30,8 @@ export const SECURITY_DISCLOSURE =
 export function CompetitiveMatrixSection() {
   const [rival, setRival] = useState(4);
   return (
-    <section id="compare" className="chapter folio" aria-labelledby="compare-title">
+    <section id="compare" className="band-elevated" aria-labelledby="compare-title">
+      <div className="chapter folio">
       <div className="section-head">
         <h2 id="compare-title">Where the yield stays</h2>
         <p className="section-lede">
@@ -93,6 +94,7 @@ export function CompetitiveMatrixSection() {
           <p className="disclosure-copy">{SECURITY_DISCLOSURE}</p>
         </div>
       </details>
+      </div>
     </section>
   );
 }

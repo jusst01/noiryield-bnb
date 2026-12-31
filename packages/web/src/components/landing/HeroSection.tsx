@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useNoirYield } from '@/lib/wallet-providers';
 import { AnimatedNumber } from '@/components/ui/primitives';
 import { JourneySimulator } from './JourneySimulator';
@@ -19,71 +19,79 @@ export function HeroSection() {
   const apyLive = rate !== null && Number.isFinite(rate) ? rate : null;
 
   return (
-    <section className="folio hero" aria-labelledby="overview-title">
-      <div className="hero-grid">
-        <div>
-          <span className="hero-status-pill">
-            <ShieldCheck size={14} aria-hidden="true" />
-            Zcash Home · BNB Chain Yield Engine · 13/13 Sourcify Verified
-          </span>
-          <h1 id="overview-title">Lock ZEC profits into private USD yield.</h1>
-          <p className="dek">
-            Bridge shielded ZEC straight into a <strong>CREATE2 auto-deposit vault</strong> on BNB
-            Chain — no idle EOA balance, no BNB gas needed. Earn Venus{' '}
-            <strong>USDC ({vUsdcLive.toFixed(2)}% live)</strong> or{' '}
-            <strong>USDT ({vUsdtLive.toFixed(2)}% live)</strong> privately, stream only the interest
-            back to shielded ZEC (<code>u1…</code>), and export ZK tax proofs anytime.
-          </p>
-          <div className="actions">
-            <Link className="launch pressable" href="/app?tab=vault&demo=1">
-              Try the 60s live flow <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-            <Link className="btn-outline pressable" href="/app?tab=bridge">
-              Zap ZEC → Private Yield
-            </Link>
-          </div>
-          <p className="hero-hint">
-            No wallet or extension required for the testnet walkthrough. While parked in USDC/USDT,
-            principal is USD-denominated (not ZEC) until withdrawn back to Zcash.
-          </p>
-        </div>
-        <JourneySimulator apyPct={apyLive} apyError={Boolean(telemetry.error)} />
+    <section className="hero-stage" aria-labelledby="overview-title">
+      <div className="hero-backdrop" aria-hidden="true">
+        <img
+          src="/images/hero-vault-prism.jpg"
+          alt=""
+          width={1920}
+          height={1080}
+          className="hero-backdrop-img"
+        />
+        <div className="hero-scrim" />
       </div>
 
-      <dl className="proof-strip">
-        <div>
-          <dt>Live Venus vBNB APY (Chain 97)</dt>
-          <dd aria-live="polite">
-            {apyLive !== null ? (
-              <AnimatedNumber value={apyLive} format={(n) => `${n.toFixed(2)}%`} />
-            ) : telemetry.error ? (
-              'RPC retrying'
-            ) : (
-              <span className="ny-skeleton" aria-label="Loading live APY">&nbsp;&nbsp;&nbsp;&nbsp;</span>
-            )}
-          </dd>
+      <div className="folio hero-inner">
+        <div className="hero-grid">
+          <div>
+            <h1 id="overview-title">Lock ZEC profits into private USD yield.</h1>
+            <p className="dek">
+              Route shielded ZEC straight into an ownerless <strong>CREATE2 auto-deposit vault</strong>{' '}
+              on BNB Chain, earning Venus <strong>USDC ({vUsdcLive.toFixed(2)}% live)</strong> or{' '}
+              <strong>USDT ({vUsdtLive.toFixed(2)}% live)</strong> with zero personal EVM wallet and
+              zero user BNB gas.
+            </p>
+            <div className="actions">
+              <Link className="launch pressable" href="/app?tab=vault&demo=1">
+                Try the 60s live flow <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <Link className="btn-outline pressable" href="/app?tab=bridge">
+                Zap ZEC → Private Yield
+              </Link>
+            </div>
+            <p className="hero-hint">
+              No wallet required for the testnet walkthrough. Funds in USDC/USDT vaults stay
+              USD-denominated until withdrawn back to shielded ZEC (<code>u1…</code>).
+            </p>
+          </div>
+          <JourneySimulator apyPct={apyLive} apyError={Boolean(telemetry.error)} />
         </div>
-        <div>
-          <dt>Mainnet Venus stablecoins (Chain 56)</dt>
-          <dd>vhUSDC ~{vhUsdcBase.toFixed(2)}% · vUSDC {vUsdcLive.toFixed(2)}% · vUSDT {vUsdtLive.toFixed(2)}% · vhUSDT ~{vhUsdtBase.toFixed(2)}%</dd>
-        </div>
-        <div>
-          <dt>Automated test suite</dt>
-          <dd>154 / 154 PASS</dd>
-        </div>
-        <div>
-          <dt>Security &amp; Sourcify</dt>
-          <dd>
-            {addr ? (
-              <a href="/proof#mainnet-microbeta">
-                13/13 Mainnet · 6/6+4/4 Testnet
-              </a>
-            ) : (
-              '13/13 Mainnet · Sourcify exact_match'
-            )}
-          </dd>
-        </div>
-      </dl>
+
+        <dl className="hero-ledger">
+          <div>
+            <dt>Live Venus vBNB (Chain 97)</dt>
+            <dd aria-live="polite">
+              {apyLive !== null ? (
+                <AnimatedNumber value={apyLive} format={(n) => `${n.toFixed(2)}%`} />
+              ) : telemetry.error ? (
+                'RPC retrying'
+              ) : (
+                <span className="ny-skeleton" aria-label="Loading live APY">&nbsp;&nbsp;&nbsp;&nbsp;</span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>4 Mainnet stablecoin vaults (Chain 56)</dt>
+            <dd>
+              vhUSDC ~{vhUsdcBase.toFixed(2)}% · vhUSDT ~{vhUsdtBase.toFixed(2)}% base
+            </dd>
+          </div>
+          <div>
+            <dt>Automated test suite</dt>
+            <dd>154 / 154 PASS</dd>
+          </div>
+          <div>
+            <dt>Source verification</dt>
+            <dd>
+              {addr ? (
+                <Link href="/proof#mainnet-microbeta">13 / 13 Mainnet · Sourcify</Link>
+              ) : (
+                '13 / 13 Sourcify exact_match'
+              )}
+            </dd>
+          </div>
+        </dl>
+      </div>
     </section>
   );
 }
