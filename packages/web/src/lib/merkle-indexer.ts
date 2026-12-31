@@ -150,51 +150,80 @@ export async function getMainnetVaultMerkleSnapshot(
   const scanFrom = vaultEntry.lastScannedBlock + 1;
 
   if (scanFrom <= targetBlock && onChainNextLeafIndex > 0) {
+    const MAINNET_CHUNK_SIZE = 4_500; // Strictly below publicnode (10k) and binance dataseed (5k) limits
+    const MAINNET_CONCURRENCY = 4;
     const collected = new Map<number, bigint>();
     vaultEntry.leaves.forEach((leaf, idx) => collected.set(idx, leaf));
 
-    for (let from = scanFrom; from <= targetBlock; from += CHUNK_SIZE) {
-      const to = Math.min(from + CHUNK_SIZE - 1, targetBlock);
+    const fetchChunkWithSplit = async (from: number, to: number): Promise<void> => {
       rpcCallsUsed += 1;
-      const logs = await client.getLogs({
-        address: vaultAddress,
-        fromBlock: BigInt(from),
-        toBlock: BigInt(to),
-      });
-      for (const log of logs) {
-        try {
-          const decoded = decodeEventLog({
-            abi: NOIR_YIELD_ERC20_VAULT_ABI,
-            data: log.data,
-            topics: log.topics,
-          });
-          if (decoded.eventName === 'PrivateYieldDeposit') {
-            collected.set(Number(decoded.args.leafIndex), decoded.args.leaf);
-          } else if (
-            decoded.eventName === 'PrivateYieldExit' &&
-            decoded.args.hasChangeNote
-          ) {
-            collected.set(Number(decoded.args.changeLeafIndex), decoded.args.newCommitment);
+      try {
+        const logs = await client.getLogs({
+          address: vaultAddress,
+          fromBlock: BigInt(from),
+          toBlock: BigInt(to),
+        });
+        for (const log of logs) {
+          try {
+            const decoded = decodeEventLog({
+              abi: NOIR_YIELD_ERC20_VAULT_ABI,
+              data: log.data,
+              topics: log.topics,
+            });
+            if (decoded.eventName === 'PrivateYieldDeposit') {
+              collected.set(Number(decoded.args.leafIndex), decoded.args.leaf);
+            } else if (
+              decoded.eventName === 'PrivateYieldExit' &&
+              decoded.args.hasChangeNote
+            ) {
+              collected.set(Number(decoded.args.changeLeafIndex), decoded.args.newCommitment);
+            }
+          } catch {
+            // Skip unrelated events
           }
-        } catch {
-          // Skip unrelated events
         }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : '';
+        if (from < to && (msg.includes('limit') || msg.includes('exceed'))) {
+          const mid = Math.floor((from + to) / 2);
+          await fetchChunkWithSplit(mid + 1, to);
+          await fetchChunkWithSplit(from, mid);
+          return;
+        }
+        throw err;
+      }
+    };
+
+    const ranges: Array<{ from: number; to: number }> = [];
+    for (let to = targetBlock; to >= scanFrom; to -= MAINNET_CHUNK_SIZE) {
+      ranges.push({ from: Math.max(scanFrom, to - MAINNET_CHUNK_SIZE + 1), to });
+    }
+
+    const tryMergeAndMatch = (): { merged: bigint[]; matched: boolean } => {
+      const merged: bigint[] = [];
+      for (let i = 0; i < onChainNextLeafIndex; i += 1) {
+        const val = collected.get(i);
+        if (val === undefined) return { merged, matched: false };
+        merged.push(val);
+      }
+      return { merged, matched: computeRootFromLeaves(merged) === onChainRoot };
+    };
+
+    let matched = false;
+    let merged: bigint[] = [];
+    for (let i = 0; i < ranges.length; i += MAINNET_CONCURRENCY) {
+      const batch = ranges.slice(i, i + MAINNET_CONCURRENCY);
+      await Promise.all(batch.map((r) => fetchChunkWithSplit(r.from, r.to)));
+      const check = tryMergeAndMatch();
+      merged = check.merged;
+      if (check.matched) {
+        matched = true;
+        break;
       }
     }
 
-    const maxIdx = Math.max(
-      collected.size > 0 ? Math.max(...collected.keys()) : -1,
-      onChainNextLeafIndex - 1,
-    );
-    const merged: bigint[] = [];
-    for (let i = 0; i <= maxIdx; i += 1) {
-      const val = collected.get(i);
-      if (val === undefined) break;
-      merged.push(val);
-    }
-
     vaultEntry.leaves = merged;
-    if (merged.length >= onChainNextLeafIndex && computeRootFromLeaves(merged) === onChainRoot) {
+    if (matched) {
       vaultEntry.lastScannedBlock = targetBlock;
     }
     computedRoot = computeRootFromLeaves(vaultEntry.leaves);
