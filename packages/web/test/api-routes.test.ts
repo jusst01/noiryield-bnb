@@ -1540,4 +1540,89 @@ describe('mainnet-zap (/api/zap/sweep)', () => {
     expect((await okRes.json()).txHash).toBe('0x' + 'ef'.repeat(32));
     expect(relayWithdraw).toHaveBeenCalledTimes(1);
   });
+
+  it('supports server-side previewRedeem and forwards relayWithdraw exit event metadata', async () => {
+    const previewRedeem = vi.fn().mockResolvedValue({ assetsWei: 7_934_421_561_116_243_039n });
+    const relayWithdraw = vi.fn().mockResolvedValue({
+      txHash: ('0x' + 'ab'.repeat(32)) as `0x${string}`,
+      assetsOut: '3967210780558121519',
+      relayerFee: '19836053902790607',
+      hasChangeNote: true,
+      changeLeafIndex: 1,
+    });
+    const keeperAddr = '0x5555555555555555555555555555555555555555' as `0x${string}`;
+    setMainnetZapDeps({
+      getKeeperAddress: () => keeperAddr,
+      executor: {
+        predict: vi.fn(),
+        status: vi.fn(),
+        sweep: vi.fn(),
+        previewRedeem,
+        relayWithdraw,
+      },
+    });
+
+    const badVault = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'previewRedeem',
+        vaultId: 'invalid',
+        shares: '100',
+      }),
+    );
+    expect(badVault.status).toBe(400);
+
+    const badShares = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'previewRedeem',
+        vaultId: 'vhusdc-hub',
+        shares: '0',
+      }),
+    );
+    expect(badShares.status).toBe(400);
+
+    const okPreview = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'previewRedeem',
+        vaultId: 'vhusdc-hub',
+        shares: '7934414737515953597000',
+      }),
+    );
+    expect(okPreview.status).toBe(200);
+    const previewJson = await okPreview.json();
+    expect(previewJson.ok).toBe(true);
+    expect(previewJson.action).toBe('previewRedeem');
+    expect(previewJson.assetsWei).toBe('7934421561116243039');
+    expect(previewJson.assetsFormatted).toBe('7.934421561116243039');
+    expect(previewRedeem).toHaveBeenCalledTimes(1);
+
+    const relayRes = await handleMainnetZapPost(
+      jsonPost('http://localhost/api/zap/sweep', {
+        action: 'relayWithdraw',
+        vaultId: 'vhusdc-hub',
+        a: ['1', '2'],
+        b: [
+          ['3', '4'],
+          ['5', '6'],
+        ],
+        c: ['7', '8'],
+        root: '111',
+        nullifierHash: '222',
+        withdrawnShares: '3967207368757976798500',
+        newCommitment: '333',
+        ext: {
+          recipient: RECIPIENT_ADDR,
+          relayer: keeperAddr,
+          relayerFeeBps: '50',
+          exitMode: 1,
+          zecMemoHash: '0x' + '11'.repeat(32),
+        },
+      }),
+    );
+    expect(relayRes.status).toBe(200);
+    const relayJson = await relayRes.json();
+    expect(relayJson.hasChangeNote).toBe(true);
+    expect(relayJson.changeLeafIndex).toBe(1);
+    expect(relayJson.assetsOut).toBe('3967210780558121519');
+    expect(relayJson.relayerFee).toBe('19836053902790607');
+  });
 });

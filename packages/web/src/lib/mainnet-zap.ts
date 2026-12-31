@@ -90,7 +90,12 @@ export interface MainnetZapExecutor {
     leafIndex: number | null;
     shares: string | null;
     depositedAmount: string | null;
+    issuanceId?: string | null;
   }>;
+  previewRedeem?(params: {
+    vault: `0x${string}`;
+    shares: bigint;
+  }): Promise<{ assetsWei: bigint }>;
   relayWithdraw?(params: {
     vault: `0x${string}`;
     a: [bigint, bigint];
@@ -107,7 +112,13 @@ export interface MainnetZapExecutor {
       exitMode: number;
       zecMemoHash: `0x${string}`;
     };
-  }): Promise<{ txHash: `0x${string}` }>;
+  }): Promise<{
+    txHash: `0x${string}`;
+    assetsOut?: string | null;
+    relayerFee?: string | null;
+    hasChangeNote?: boolean;
+    changeLeafIndex?: number | null;
+  }>;
 }
 
 export interface MainnetZapDeps {
@@ -291,6 +302,7 @@ function createDefaultExecutor(): MainnetZapExecutor {
       let leafIndex: number | null = null;
       let shares: string | null = null;
       let depositedAmount: string | null = null;
+      let issuanceId: string | null = null;
       let boxAddress = params.refundRecipient;
 
       for (const log of receipt.logs) {
@@ -306,14 +318,43 @@ function createDefaultExecutor(): MainnetZapExecutor {
             leafIndex = Number(decoded.args.leafIndex);
             shares = decoded.args.shares.toString();
             depositedAmount = decoded.args.amount.toString();
-            break;
+            continue;
           }
         } catch {
-          // ignore other events
+          // ignore non-factory events
+        }
+        if (log.address.toLowerCase() === params.vault.toLowerCase()) {
+          try {
+            const vDecoded = decodeEventLog({
+              abi: NOIR_YIELD_ERC20_VAULT_ABI,
+              data: log.data,
+              topics: log.topics,
+            });
+            if (vDecoded.eventName === 'PrivateYieldDeposit') {
+              issuanceId = vDecoded.args.issuanceId.toString();
+              if (leaf === null) leaf = vDecoded.args.leaf.toString();
+              if (leafIndex === null) leafIndex = Number(vDecoded.args.leafIndex);
+              if (shares === null) shares = vDecoded.args.shares.toString();
+              if (depositedAmount === null) depositedAmount = vDecoded.args.assets.toString();
+            }
+          } catch {
+            // ignore other vault events
+          }
         }
       }
 
-      return { txHash, boxAddress, leaf, leafIndex, shares, depositedAmount };
+      return { txHash, boxAddress, leaf, leafIndex, shares, depositedAmount, issuanceId };
+    },
+
+    async previewRedeem(params) {
+      const pc = getPublicClient();
+      const assetsWei = await pc.readContract({
+        address: params.vault,
+        abi: NOIR_YIELD_ERC20_VAULT_ABI,
+        functionName: 'previewRedeem',
+        args: [params.shares],
+      });
+      return { assetsWei };
     },
 
     async relayWithdraw(params) {
@@ -359,7 +400,33 @@ function createDefaultExecutor(): MainnetZapExecutor {
       if (receipt.status !== 'success') {
         throw new Error(`privateWithdrawOrHarvest reverted (${txHash})`);
       }
-      return { txHash };
+
+      let assetsOut: string | null = null;
+      let relayerFee: string | null = null;
+      let hasChangeNote = false;
+      let changeLeafIndex: number | null = null;
+
+      for (const log of receipt.logs) {
+        if (log.address.toLowerCase() !== params.vault.toLowerCase()) continue;
+        try {
+          const decoded = decodeEventLog({
+            abi: NOIR_YIELD_ERC20_VAULT_ABI,
+            data: log.data,
+            topics: log.topics,
+          });
+          if (decoded.eventName === 'PrivateYieldExit') {
+            assetsOut = decoded.args.assetsOut.toString();
+            relayerFee = decoded.args.relayerFee.toString();
+            hasChangeNote = Boolean(decoded.args.hasChangeNote);
+            changeLeafIndex = hasChangeNote ? Number(decoded.args.changeLeafIndex) : null;
+            break;
+          }
+        } catch {
+          // ignore other events
+        }
+      }
+
+      return { txHash, assetsOut, relayerFee, hasChangeNote, changeLeafIndex };
     },
   };
 }
@@ -502,7 +569,7 @@ export async function handleMainnetZapGet(): Promise<Response> {
       keeperConfigured: keeperAddr !== null,
       keeperAddress: keeperAddr,
       relayerFeeBps: MAINNET_RELAYER_FEE_BPS,
-      supportedActions: ['predict', 'status', 'sweep', 'relayWithdraw'],
+      supportedActions: ['predict', 'status', 'previewRedeem', 'sweep', 'relayWithdraw'],
       vaults: vaults.map((v) => ({
         id: v.id,
         name: v.name,
@@ -655,6 +722,63 @@ export async function handleMainnetZapPost(req: Request): Promise<Response> {
         {
           error: 'StatusCheckFailed',
           message: err instanceof Error ? err.message : 'Failed to check box balance.',
+        },
+        { status: 502 },
+      );
+    }
+  }
+
+  if (action === 'previewRedeem') {
+    const vault = resolveAllowedVault(body.vaultId ?? body.vault);
+    if (!vault) {
+      return NextResponse.json(
+        {
+          error: 'InvalidVault',
+          message: 'Vault must be an allowlisted Chain 56 vault (vhusdc-hub, vusdc-core, vusdt-core, or vhusdt-hub).',
+        },
+        { status: 400 },
+      );
+    }
+    const sharesRaw = typeof body.shares === 'string' ? body.shares.trim() : '';
+    if (!UINT_STR_RE.test(sharesRaw)) {
+      return NextResponse.json(
+        { error: 'InvalidShares', message: 'shares must be a positive decimal integer string.' },
+        { status: 400 },
+      );
+    }
+    const shares = BigInt(sharesRaw);
+    if (shares <= 0n) {
+      return NextResponse.json(
+        { error: 'InvalidShares', message: 'shares must be greater than zero.' },
+        { status: 400 },
+      );
+    }
+    try {
+      const assetsWei = executor.previewRedeem
+        ? (await executor.previewRedeem({ vault: vault.vaultAddress, shares })).assetsWei
+        : await getPublicClient().readContract({
+            address: vault.vaultAddress,
+            abi: NOIR_YIELD_ERC20_VAULT_ABI,
+            functionName: 'previewRedeem',
+            args: [shares],
+          });
+      return NextResponse.json(
+        {
+          ok: true,
+          action: 'previewRedeem',
+          chainId: BSC_MAINNET_CHAIN_ID,
+          vaultId: vault.id,
+          shares: shares.toString(),
+          assetsWei: assetsWei.toString(),
+          assetsFormatted: formatEther(assetsWei),
+        },
+        { status: 200, headers: { 'cache-control': 'no-store' } },
+      );
+    } catch (err) {
+      return NextResponse.json(
+        {
+          error: 'PreviewRedeemFailed',
+          message: err instanceof Error ? err.message : 'Failed to preview redeem amount.',
         },
         { status: 502 },
       );
@@ -897,7 +1021,7 @@ export async function handleMainnetZapPost(req: Request): Promise<Response> {
           action: 'relayWithdraw',
           chainId: BSC_MAINNET_CHAIN_ID,
           vaultId: vault.id,
-          txHash: res.txHash,
+          ...res,
         },
         { status: 200, headers: { 'cache-control': 'no-store' } },
       );

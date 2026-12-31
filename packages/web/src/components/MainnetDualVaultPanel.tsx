@@ -848,16 +848,38 @@ export function MainnetDualVaultPanel({
       const json = (await res.json()) as {
         ok?: boolean;
         txHash?: `0x${string}`;
+        leaf?: string | null;
+        leafIndex?: number | null;
+        shares?: string | null;
+        depositedAmount?: string | null;
+        issuanceId?: string | null;
         message?: string;
         selfSweepHint?: boolean;
       };
       if (!res.ok || !json.ok || !json.txHash) {
         throw new Error(json.message ?? `Keeper sweep failed (HTTP ${res.status}).`);
       }
-      const receipt = await mainnetPublicClient.waitForTransactionReceipt({ hash: json.txHash });
-      const ev = decodeDepositEventFromLogs(receipt.logs, activeVault.vaultAddress);
-      if (ev) {
-        finalizeMintedNote(draftNote, ev, json.txHash, 'judge_relay');
+      if (
+        json.leaf &&
+        typeof json.leafIndex === 'number' &&
+        json.shares &&
+        json.depositedAmount &&
+        json.issuanceId
+      ) {
+        finalizeMintedNote(
+          draftNote,
+          {
+            leaf: BigInt(json.leaf),
+            leafIndex: json.leafIndex,
+            issuanceId: BigInt(json.issuanceId),
+            shares: BigInt(json.shares),
+            assets: BigInt(json.depositedAmount),
+          },
+          json.txHash,
+          'judge_relay',
+        );
+      } else {
+        await syncMerkleAndReconcile();
       }
       setFeedback({
         type: 'ok',
@@ -1086,12 +1108,26 @@ export function MainnetDualVaultPanel({
         harvestPct >= 100
           ? activeNote.shares
           : (activeNote.shares * BigInt(harvestPct)) / 100n;
-      const assetsEst = await mainnetPublicClient.readContract({
-        address: activeVault.vaultAddress,
-        abi: NOIR_YIELD_ERC20_VAULT_ABI,
-        functionName: 'previewRedeem',
-        args: [withdrawnShares],
+      const previewRes = await fetch('/api/zap/sweep', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'previewRedeem',
+          vaultId: activeVault.id,
+          shares: withdrawnShares.toString(),
+        }),
       });
+      const previewJson = (await previewRes.json()) as {
+        ok?: boolean;
+        assetsWei?: string;
+        message?: string;
+      };
+      if (!previewRes.ok || !previewJson.ok || !previewJson.assetsWei) {
+        throw new Error(
+          previewJson.message ?? `previewRedeem failed (HTTP ${previewRes.status}).`,
+        );
+      }
+      const assetsEst = BigInt(previewJson.assetsWei);
       const feeBps = keeperConfigured !== false ? BigInt(MAINNET_RELAYER_FEE_BPS) : 0n;
       const netAfterRelayer = assetsEst - (assetsEst * feeBps) / 10_000n;
       const safeQuoteAmount = (netAfterRelayer * 9_999n) / 10_000n;
@@ -1225,6 +1261,7 @@ export function MainnetDualVaultPanel({
       }
 
       let txHash: `0x${string}`;
+      let updatedChangeNote: ShieldedNote | null = zkResult.changeNote;
       if (mode === 'relay') {
         const relayRes = await fetch('/api/zap/sweep', {
           method: 'POST',
@@ -1248,11 +1285,28 @@ export function MainnetDualVaultPanel({
             },
           }),
         });
-        const relayJson = (await relayRes.json()) as { ok?: boolean; txHash?: `0x${string}`; message?: string };
+        const relayJson = (await relayRes.json()) as {
+          ok?: boolean;
+          txHash?: `0x${string}`;
+          hasChangeNote?: boolean;
+          changeLeafIndex?: number | null;
+          message?: string;
+        };
         if (!relayRes.ok || !relayJson.ok || !relayJson.txHash) {
           throw new Error(relayJson.message ?? `Gasless relayWithdraw failed (HTTP ${relayRes.status}).`);
         }
         txHash = relayJson.txHash;
+        if (
+          updatedChangeNote &&
+          relayJson.hasChangeNote &&
+          typeof relayJson.changeLeafIndex === 'number'
+        ) {
+          updatedChangeNote = {
+            ...updatedChangeNote,
+            leafIndex: relayJson.changeLeafIndex,
+            depositTxHash: txHash,
+          };
+        }
       } else {
         const { walletClient, account } = await getMainnetWalletClient();
         txHash = await walletClient.writeContract({
@@ -1278,29 +1332,28 @@ export function MainnetDualVaultPanel({
           chain: bsc,
           account,
         });
-      }
-      const receipt = await mainnetPublicClient.waitForTransactionReceipt({ hash: txHash });
-      if (receipt.status !== 'success') throw new Error(`Withdrawal reverted (${txHash}).`);
+        const receipt = await mainnetPublicClient.waitForTransactionReceipt({ hash: txHash });
+        if (receipt.status !== 'success') throw new Error(`Withdrawal reverted (${txHash}).`);
 
-      let updatedChangeNote: ShieldedNote | null = zkResult.changeNote;
-      if (updatedChangeNote) {
-        for (const log of receipt.logs) {
-          if (log.address.toLowerCase() !== activeVault.vaultAddress.toLowerCase()) continue;
-          try {
-            const dec = decodeEventLog({
-              abi: NOIR_YIELD_ERC20_VAULT_ABI,
-              data: log.data,
-              topics: log.topics as [`0x${string}`, ...`0x${string}`[]],
-            });
-            if (dec.eventName === 'PrivateYieldExit' && dec.args.hasChangeNote) {
-              updatedChangeNote = {
-                ...updatedChangeNote,
-                leafIndex: Number(dec.args.changeLeafIndex),
-                depositTxHash: txHash,
-              };
+        if (updatedChangeNote) {
+          for (const log of receipt.logs) {
+            if (log.address.toLowerCase() !== activeVault.vaultAddress.toLowerCase()) continue;
+            try {
+              const dec = decodeEventLog({
+                abi: NOIR_YIELD_ERC20_VAULT_ABI,
+                data: log.data,
+                topics: log.topics as [`0x${string}`, ...`0x${string}`[]],
+              });
+              if (dec.eventName === 'PrivateYieldExit' && dec.args.hasChangeNote) {
+                updatedChangeNote = {
+                  ...updatedChangeNote,
+                  leafIndex: Number(dec.args.changeLeafIndex),
+                  depositTxHash: txHash,
+                };
+              }
+            } catch {
+              // ignore
             }
-          } catch {
-            // ignore
           }
         }
       }
@@ -1659,7 +1712,7 @@ export function MainnetDualVaultPanel({
                   : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
             }`}
           >
-            <span>{feedback.text}</span>
+            <span className="min-w-0 break-words break-all">{feedback.text}</span>
             {feedback.txHash && (
               <a
                 href={`${activeVault.explorerUrl}/tx/${feedback.txHash}`}
