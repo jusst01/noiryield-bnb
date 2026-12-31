@@ -1671,7 +1671,7 @@ export function MainnetDualVaultPanel({
                   <div className="mt-3 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <strong className="text-[var(--status-verified-text)]">
-                        DepositBox Predicted
+                        Ownerless CREATE2 Contract (0 Private Key · Not a Wallet)
                       </strong>
                       <button
                         type="button"

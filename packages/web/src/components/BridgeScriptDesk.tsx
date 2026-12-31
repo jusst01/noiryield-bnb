@@ -1406,10 +1406,14 @@ export function BridgeScriptDesk({
 
             <label className="block text-xs text-[var(--text-secondary)]">
               <span className="flex flex-wrap items-center justify-between gap-1">
-                <span>Destination Recipient</span>
+                <span>
+                  {privacyMode === 'zap' && canUseZeroEoaZap
+                    ? 'Ownerless CREATE2 Vault Contract (Not a Wallet · 0 Private Key)'
+                    : 'Destination Recipient'}
+                </span>
                 {privacyMode === 'zap' && canUseZeroEoaZap && zapBoxAddress && (
                   <span className="font-mono text-[10px] text-[var(--status-verified-text)]">
-                    Locked to CREATE2 Box (read-only)
+                    Locked to CREATE2 Contract (read-only)
                   </span>
                 )}
               </span>
@@ -1427,6 +1431,13 @@ export function BridgeScriptDesk({
                 }
                 className="ny-input mt-1.5 w-full px-3.5 py-2.5 font-mono"
               />
+              {privacyMode === 'zap' && canUseZeroEoaZap && (
+                <span className="mt-1 block text-[11px] leading-[1.4] text-[var(--text-muted)]">
+                  Deterministic smart contract pinned to your <code>preCommitment</code> (0 private
+                  key). 1Click transfers here → Keeper sweeps 100% into the pooled Venus vault (
+                  <code>0</code> balance left, <code>0</code> personal EOA).
+                </span>
+              )}
             </label>
 
             {privacyMode === 'zap' && zapNote && (

@@ -1,7 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, Coins, ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Coins,
+  Download,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { formatEther, parseEther } from 'viem';
 import { useNoirYield } from '@/lib/wallet-providers';
 import {
@@ -10,8 +20,13 @@ import {
   NOIR_YIELD_ERC20_VAULT_ABI,
   getUsdcVaultConfig,
 } from '@/lib/vault-config';
-import { createShieldedNote, shortHex } from '@/lib/zk-prover';
-import forkData from '../../../../evidence/mainnet-fork-vusdc-proof.json';
+import {
+  createShieldedNote,
+  serializeNoteBackup,
+  shortHex,
+  type ShieldedNote,
+} from '@/lib/zk-prover';
+import forkZapData from '../../../../evidence/mainnet-fork-zap-proof.json';
 
 interface LiveUsdcStats {
   totalManaged: string;
@@ -35,6 +50,8 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
   const [loading, setLoading] = useState(false);
   const [depositAmt, setDepositAmt] = useState('10');
   const [busy, setBusy] = useState<string | null>(null);
+  const [sponsorReady, setSponsorReady] = useState<boolean | null>(null);
+  const [mintedNote, setMintedNote] = useState<ShieldedNote | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string; txHash?: string } | null>(null);
 
   const loadStats = useCallback(async () => {
@@ -74,7 +91,78 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
 
   useEffect(() => {
     void loadStats();
+    fetch('/api/testnet-usdc-demo')
+      .then((r) => r.json())
+      .then((j: { sponsorConfigured?: boolean }) => {
+        if (typeof j.sponsorConfigured === 'boolean') setSponsorReady(j.sponsorConfigured);
+      })
+      .catch(() => {});
   }, [loadStats]);
+
+  const handleSponsoredDemo = async () => {
+    setFeedback(null);
+    setBusy('sponsor');
+    try {
+      const amtNum = Number(depositAmt);
+      if (!Number.isFinite(amtNum) || amtNum < 1 || amtNum > 100) {
+        throw new Error('Enter a demo amount between 1 and 100 dUSDC.');
+      }
+      const amtWei = parseEther(amtNum.toFixed(4));
+      const draft = createShieldedNote({
+        domain: BigInt(cfg.domain),
+        shares: amtWei,
+        leafIndex: stats?.nextLeafIndex ?? 0,
+        depositAssetsWei: amtWei,
+        label: 'dUSDC Sponsored Demo Deposit',
+      });
+
+      const res = await fetch('/api/testnet-usdc-demo', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          preCommitment: draft.preCommitment.toString(),
+          amountTokens: amtNum,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        txHash?: string;
+        leafIndex?: number | null;
+        shares?: string | null;
+        assets?: string | null;
+        message?: string;
+      };
+      if (!res.ok || !json.ok || !json.txHash) {
+        throw new Error(json.message ?? `Sponsored dUSDC demo failed (HTTP ${res.status}).`);
+      }
+
+      const confirmed = createShieldedNote({
+        spendSecret: draft.spendSecret,
+        noteSalt: draft.noteSalt,
+        domain: BigInt(cfg.domain),
+        shares: json.shares ? BigInt(json.shares) : amtWei,
+        leafIndex: json.leafIndex ?? stats?.nextLeafIndex ?? 0,
+        source: 'judge_relay',
+        depositAssetsWei: json.assets ? BigInt(json.assets) : amtWei,
+        depositTxHash: json.txHash,
+        label: `dUSDC Sponsored #${json.leafIndex ?? '?'}`,
+      });
+      setMintedNote(confirmed);
+      setFeedback({
+        type: 'ok',
+        text: `Sponsored ${amtNum} dUSDC deposited (0 wallet, 0 user gas, 0B secret sent · leaf #${confirmed.leafIndex}). Download your note backup below!`,
+        txHash: json.txHash,
+      });
+      void loadStats();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Sponsored demo deposit failed.',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const handleFaucet = async () => {
     setFeedback(null);
@@ -146,6 +234,7 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
         account: wc.account!,
       });
       await publicClient.waitForTransactionReceipt({ hash: depTx });
+      setMintedNote(note);
       setFeedback({
         type: 'ok',
         text: `Deposited ${depositAmt} dUSDC privately (issuance-bound leaf committed on-chain).`,
@@ -157,6 +246,17 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
     } finally {
       setBusy(null);
     }
+  };
+
+  const downloadNote = () => {
+    if (!mintedNote) return;
+    const blob = new Blob([serializeNoteBackup([mintedNote])], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `noiryield-dusdc-note-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const demo = cfg.demoTxs;
@@ -175,18 +275,18 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
               <span className="ny-badge ny-badge-amber">TESTNET SANDBOX</span>
             </div>
             <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-              Reuses the exact same BN254 Groth16 circuits &amp; verifiers as the BNB vault for
-              BEP-20 stablecoins — closing the biggest economic gap (Mainnet Venus{' '}
-              <strong>vUSDC 2.74% live (3.73% 90d)</strong> / <strong>vUSDT 2.54% live (3.51% 90d)</strong> vs ~0.017% vBNB · spread ~0.8–1.2%
-              breakeven at 50 bps relayer fee).
+              Try a zero-wallet <strong>1-Click Sponsored dUSDC Deposit</strong> right below (uses
+              the same BN254 Groth16 circuits &amp; Chain 97 sponsor relayer — no MetaMask needed,
+              0B secret sent). For real ZEC → Mainnet yield, switch to the{' '}
+              <strong>Mainnet Stablecoins (56)</strong> tab or <strong>Private ZEC Zap</strong>.
             </p>
           </div>
           <button
             type="button"
             onClick={onJumpToBridge}
-            className="ny-btn ny-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs"
+            className="ny-btn ny-btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs"
           >
-            Private ZEC Zap (Zero-EOA) <ArrowRight size={14} aria-hidden="true" />
+            Private ZEC Zap (Mainnet) <ArrowRight size={14} aria-hidden="true" />
           </button>
         </div>
 
@@ -237,44 +337,57 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
           </div>
         </details>
 
-        {/* Connected Wallet Action Bar */}
-        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={handleFaucet}
-            className="ny-btn ny-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
-          >
-            {busy === 'faucet' ? <Loader2 size={14} className="animate-spin" /> : null}
-            Claim 1,000 dUSDC Faucet
-          </button>
+        {/* Primary Zero-Wallet Action Bar + Optional Wallet Controls */}
+        <div className="mt-5 flex flex-wrap items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <input
             type="number"
-            min="0.01"
+            min="1"
+            max="100"
             step="1"
             value={depositAmt}
             onChange={(e) => setDepositAmt(e.target.value)}
             aria-label="dUSDC deposit amount"
-            className="ny-input ny-num w-28 px-3 py-2 font-mono text-sm"
+            className="ny-input ny-num w-24 px-3 py-2 font-mono text-sm"
           />
+          <button
+            type="button"
+            disabled={busy !== null || sponsorReady === false}
+            onClick={handleSponsoredDemo}
+            className="ny-btn ny-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+          >
+            {busy === 'sponsor' ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Sparkles size={14} aria-hidden="true" />
+            )}
+            1-Click Sponsored dUSDC Deposit (No Wallet)
+          </button>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={handleFaucet}
+            className="ny-btn ny-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+          >
+            {busy === 'faucet' ? <Loader2 size={14} className="animate-spin" /> : null}
+            Wallet: Faucet 1,000 dUSDC
+          </button>
           <button
             type="button"
             disabled={busy !== null}
             onClick={handleDeposit}
-            className="ny-btn ny-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+            className="ny-btn ny-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
           >
             {busy === 'deposit' ? <Loader2 size={14} className="animate-spin" /> : null}
-            Approve &amp; Shielded Deposit dUSDC
+            Wallet: Approve &amp; Deposit
           </button>
           <button
             type="button"
             disabled={loading}
             onClick={loadStats}
-            className="ny-btn ny-btn-secondary inline-flex items-center gap-1 px-3 py-2 text-xs"
+            className="ny-btn ny-btn-ghost inline-flex items-center gap-1 px-2.5 py-2 text-xs"
             aria-label="Refresh dUSDC vault state"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Refresh
           </button>
           {stats?.userBalance !== null && stats?.userBalance !== undefined ? (
             <span className="ml-auto text-xs text-[var(--text-secondary)]">
@@ -282,6 +395,22 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
             </span>
           ) : null}
         </div>
+
+        {mintedNote && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3.5 py-2 text-xs">
+            <span className="text-[var(--status-verified-text)]">
+              <strong>Note minted in Browser RAM:</strong> leaf #{mintedNote.leafIndex} (
+              <code>{shortHex(mintedNote.preCommitment, 8, 6)}</code>)
+            </span>
+            <button
+              type="button"
+              onClick={downloadNote}
+              className="ny-btn ny-btn-secondary min-h-7 px-2.5 py-1 text-[11px]"
+            >
+              <Download size={12} aria-hidden="true" /> Download Note .json
+            </button>
+          </div>
+        )}
 
         {feedback ? (
           <div
@@ -306,44 +435,50 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
         ) : null}
       </section>
 
-      {/* Live BSC Mainnet Fork Proof Card */}
+      {/* Live BSC Mainnet 4-Market Fork Proof Card */}
       <section className="ny-panel p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <ShieldCheck size={17} className="text-emerald-400" aria-hidden="true" />
+          <ShieldCheck size={17} className="text-[var(--status-verified-text)]" aria-hidden="true" />
           <h3 className="text-base font-semibold text-[var(--text-primary)]">
-            BSC Mainnet Fork Verification — Real Venus vUSDC &amp; vUSDT
+            BSC Mainnet Fork Verification — 4/4 Real Venus Markets
           </h3>
-          <span className="ny-badge ny-badge-verified">BLOCK #{forkData.forkBlockNumber.toLocaleString('en-US')}</span>
+          <span className="ny-badge ny-badge-verified">
+            BLOCK #{forkZapData.forkBlockNumber.toLocaleString('en-US')}
+          </span>
         </div>
         <p className="mt-1 text-xs text-[var(--text-secondary)]">
           BSC Testnet Venus <code>vUSDC/vUSDT</code> supply rate is <code>0</code>, so Chain 97 uses{' '}
           <code>DemoBEP20USDC</code> + <code>MockVenusVTokenERC20</code>. To verify real Mainnet
-          compatibility with zero funds spent, replay{' '}
-          <code>{forkData.replayCommand}</code>:
+          compatibility with zero funds spent, replay <code>{forkZapData.replayCommand}</code>:
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {forkData.markets.map((m) => (
-            <div key={m.vToken} className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs">
-              <div className="flex items-center justify-between font-semibold text-[var(--text-primary)]">
+          {forkZapData.markets.map((m) => (
+            <div
+              key={m.yieldToken}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2 font-semibold text-[var(--text-primary)]">
                 <span>{m.market}</span>
-                <span className="text-emerald-400">
+                <span className="shrink-0 text-[var(--status-verified-text)]">
                   <CheckCircle2 size={13} className="mr-1 inline" /> {m.status}
                 </span>
               </div>
               <div className="mt-2 space-y-1 text-[var(--text-secondary)]">
                 <div>
-                  vToken: <code>{shortHex(m.vToken)}</code> · minted: <code>{m.vTokensMinted}</code>
+                  CREATE2 Box: <code>{shortHex(m.predictedCreate2Box)}</code> · idle after sweep:{' '}
+                  <strong>{m.boxIdleBalanceAfterSweep}</strong>
                 </div>
                 <div>
-                  Organic rate delta ({m.blocksMined} blocks): <code>+{m.exchangeRateDelta}</code>
+                  Yield Token: <code>{shortHex(m.yieldToken)}</code> ({m.adapterKind.toUpperCase()})
                 </div>
                 <div>
-                  30% harvest fee (50 bps): <strong>{Number(m.relayerFeePaidFormatted).toFixed(6)}</strong> · gas:{' '}
-                  <code>{m.partialHarvestGas}</code>
-                </div>
-                <div>
-                  Full exit out: <strong>{Number(m.totalRecipientOutFormatted).toFixed(6)}</strong> · remaining shares:{' '}
+                  Deposit: <strong>{m.depositAmountFormatted}</strong> · exit out:{' '}
+                  <strong>{Number(m.totalRecipientOutFormatted).toFixed(6)}</strong> · remShares:{' '}
                   <code>{m.remainingShares}</code>
+                </div>
+                <div>
+                  Gas — sweep: <code>{m.sweepAndDepositGas}</code> · harvest:{' '}
+                  <code>{m.partialHarvestGas}</code> · exit: <code>{m.fullExitGas}</code>
                 </div>
               </div>
             </div>
@@ -357,24 +492,24 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
           Live Chain 97 Contracts &amp; Executed TXs
         </h3>
         <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-          <div className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+          <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
             <div className="text-[var(--text-muted)]">NoirYieldERC20Vault (Sourcify exact_match)</div>
             <a
               href={`${explorer}/address/${vaultAddr}`}
               target="_blank"
               rel="noreferrer"
-              className="mt-0.5 inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
+              className="mt-0.5 inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
             >
               <code>{vaultAddr}</code> <ExternalLink size={11} />
             </a>
           </div>
-          <div className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+          <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
             <div className="text-[var(--text-muted)]">VenusERC20Adapter (Sourcify exact_match)</div>
             <a
               href={`${explorer}/address/${adapterAddr}`}
               target="_blank"
               rel="noreferrer"
-              className="mt-0.5 inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
+              className="mt-0.5 inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
             >
               <code>{adapterAddr}</code> <ExternalLink size={11} />
             </a>
@@ -384,25 +519,25 @@ export function UsdcVaultPanel({ onJumpToBridge }: { onJumpToBridge: () => void 
           <div className="mt-3 space-y-1.5 text-xs text-[var(--text-secondary)]">
             <div>
               Deposit 100 dUSDC:{' '}
-              <a href={`${explorer}/tx/${demo.deposit.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">
+              <a href={`${explorer}/tx/${demo.deposit.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent-primary)] hover:underline">
                 <code>{shortHex(demo.deposit.txHash)}</code>
               </a>
             </div>
             <div>
               Yield Epoch (+3.77 dUSDC):{' '}
-              <a href={`${explorer}/tx/${demo.donateYield.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">
+              <a href={`${explorer}/tx/${demo.donateYield.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent-primary)] hover:underline">
                 <code>{shortHex(demo.donateYield.txHash)}</code>
               </a>
             </div>
             <div>
               30% Partial Harvest (50 bps fee = {Number(demo.partialHarvest.relayerFeeFormatted).toFixed(4)} dUSDC):{' '}
-              <a href={`${explorer}/tx/${demo.partialHarvest.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">
+              <a href={`${explorer}/tx/${demo.partialHarvest.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent-primary)] hover:underline">
                 <code>{shortHex(demo.partialHarvest.txHash)}</code>
               </a>
             </div>
             <div>
               Full Exit ({Number(demo.fullExit.assetsOutFormatted).toFixed(4)} dUSDC → fresh wallet):{' '}
-              <a href={`${explorer}/tx/${demo.fullExit.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">
+              <a href={`${explorer}/tx/${demo.fullExit.txHash}`} target="_blank" rel="noreferrer" className="text-[var(--accent-primary)] hover:underline">
                 <code>{shortHex(demo.fullExit.txHash)}</code>
               </a>
             </div>
