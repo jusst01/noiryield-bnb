@@ -215,8 +215,8 @@ export default function ProofLedgerPage() {
             </div>
             <div className="paper-stat">
               <small>Automated tests</small>
-              <strong>156 / 156 PASS</strong>
-              <small>70 Solidity · 24 Circom · 13 Zcash · 49 Web.</small>
+              <strong>158 / 158 PASS</strong>
+              <small>70 Solidity · 24 Circom · 13 Zcash · 51 Web.</small>
             </div>
             <div className="paper-stat">
               <small>Internal security review</small>

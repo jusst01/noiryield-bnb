@@ -24,6 +24,12 @@ import {
   type ShieldedNote,
   type WithdrawExtData,
 } from '@/lib/zk-prover';
+import {
+  NOIRYIELD_SIGNIN_MESSAGE,
+  deriveDeterministicNoteSlot,
+  deriveMasterSeedFromSignature,
+  findNextDeterministicSlot,
+} from '@/lib/deterministic-notes';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_ZK_DIR = path.resolve(__dirname, '../public/zk');
@@ -439,5 +445,41 @@ describe('fetchVaultMerkleTree getLogs chunking (RPC limit regression)', () => {
     // attempts only appear as parents that got split.
     const leafRanges = ranges.filter(([f, t]) => t - f <= 100n);
     expect(leafRanges.length).toBeGreaterThan(10);
+  });
+});
+
+describe('deterministic-notes (NoirWallet sign-in auto-recovery)', () => {
+  it('derives stable, non-zero BN254 master seeds from wallet signatures', () => {
+    const sigA = '31abcd1234567890abcdef1234567890abcdef1234567890abcdef1234567890';
+    const seed1 = deriveMasterSeedFromSignature(sigA);
+    const seed2 = deriveMasterSeedFromSignature(sigA);
+    const seedOther = deriveMasterSeedFromSignature(sigA + '01');
+    expect(NOIRYIELD_SIGNIN_MESSAGE.length).toBeGreaterThan(20);
+    expect(seed1).toBe(seed2);
+    expect(seed1).not.toBe(seedOther);
+    expect(seed1 > 0n && seed1 < BN254_R).toBe(true);
+    expect(() => deriveMasterSeedFromSignature('   ')).toThrow();
+  });
+
+  it('separates deterministic slots across vault domains and slot indices', () => {
+    const seed = deriveMasterSeedFromSignature('test-sig-deterministic-1');
+    const domainA = 11111n;
+    const domainB = 22222n;
+
+    const a0First = deriveDeterministicNoteSlot(seed, domainA, 0);
+    const a0Second = deriveDeterministicNoteSlot(seed, domainA, 0);
+    const a1 = deriveDeterministicNoteSlot(seed, domainA, 1);
+    const b0 = deriveDeterministicNoteSlot(seed, domainB, 0);
+
+    expect(a0First).toEqual(a0Second);
+    expect(a0First.preCommitment).not.toBe(a1.preCommitment);
+    expect(a0First.preCommitment).not.toBe(b0.preCommitment);
+    expect(a0First.spendSecret > 0n && a0First.spendSecret < BN254_R).toBe(true);
+    expect(a0First.noteSalt > 0n && a0First.noteSalt < BN254_R).toBe(true);
+
+    const used = new Set([a0First.preCommitment.toString()]);
+    const nextSlot = findNextDeterministicSlot(seed, domainA, used, 8);
+    expect(nextSlot.slotIndex).toBe(1);
+    expect(nextSlot.preCommitment).toBe(a1.preCommitment);
   });
 });

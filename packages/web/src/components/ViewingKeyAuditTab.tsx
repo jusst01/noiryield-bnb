@@ -619,6 +619,28 @@ ${lastAuditReceipt.canonicalMessage}
       {/* SECTION 1: IN-BROWSER NOIRYIELDAUDIT GROTH16 PROVER */}
       {auditView === 'prove' && (
       <>
+      <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-4 py-3 text-xs sm:flex-row sm:items-center">
+        <p className="text-[var(--text-secondary)]">
+          <strong className="text-[var(--text-primary)]">No Mainnet balance required.</strong>{' '}
+          Generate a real in-browser Groth16 viewing-key disclosure proof (
+          <code>NoirYieldAudit</code>, 1,240 constraints) in one click and inspect what an auditor
+          sees vs what stays redacted.
+        </p>
+        <button
+          type="button"
+          disabled={provingAudit}
+          onClick={() => void handleGenerateAuditProof()}
+          className="ny-btn ny-btn-primary shrink-0 px-3.5 py-2 text-xs"
+        >
+          {provingAudit ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+          ) : (
+            <Fingerprint className="h-3.5 w-3.5" strokeWidth={1.75} />
+          )}
+          <span>{provingAudit ? 'Proving…' : 'Run 1-Click Demo Audit Proof'}</span>
+        </button>
+      </div>
+
       <section className="ny-panel p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>

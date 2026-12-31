@@ -88,8 +88,10 @@ const INITIAL_FLOW_STEPS: FlowStepStatus[] = [
 ];
 
 export function VaultWorkspace({
+  workspaceMode,
   onJumpToTab,
 }: {
+  workspaceMode?: 'mainnet' | 'sandbox';
   onJumpToTab: (tab: 'vault' | 'bridge' | 'audit' | 'attack') => void;
 }) {
   const {
@@ -138,11 +140,17 @@ export function VaultWorkspace({
   const poolParam = searchParams.get('pool')?.toLowerCase() ?? null;
   const demoParam = searchParams.get('demo');
   const initialPool: 'MAINNET_USDC' | 'BNB' | 'DUSDC' =
-    demoParam === '1' || poolParam === 'bnb'
-      ? 'BNB'
-      : poolParam === 'dusdc'
-        ? 'DUSDC'
-        : 'MAINNET_USDC';
+    workspaceMode === 'mainnet'
+      ? 'MAINNET_USDC'
+      : workspaceMode === 'sandbox'
+        ? poolParam === 'dusdc'
+          ? 'DUSDC'
+          : 'BNB'
+        : demoParam === '1' || poolParam === 'bnb'
+          ? 'BNB'
+          : poolParam === 'dusdc'
+            ? 'DUSDC'
+            : 'MAINNET_USDC';
   const initialMainnetVaultId: MainnetVaultId =
     poolParam === 'vusdc'
       ? 'vusdc-core'
@@ -156,6 +164,18 @@ export function VaultWorkspace({
   const [mainnetVaultId, setMainnetVaultId] = useState<MainnetVaultId>(initialMainnetVaultId);
 
   useEffect(() => {
+    if (workspaceMode === 'mainnet') {
+      setSelectedPool('MAINNET_USDC');
+      if (poolParam === 'vusdc') setMainnetVaultId('vusdc-core');
+      else if (poolParam === 'vusdt') setMainnetVaultId('vusdt-core');
+      else if (poolParam === 'vhusdc') setMainnetVaultId('vhusdc-hub');
+      else if (poolParam === 'vhusdt') setMainnetVaultId('vhusdt-hub');
+      return;
+    }
+    if (workspaceMode === 'sandbox') {
+      setSelectedPool(poolParam === 'dusdc' ? 'DUSDC' : 'BNB');
+      return;
+    }
     if (demoParam === '1' || poolParam === 'bnb') {
       setSelectedPool('BNB');
     } else if (poolParam === 'dusdc') {
@@ -173,7 +193,7 @@ export function VaultWorkspace({
       setSelectedPool('MAINNET_USDC');
       setMainnetVaultId('vhusdt-hub');
     }
-  }, [demoParam, poolParam]);
+  }, [demoParam, poolParam, workspaceMode]);
   const [vaultView, setVaultView] = useState<'demo' | 'manual' | 'wallets'>('demo');
   const [flowSteps, setFlowSteps] = useState<FlowStepStatus[]>(INITIAL_FLOW_STEPS);
   const [flowRunning, setFlowRunning] = useState(false);
@@ -1048,22 +1068,25 @@ export function VaultWorkspace({
   return (
     <div className="ny-fade-enter space-y-5">
       {/* COMPACT TOOLBAR: POOL SELECTOR + TASK SUB-NAV */}
+      {workspaceMode !== 'mainnet' && (
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div
           className="studio-subnav w-fit flex-wrap"
           role="tablist"
           aria-label="Select shielded yield vault pool"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedPool === 'MAINNET_USDC'}
-            data-active={selectedPool === 'MAINNET_USDC' ? 'true' : 'false'}
-            onClick={() => setSelectedPool('MAINNET_USDC')}
-            className="studio-subnav-btn"
-          >
-            Mainnet Stablecoins · 4 Vaults (56)
-          </button>
+          {!workspaceMode && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedPool === 'MAINNET_USDC'}
+              data-active={selectedPool === 'MAINNET_USDC' ? 'true' : 'false'}
+              onClick={() => setSelectedPool('MAINNET_USDC')}
+              className="studio-subnav-btn"
+            >
+              Mainnet Stablecoins · 4 Vaults (56)
+            </button>
+          )}
           <button
             type="button"
             role="tab"
@@ -1082,7 +1105,7 @@ export function VaultWorkspace({
             onClick={() => setSelectedPool('DUSDC')}
             className="studio-subnav-btn"
           >
-            Testnet dUSDC (97)
+            Testnet dUSDC · 1-Click (97)
           </button>
         </div>
 
@@ -1125,6 +1148,7 @@ export function VaultWorkspace({
           </div>
         )}
       </div>
+      )}
 
       {selectedPool === 'MAINNET_USDC' ? (
         <MainnetDualVaultPanel

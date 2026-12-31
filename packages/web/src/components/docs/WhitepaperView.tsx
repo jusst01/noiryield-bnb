@@ -6,6 +6,7 @@ import { ArrowRight, Check, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { getVaultConfig } from '@/lib/vault-config';
 import { CopyValue } from '@/components/landing/ProofAndTrustSection';
 import { DocsToc, LiveApyStat } from './DocsChrome';
+import { UserFlowGuide } from './UserFlowGuide';
 
 /* Whitepaper, visual edition (21 Dec revamp).
    Source of truth stays README.md + docs/ARCHITECTURE.md, rendered at build
@@ -16,6 +17,7 @@ import { DocsToc, LiveApyStat } from './DocsChrome';
    softened; long passages stay readable in place or one tap away. */
 
 const chapters = [
+  ['user-guide', 'Step-by-step guide'],
   ['purpose', 'Why NoirYield'],
   ['overview', 'Protocol flow'],
   ['key-hierarchy', 'Key hierarchy'],
@@ -267,6 +269,7 @@ function ChapterVisual({ id }: { id: string }) {
   const vaultAddr = cfg.vaultAddress ?? 'pending';
   const adapterAddr = cfg.adapterAddress ?? 'pending';
   const exactCount = Object.values(cfg.sourcify ?? {}).filter((s) => s.match === 'exact_match').length;
+  if (id === 'user-guide') return <UserFlowGuide />;
   if (id === 'purpose')
     return (
       <div className="callout" data-tone="warn" role="note">
@@ -278,8 +281,8 @@ function ChapterVisual({ id }: { id: string }) {
           alongside the Chain 97 vBNB demo vault{' '}
           <code>0xe2b691930A35b048123Bd388e26ced1341738F8D</code> (V3.2 FINAL, internal security
           review: 0 open findings) and Chain 97 dUSDC sandbox{' '}
-          <code>0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384</code>. Covered by 154/154 tests (70
-          contracts · 24 circuits · 13 zcash-core · 47 web) and{' '}
+          <code>0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384</code>. Covered by 158/158 tests (70
+          contracts · 24 circuits · 13 zcash-core · 51 web) and{' '}
           <code>docs/CIRCUIT-AUDIT.md</code>. Phase-2 Groth16 keys use a single-contributor beacon
           pending MPC ceremony — keep pilot deposits small ($5–$50).
         </p>
@@ -341,8 +344,8 @@ function ChapterVisual({ id }: { id: string }) {
         <div className="callout" data-tone="warn" role="note">
           <h3>Security disclosure for this deployment</h3>
           <p>
-            Micro-beta pilot (Chain 56) + Testnet sandboxes (Chain 97). Covered by 154/154 tests
-            (70 contracts · 24 circuits · 13 zcash-core · 47 web); internal security review
+            Micro-beta pilot (Chain 56) + Testnet sandboxes (Chain 97). Covered by 158/158 tests
+            (70 contracts · 24 circuits · 13 zcash-core · 51 web); internal security review
             (0 open findings, pending third-party external audit) on vBNB, stablecoin, and V4
             Zap/ERC-4626 contracts. Mainnet Phase-2 MPC remains required before accepting large TVL.
           </p>
@@ -391,7 +394,7 @@ function ChapterVisual({ id }: { id: string }) {
         </li>
         <li>
           <strong>Run the suites.</strong>
-          <p>154 automated tests (70 contracts · 24 circuits · 13 zcash-core · 47 web) and strict TypeScript checks across all four packages.</p>
+          <p>158 automated tests (70 contracts · 24 circuits · 13 zcash-core · 51 web) and strict TypeScript checks across all four packages.</p>
         </li>
         <li>
           <strong>Audit the live deployment.</strong>
@@ -444,6 +447,7 @@ export function WhitepaperView() {
   const marker = rails.indexOf('- **Nonce-Safe');
   const split = marker < 0 ? rails.length : marker;
   const content = [
+    '',
     intro + '\n' + why,
     flow,
     keys,
@@ -493,7 +497,7 @@ export function WhitepaperView() {
           <div className="paper-stat">
             <small>Live verification</small>
             <strong>33/33 checks</strong>
-            <small>13/13 Chain 56 + 6/6 + 4/4 Chain 97 exact_match · 154/154 tests.</small>
+            <small>13/13 Chain 56 + 6/6 + 4/4 Chain 97 exact_match · 158/158 tests.</small>
           </div>
         </dl>
       </header>
