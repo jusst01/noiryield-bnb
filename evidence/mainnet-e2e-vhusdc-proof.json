@@ -84,5 +84,23 @@
     "screenshots/mainnet-e2e/02-1click-settled-keeper-sweep.jpg",
     "screenshots/mainnet-e2e/03-groth16-gasless-exit-confirmed.jpg",
     "screenshots/mainnet-e2e/04-noirwallet-zec-returned.jpg"
-  ]
+  ],
+  "failSafeRecoveryProof": {
+    "title": "Live Mainnet Fail-Safe Recovery (NoirYieldDepositBox.refundExpired)",
+    "vault": "Venus Liquidity Hub · vhUSDT",
+    "vaultAddress": "0x888BB8638c91D108C007A03fB3003aD1F2Da7370",
+    "zcashOriginTxid": "cc32407372740a8efa23bbd6474657b4a3039a22ff91c898bd7ffd6bae5c5d7f",
+    "create2BoxAddress": "0xF149DAD3B03af417CAFc464a6365d5071b23107A",
+    "deadlineIso": "2026-12-31T07:13:38.000Z",
+    "refundTxHash": "0x747a5434cb21234c3c26d963b26a12871cd07b6a363cbfbdf695ed17f0762fb2",
+    "refundBlockNumber": 142582094,
+    "refundedUsdtWei": "9665217988531059543",
+    "refundedUsdtFormatted": "9.665218",
+    "boxRemainingAfterRefundWei": "0",
+    "explorerUrl": "https://bscscan.com/tx/0x747a5434cb21234c3c26d963b26a12871cd07b6a363cbfbdf695ed17f0762fb2",
+    "forwardTxHash": "0x2513d561ce9e21754277a62188dfe806aa538873717af78d1b54e68fd8be8dbe",
+    "forwardBlockNumber": 142582141,
+    "forwardExplorerUrl": "https://bscscan.com/tx/0x2513d561ce9e21754277a62188dfe806aa538873717af78d1b54e68fd8be8dbe",
+    "productLessonShipped": "Motivated NoirWallet Deterministic Sign-In, localStorage pending-zap persistence, and 10s auto-sweep polling so browser refreshes never orphan an in-flight deposit."
+  }
 }

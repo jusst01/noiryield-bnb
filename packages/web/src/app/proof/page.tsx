@@ -340,6 +340,22 @@ export default function ProofLedgerPage() {
                       </a>
                     </td>
                   </tr>
+                  <tr>
+                    <td><strong>Fail-Safe · Expired Box Refund</strong></td>
+                    <td>
+                      <strong>{mainnetE2eData.failSafeRecoveryProof.refundedUsdtFormatted} USDT</strong>{' '}
+                      recovered from expired <code>vhUSDT</code> CREATE2 box{' '}
+                      <code>{truncHash(mainnetE2eData.failSafeRecoveryProof.create2BoxAddress)}</code>{' '}
+                      (Block <code>#{mainnetE2eData.failSafeRecoveryProof.refundBlockNumber.toLocaleString('en-US')}</code>,{' '}
+                      <code>{mainnetE2eData.failSafeRecoveryProof.boxRemainingAfterRefundWei} wei</code> stranded)
+                    </td>
+                    <td>
+                      <a href={mainnetE2eData.failSafeRecoveryProof.explorerUrl} target="_blank" rel="noreferrer">
+                        <code>{truncHash(mainnetE2eData.failSafeRecoveryProof.refundTxHash)}</code>{' '}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
