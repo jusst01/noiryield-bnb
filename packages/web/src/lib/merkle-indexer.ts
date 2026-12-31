@@ -42,15 +42,27 @@ export const V32_SEED_LEAVES: readonly bigint[] = [
   BigInt('14419474007206899686245422616491852716611934570245356150825969686511821183023'),
 ];
 
+export interface PublicDepositRecord {
+  leafIndex: number;
+  leaf: string;
+  preCommitment: string;
+  issuanceId: string;
+  assets: string;
+  shares: string;
+  txHash?: string;
+}
+
 interface MerkleCacheEntry {
   vaultAddress: string;
   leaves: bigint[];
+  deposits?: Map<number, PublicDepositRecord>;
   lastScannedBlock: number;
 }
 
 export interface VaultMerkleSnapshot {
   vaultAddress: string;
   leaves: string[];
+  deposits?: PublicDepositRecord[];
   onChainRoot: string;
   computedRoot: string;
   rootMatches: boolean;
@@ -74,6 +86,17 @@ export const VHUSDC_HUB_ADDRESS = '0x7812180f8831f0b986bb773198134dba274dec2e';
 export const VHUSDC_SEED_LAST_BLOCK = 142_495_498;
 export const VHUSDC_SEED_LEAVES: readonly bigint[] = [
   BigInt('653365943854532229554954724546393367532241247539681718770021675446183031265'),
+];
+export const VHUSDC_SEED_DEPOSITS: readonly PublicDepositRecord[] = [
+  {
+    leafIndex: 0,
+    leaf: '653365943854532229554954724546393367532241247539681718770021675446183031265',
+    preCommitment: '20418419408037602683304049187612942948126323145377112468966356544484847007709',
+    issuanceId: '17976912320788815839942746317713993890170132888783158690605428387976897378976',
+    assets: '7934414737515953953',
+    shares: '7934414737515953597000',
+    txHash: '0x8af4378e0804d339a1fc2815f13fd171030467e55b519830a2256f2102853929',
+  },
 ];
 
 function getDefaultMainnetClient(): PublicClient {
@@ -114,16 +137,24 @@ export async function getMainnetVaultMerkleSnapshot(
       vaultEntry = {
         vaultAddress: key,
         leaves: [...VHUSDC_SEED_LEAVES],
+        deposits: new Map(VHUSDC_SEED_DEPOSITS.map((d) => [d.leafIndex, d])),
         lastScannedBlock: VHUSDC_SEED_LAST_BLOCK,
       };
     } else {
       vaultEntry = {
         vaultAddress: key,
         leaves: [],
+        deposits: new Map(),
         lastScannedBlock: entry.deployBlock > 0 ? entry.deployBlock - 1 : 0,
       };
     }
     mainnetCache.set(key, vaultEntry);
+  } else if (!vaultEntry.deposits) {
+    vaultEntry.deposits = new Map(
+      key === VHUSDC_HUB_ADDRESS
+        ? VHUSDC_SEED_DEPOSITS.map((d) => [d.leafIndex, d])
+        : [],
+    );
   }
 
   let rpcCallsUsed = 0;
@@ -153,6 +184,9 @@ export async function getMainnetVaultMerkleSnapshot(
     return {
       vaultAddress,
       leaves: vaultEntry.leaves.map((l) => l.toString()),
+      deposits: Array.from(vaultEntry.deposits?.values() ?? []).sort(
+        (a, b) => a.leafIndex - b.leafIndex,
+      ),
       onChainRoot: onChainRoot.toString(),
       computedRoot: computedRoot.toString(),
       rootMatches: true,
@@ -190,7 +224,17 @@ export async function getMainnetVaultMerkleSnapshot(
               topics: log.topics,
             });
             if (decoded.eventName === 'PrivateYieldDeposit') {
-              collected.set(Number(decoded.args.leafIndex), decoded.args.leaf);
+              const leafIndexNum = Number(decoded.args.leafIndex);
+              collected.set(leafIndexNum, decoded.args.leaf);
+              vaultEntry.deposits!.set(leafIndexNum, {
+                leafIndex: leafIndexNum,
+                leaf: decoded.args.leaf.toString(),
+                preCommitment: decoded.args.preCommitment.toString(),
+                issuanceId: decoded.args.issuanceId.toString(),
+                assets: decoded.args.assets.toString(),
+                shares: decoded.args.shares.toString(),
+                txHash: log.transactionHash ?? undefined,
+              });
             } else if (
               decoded.eventName === 'PrivateYieldExit' &&
               decoded.args.hasChangeNote
@@ -253,6 +297,9 @@ export async function getMainnetVaultMerkleSnapshot(
   return {
     vaultAddress,
     leaves: vaultEntry.leaves.map((l) => l.toString()),
+    deposits: Array.from(vaultEntry.deposits?.values() ?? []).sort(
+      (a, b) => a.leafIndex - b.leafIndex,
+    ),
     onChainRoot: onChainRoot.toString(),
     computedRoot: computedRoot.toString(),
     rootMatches: computedRoot === onChainRoot,

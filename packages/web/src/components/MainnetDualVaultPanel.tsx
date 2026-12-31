@@ -59,6 +59,61 @@ interface HubLensTelemetry {
   maxDepositFormatted: string;
   groups: Array<{ address: `0x${string}`; capacityFormatted: string }>;
 }
+
+interface PublicDepositRecord {
+  leafIndex: number;
+  leaf: string;
+  preCommitment: string;
+  issuanceId: string;
+  assets: string;
+  shares: string;
+  txHash?: string;
+}
+
+function reconcileVaultNotes(
+  currentNotes: ShieldedNote[],
+  vault: MainnetVaultEntry,
+  leaves: readonly bigint[],
+  deposits: readonly PublicDepositRecord[],
+): { notes: ShieldedNote[]; reconciledCount: number; reconciledIds: Map<string, string> } {
+  let reconciledCount = 0;
+  const reconciledIds = new Map<string, string>();
+  const next = currentNotes.map((note) => {
+    if (note.status !== 'active' || note.domain.toString() !== vault.domain) {
+      return note;
+    }
+    if (leaves[note.leafIndex] === note.leaf) {
+      return note;
+    }
+    const preStr = note.preCommitment.toString();
+    const dep = deposits.find((d) => d.preCommitment === preStr);
+    if (!dep) return note;
+    try {
+      const candidate = createShieldedNote({
+        id: `ny-m56-${vault.id}-${dep.leafIndex}-${BigInt(dep.leaf).toString(16).slice(0, 6)}`,
+        label: `${vault.shortLabel} #${dep.leafIndex}`,
+        spendSecret: note.spendSecret,
+        noteSalt: note.noteSalt,
+        issuanceId: BigInt(dep.issuanceId),
+        shares: BigInt(dep.shares),
+        domain: BigInt(vault.domain),
+        leafIndex: dep.leafIndex,
+        source: 'judge_relay',
+        depositAssetsWei: BigInt(dep.assets),
+        depositTxHash: dep.txHash,
+      });
+      if (candidate.leaf.toString() !== dep.leaf) {
+        return note;
+      }
+      reconciledCount += 1;
+      reconciledIds.set(note.id, candidate.id);
+      return candidate;
+    } catch {
+      return note;
+    }
+  });
+  return { notes: next, reconciledCount, reconciledIds };
+}
 import {
   PoseidonMerkleTree,
   createShieldedNote,
@@ -469,13 +524,35 @@ export function MainnetDualVaultPanel({
       const merged = new Map<string, ShieldedNote>();
       for (const n of notes) merged.set(n.id, n);
       for (const n of imported) merged.set(n.id, n);
-      persistSessionNotes(Array.from(merged.values()));
+      const mergedList = Array.from(merged.values());
+      persistSessionNotes(mergedList);
       const matching = imported.find((n) => n.domain.toString() === activeVault.domain);
-      if (matching) setDraftNote(matching);
+      if (matching) {
+        setDraftNote(matching);
+        setSelectedExitNoteId(matching.id);
+      }
       setFeedback({
         type: 'ok',
-        text: `Imported ${imported.length} note(s) into browser RAM (verified BN254 field bounds).`,
+        text: `Imported ${imported.length} note(s) into browser RAM (verified BN254 field bounds).${matching ? ' Checking on-chain Merkle...' : ''}`,
       });
+      if (matching) {
+        try {
+          const syncRes = await syncMerkleAndReconcile(mergedList);
+          if (syncRes.reconciledCount > 0) {
+            const firstMatch = syncRes.resolvedNote;
+            const amtLabel =
+              firstMatch?.depositAssetsWei !== undefined
+                ? ` (${Number(formatEther(firstMatch.depositAssetsWei)).toFixed(4)} ${activeVault.assetSymbol})`
+                : '';
+            setFeedback({
+              type: 'ok',
+              text: `Draft note reconciled with on-chain leaf #${firstMatch?.leafIndex ?? 0}${amtLabel} — ready to quote & prove Groth16!`,
+            });
+          }
+        } catch {
+          // User can retry via "Sync Chain 56 Merkle"
+        }
+      }
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -899,13 +976,12 @@ export function MainnetDualVaultPanel({
     }
   };
 
-  const handleSyncMerkle = async () => {
-    setBusy('merkle');
-    setFeedback(null);
-    try {
+  const syncMerkleAndReconcile = useCallback(
+    async (overrideNotes?: ShieldedNote[]) => {
       const res = await fetch(`/api/vault/merkle?vaultId=${encodeURIComponent(activeVault.id)}`);
       const json = (await res.json()) as {
         leaves?: string[];
+        deposits?: PublicDepositRecord[];
         onChainRoot?: string;
         rootMatches?: boolean;
         message?: string;
@@ -914,17 +990,70 @@ export function MainnetDualVaultPanel({
         throw new Error(json.message ?? `Merkle sync failed (HTTP ${res.status}).`);
       }
       const leaves = json.leaves.map((l) => BigInt(l));
+      const deposits = Array.isArray(json.deposits) ? json.deposits : [];
+      const sourceNotes = overrideNotes ?? notes;
+      const { notes: reconciledNotes, reconciledCount, reconciledIds } = reconcileVaultNotes(
+        sourceNotes,
+        activeVault,
+        leaves,
+        deposits,
+      );
+      if (reconciledCount > 0) {
+        persistSessionNotes(reconciledNotes);
+      }
+      const currentTargetId = selectedExitNoteId ?? selectedExitNote?.id ?? null;
+      const mappedId =
+        currentTargetId && reconciledIds.has(currentTargetId)
+          ? reconciledIds.get(currentTargetId)!
+          : currentTargetId;
+      if (mappedId && mappedId !== selectedExitNoteId) {
+        setSelectedExitNoteId(mappedId);
+      }
+      const activeAfter = reconciledNotes.filter(
+        (n) => n.status === 'active' && n.domain.toString() === activeVault.domain,
+      );
+      const resolvedNote =
+        activeAfter.find((n) => n.id === mappedId) ?? activeAfter[0] ?? null;
       setMerkleInfo({
         leaves,
         root: BigInt(json.onChainRoot),
         synced: Boolean(json.rootMatches),
       });
-      setFeedback({
-        type: json.rootMatches ? 'ok' : 'warn',
-        text: json.rootMatches
-          ? `Chain 56 Merkle synced (${leaves.length} leaves, root matches on-chain).`
-          : `Merkle snapshot returned ${leaves.length} leaves but root did not match on-chain yet.`,
-      });
+      return {
+        leaves,
+        root: BigInt(json.onChainRoot),
+        synced: Boolean(json.rootMatches),
+        notes: reconciledNotes,
+        reconciledCount,
+        resolvedNote,
+      };
+    },
+    [activeVault, notes, persistSessionNotes, selectedExitNote?.id, selectedExitNoteId],
+  );
+
+  const handleSyncMerkle = async () => {
+    setBusy('merkle');
+    setFeedback(null);
+    try {
+      const syncRes = await syncMerkleAndReconcile();
+      if (syncRes.reconciledCount > 0) {
+        const resolved = syncRes.resolvedNote;
+        const amtLabel =
+          resolved?.depositAssetsWei !== undefined
+            ? ` (${Number(formatEther(resolved.depositAssetsWei)).toFixed(4)} ${activeVault.assetSymbol})`
+            : '';
+        setFeedback({
+          type: syncRes.synced ? 'ok' : 'warn',
+          text: `Draft note reconciled with on-chain leaf #${resolved?.leafIndex ?? 0}${amtLabel} — ready to quote & prove Groth16!`,
+        });
+      } else {
+        setFeedback({
+          type: syncRes.synced ? 'ok' : 'warn',
+          text: syncRes.synced
+            ? `Chain 56 Merkle synced (${syncRes.leaves.length} leaves, root matches on-chain).`
+            : `Merkle snapshot returned ${syncRes.leaves.length} leaves but root did not match on-chain yet.`,
+        });
+      }
     } catch (err) {
       setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Merkle sync failed.' });
     } finally {
@@ -939,28 +1068,39 @@ export function MainnetDualVaultPanel({
     }
     const cleanU1 = exitZecU1.trim();
     if (!cleanU1) {
-      setFeedback({ type: 'error', text: 'Enter your destination Zcash u1… address.' });
+      setFeedback({
+        type: 'error',
+        text: 'Enter your destination Zcash t1… address (1Click requires t1… for ZEC payout).',
+      });
       return;
     }
     setBusy('exitquote');
     setFeedback(null);
     try {
+      let activeNote = selectedExitNote;
+      if (!merkleInfo || merkleInfo.leaves[activeNote.leafIndex] !== activeNote.leaf) {
+        const syncRes = await syncMerkleAndReconcile();
+        if (syncRes.resolvedNote) activeNote = syncRes.resolvedNote;
+      }
       const withdrawnShares =
         harvestPct >= 100
-          ? selectedExitNote.shares
-          : (selectedExitNote.shares * BigInt(harvestPct)) / 100n;
+          ? activeNote.shares
+          : (activeNote.shares * BigInt(harvestPct)) / 100n;
       const assetsEst = await mainnetPublicClient.readContract({
         address: activeVault.vaultAddress,
         abi: NOIR_YIELD_ERC20_VAULT_ABI,
         functionName: 'previewRedeem',
         args: [withdrawnShares],
       });
+      const feeBps = keeperConfigured !== false ? BigInt(MAINNET_RELAYER_FEE_BPS) : 0n;
+      const netAfterRelayer = assetsEst - (assetsEst * feeBps) / 10_000n;
+      const safeQuoteAmount = (netAfterRelayer * 9_999n) / 10_000n;
       const res = await fetch('/api/oneclick/quote', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           direction: activeVault.oneClickOutDirection,
-          amount: assetsEst.toString(),
+          amount: safeQuoteAmount.toString(),
           recipient: cleanU1,
           refundTo: evmAddress ?? DEFAULT_DEPLOYER_REFUND,
           dry: false,
@@ -981,14 +1121,14 @@ export function MainnetDualVaultPanel({
       }
       setExitQuote({
         depositAddress: json.quote.depositAddress.trim(),
-        amountInFormatted: String(json.quote.amountInFormatted ?? formatEther(assetsEst)),
+        amountInFormatted: String(json.quote.amountInFormatted ?? formatEther(safeQuoteAmount)),
         amountOutFormatted: String(json.quote.amountOutFormatted ?? 'quoted'),
         deadline: json.quote.deadline,
         status: 'PENDING_DEPOSIT',
       });
       setFeedback({
         type: 'ok',
-        text: `1Click return leg quoted: vault sends ${activeVault.assetSymbol} directly to ${shortHex(json.quote.depositAddress, 10, 6)} → swaps to ~${json.quote.amountOutFormatted ?? '?'} ZEC at your u1…`,
+        text: `1Click return leg quoted (net of ${feeBps.toString()} bps relayer fee): vault sends ${activeVault.assetSymbol} directly to ${shortHex(json.quote.depositAddress, 10, 6)} → swaps to ~${json.quote.amountOutFormatted ?? '?'} ZEC.`,
       });
     } catch (err) {
       setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Return quote failed.' });
@@ -1028,26 +1168,37 @@ export function MainnetDualVaultPanel({
     setFeedback(null);
     try {
       let leaves = merkleInfo?.leaves;
-      if (!leaves || leaves.length <= selectedExitNote.leafIndex) {
-        const res = await fetch(`/api/vault/merkle?vaultId=${encodeURIComponent(activeVault.id)}`);
-        const json = (await res.json()) as { leaves?: string[]; onChainRoot?: string; rootMatches?: boolean };
-        if (!res.ok || !json.leaves || !json.rootMatches) {
+      let activeNote = selectedExitNote;
+      let activeNotesList = notes;
+      if (
+        !leaves ||
+        leaves.length <= activeNote.leafIndex ||
+        leaves[activeNote.leafIndex] !== activeNote.leaf
+      ) {
+        const syncRes = await syncMerkleAndReconcile();
+        if (!syncRes.synced) {
           throw new Error('Could not sync a matching Chain 56 Merkle root. Click "Sync Chain 56 Merkle".');
         }
-        leaves = json.leaves.map((l) => BigInt(l));
-        setMerkleInfo({ leaves, root: BigInt(json.onChainRoot ?? '0'), synced: true });
+        leaves = syncRes.leaves;
+        activeNotesList = syncRes.notes;
+        if (syncRes.resolvedNote) activeNote = syncRes.resolvedNote;
       }
 
       const tree = new PoseidonMerkleTree();
       for (const leaf of leaves) tree.insert(leaf);
-      if (selectedExitNote.leafIndex >= tree.leaves.length) {
+      if (activeNote.leafIndex >= tree.leaves.length) {
         throw new Error('Selected note leafIndex is beyond the synced Merkle tree.');
+      }
+      if (tree.leaves[activeNote.leafIndex] !== activeNote.leaf) {
+        throw new Error(
+          'Note leaf does not match on-chain Merkle leaf at this index. Import the confirmed backup or re-sync Chain 56 Merkle.',
+        );
       }
 
       const withdrawnShares =
         harvestPct >= 100
-          ? selectedExitNote.shares
-          : (selectedExitNote.shares * BigInt(harvestPct)) / 100n;
+          ? activeNote.shares
+          : (activeNote.shares * BigInt(harvestPct)) / 100n;
       const zecMemoHash =
         exitRecipientType === 'zec'
           ? keccak256(toBytes(`ny-exit:${exitZecU1.trim()}:${Date.now()}`))
@@ -1062,8 +1213,8 @@ export function MainnetDualVaultPanel({
       };
 
       const zkResult = await generateSpendProofInBrowser({
-        note: selectedExitNote,
-        merkleProof: tree.getProof(selectedExitNote.leafIndex),
+        note: activeNote,
+        merkleProof: tree.getProof(activeNote.leafIndex),
         withdrawnShares,
         ext,
         nextChangeLeafIndex: tree.leaves.length,
@@ -1154,8 +1305,8 @@ export function MainnetDualVaultPanel({
         }
       }
 
-      const nextNotes = notes.map((n) =>
-        n.id === selectedExitNote.id ? { ...n, status: 'spent' as const, harvestTxHash: txHash } : n,
+      const nextNotes = activeNotesList.map((n) =>
+        n.id === activeNote.id ? { ...n, status: 'spent' as const, harvestTxHash: txHash } : n,
       );
       if (updatedChangeNote) nextNotes.push(updatedChangeNote);
       persistSessionNotes(nextNotes);
@@ -1898,12 +2049,17 @@ export function MainnetDualVaultPanel({
                   </div>
                   <select
                     value={selectedExitNote?.id ?? ''}
-                    onChange={(e) => setSelectedExitNoteId(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedExitNoteId(e.target.value);
+                      setExitQuote(null);
+                    }}
                     className="ny-input w-full px-3 py-2 font-mono text-xs"
                   >
                     {activeVaultNotes.map((n) => (
                       <option key={n.id} value={n.id}>
-                        {n.label} (leaf #{n.leafIndex} · {n.shares.toString().slice(0, 10)}… sh)
+                        {n.depositAssetsWei !== undefined
+                          ? `${n.label} (leaf #${n.leafIndex} · ${Number(formatEther(n.depositAssetsWei)).toFixed(4)} ${activeVault.assetSymbol})`
+                          : `${n.label} (leaf #${n.leafIndex} · ${n.shares.toString().slice(0, 10)}… sh)`}
                       </option>
                     ))}
                   </select>
@@ -1923,7 +2079,10 @@ export function MainnetDualVaultPanel({
                       max={100}
                       step={10}
                       value={harvestPct}
-                      onChange={(e) => setHarvestPct(Number(e.target.value))}
+                      onChange={(e) => {
+                        setHarvestPct(Number(e.target.value));
+                        setExitQuote(null);
+                      }}
                       className="mt-1.5 w-full"
                     />
                   </label>
@@ -1948,7 +2107,7 @@ export function MainnetDualVaultPanel({
                       onClick={() => setExitRecipientType('zec')}
                       className="ny-seg-pill text-[11px]"
                     >
-                      Back to Shielded ZEC (u1…)
+                      Back to ZEC (1Click → NoirWallet)
                     </button>
                   </div>
 
@@ -1965,8 +2124,11 @@ export function MainnetDualVaultPanel({
                       <input
                         type="text"
                         value={exitZecU1}
-                        onChange={(e) => setExitZecU1(e.target.value)}
-                        placeholder="u1..."
+                        onChange={(e) => {
+                          setExitZecU1(e.target.value);
+                          setExitQuote(null);
+                        }}
+                        placeholder="t1... (1Click ZEC payout — then 1-click Shield in NoirWallet)"
                         className="ny-input w-full px-3 py-2 font-mono text-xs"
                       />
                       <button

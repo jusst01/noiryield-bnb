@@ -42,6 +42,9 @@ import { JUDGE_RELAY_LIMITS, ONECLICK_EXTENDED_ASSETS } from '../src/lib/vault-c
 import {
   V32_LOCKED_VAULT_ADDRESS,
   V32_SEED_LEAVES,
+  VHUSDC_SEED_DEPOSITS,
+  VHUSDC_SEED_LEAVES,
+  getMainnetVaultMerkleSnapshot,
   getVaultMerkleSnapshot,
   resetMerkleIndexerCache,
 } from '../src/lib/merkle-indexer';
@@ -1227,6 +1230,34 @@ describe('merkle-indexer (/api/vault/merkle)', () => {
     expect(snap.cacheHit).toBe(false);
     expect(snap.rootMatches).toBe(false);
     expect(mockClient.getLogs).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves seeded Chain 56 vhUSDC Hub public deposits with 0 eth_getLogs calls when root matches', async () => {
+    const seedTree = new PoseidonMerkleTree();
+    for (const leaf of VHUSDC_SEED_LEAVES) seedTree.insert(leaf);
+    const seedRoot = seedTree.getRoot();
+
+    const getLogs = vi.fn();
+    const mockClient = {
+      getBlockNumber: vi.fn().mockResolvedValue(142_500_000n),
+      readContract: vi.fn().mockImplementation(async ({ functionName }: { functionName: string }) => {
+        if (functionName === 'nextLeafIndex') return VHUSDC_SEED_LEAVES.length;
+        if (functionName === 'getLastRoot') return seedRoot;
+        throw new Error(`unexpected ${functionName}`);
+      }),
+      getLogs,
+    };
+
+    const snap = await getMainnetVaultMerkleSnapshot('vhusdc-hub', {
+      client: mockClient as never,
+    });
+
+    expect(snap.rootMatches).toBe(true);
+    expect(snap.cacheHit).toBe(true);
+    expect(snap.deposits).toHaveLength(1);
+    expect(snap.deposits?.[0]).toEqual(VHUSDC_SEED_DEPOSITS[0]);
+    expect(snap.deposits?.[0]?.shares).toBe('7934414737515953597000');
+    expect(getLogs).not.toHaveBeenCalled();
   });
 });
 
