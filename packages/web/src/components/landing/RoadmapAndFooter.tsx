@@ -191,7 +191,7 @@ export function RoadmapAndFooter() {
             <nav aria-label="Studio">
               <h3>Studio</h3>
               <Link href="/app?tab=vault">Deposit &amp; Earn</Link>
-              <Link href="/app?tab=bridge">Private ZEC Zap</Link>
+              <Link href="/app?tab=bridge">Manual Bridge &amp; HTLC</Link>
               <Link href="/app?tab=audit">Audit Proof</Link>
               <Link href="/app?tab=attack">Security Lab</Link>
             </nav>
@@ -201,11 +201,11 @@ export function RoadmapAndFooter() {
               <Link href="/verify">Verify Receipt</Link>
               <Link href="/docs">Whitepaper</Link>
               <a
-                href="https://testnet.bscscan.com/address/0xe2b691930A35b048123Bd388e26ced1341738F8D"
+                href="https://bscscan.com/address/0x7812180f8831f0b986Bb773198134DbA274dEc2e"
                 target="_blank"
                 rel="noreferrer"
               >
-                Vault on BscScan
+                Mainnet Vault on BscScan
               </a>
               <a href="https://github.com/jusst01/noiryield-bnb" target="_blank" rel="noreferrer">
                 Source on GitHub

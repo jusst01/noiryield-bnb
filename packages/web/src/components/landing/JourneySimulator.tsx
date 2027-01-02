@@ -214,7 +214,7 @@ export function JourneySimulator({
           Idle shielded ZEC earns $0.00. Breakeven reflects 50 bps relayer fee (excl. 1Click swap
           spread).
         </small>
-        <Link href="/app?tab=bridge" className="vault-text-link">
+        <Link href="/app" className="vault-text-link">
           Zap ZEC <ArrowRight size={13} aria-hidden="true" />
         </Link>
       </div>

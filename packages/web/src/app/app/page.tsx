@@ -327,7 +327,7 @@ function Studio() {
             {query.get('demo') === '1' && activeSection === 'sandbox' && (
               <aside className="ny-banner ny-banner-warn mb-4" role="status">
                 <span>
-                  <strong>60 second walkthrough.</strong> No wallet required. Press the yellow button
+                  <strong>60 second walkthrough.</strong> No wallet required. Press the emerald button
                   in the panel below and watch each stage complete: deposit, earn, harvest, exit.
                 </span>
               </aside>

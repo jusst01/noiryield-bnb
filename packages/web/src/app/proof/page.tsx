@@ -193,7 +193,7 @@ export default function ProofLedgerPage() {
       <SiteNavbar />
       <main className="paper">
         <header className="paper-hero">
-          <p className="kicker">Verifiable evidence · NoirYield V3.3 (BNB + USDC/USDT)</p>
+          <p className="kicker">Verifiable evidence · NoirYield V4 Micro-Beta (Chain 56 + Chain 97)</p>
           <h1>Proof Ledger</h1>
           <p className="lede">
             Every technical, economic, and security claim mapped to a clickable transaction hash,
@@ -443,8 +443,15 @@ export default function ProofLedgerPage() {
         </section>
 
         <section id="contracts" className="doc-chapter">
-          <p className="kicker">01 / Live V3.2 deployment (BSC Testnet Chain 97)</p>
+          <p className="kicker">01 / BSC Testnet Chain 97 · Sandbox #1: vBNB 60s Demo (0xe2b6…8F8D)</p>
           <h2>Source-verified contracts</h2>
+          <p>
+            Chain 97 hosts two separate sandbox vaults — <strong>vBNB 60s Demo</strong>{' '}
+            (<code>0xe2b6…8F8D</code>, powers the zero-wallet walkthrough &amp;{' '}
+            <code>/api/vault/merkle</code>) and <strong>dUSDC ERC-20 Demo</strong>{' '}
+            (<code>0xd35A…1384</code> in Section 01b below) — distinct from the 4 live BSC Mainnet
+            (Chain 56) vaults in Section 01a above.
+          </p>
           <p>
             Replay all 33 live checks against Chain 97 with zero private keys:{' '}
             <CopyValue value="pnpm verify:live" label="verify live command" />
@@ -493,7 +500,7 @@ export default function ProofLedgerPage() {
         </section>
 
         <section id="erc20-vault" className="doc-chapter">
-          <p className="kicker">01b / Multi-asset stablecoin vault (V3.3 · USDC / USDT)</p>
+          <p className="kicker">01b / BSC Testnet Chain 97 · Sandbox #2: dUSDC Demo (0xd35A…1384) &amp; Mainnet Fork Proof</p>
           <h2>NoirYieldERC20Vault &amp; BSC Mainnet fork proof</h2>
           <p>
             Reuses the exact same Groth16 circuits &amp; verifiers from Chain 97 for BEP-20

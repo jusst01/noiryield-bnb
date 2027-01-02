@@ -675,6 +675,11 @@ export function AttackLabTab() {
   ];
 
   const hasSpentNote = notes.some((n) => n.status === 'spent');
+  const hasReplayFixture = Boolean(
+    (vaultConfig.spendProofFixture as { nullifierHash?: string } | null)?.nullifierHash &&
+      vaultConfig.vaultAddress,
+  );
+  const replayLocked = !hasSpentNote && !hasReplayFixture;
 
   const attackCards = [
     {
@@ -695,7 +700,7 @@ export function AttackLabTab() {
       plain:
         'You already harvested or exited a note. Can you replay that same spend and get paid a second time?',
       tried:
-        'Re-derive the nullifier of a note already spent in this session and check whether the vault still accepts it.',
+        'Replayed a real spent Groth16 nullifier against the vault on Chain 97 and verified whether NullifierAlreadySpent() still refuses a second spend.',
       description:
         'Technical: nullifierHash = Poseidon(spendSecret, noteSalt, issuanceId) is deterministic per issued note, so a replay collides with the spent-nullifier registry (nullifierSpent on Chain 97).',
       result: replayAttack,
@@ -841,13 +846,13 @@ export function AttackLabTab() {
                     </span>
                   )}
                   {card.result.status === 'idle' && (
-                    <span className="ny-badge ny-badge-neutral shrink-0">{card.id === 'replay' && !hasSpentNote ? 'LOCKED · RUN 1-CLICK FIRST' : 'READY TO RUN'}</span>
+                    <span className="ny-badge ny-badge-neutral shrink-0">{card.id === 'replay' && replayLocked ? 'LOCKED · RUN 1-CLICK FIRST' : 'READY TO RUN'}</span>
                   )}
                 </div>
 
                 <p className="attack-plain">{card.plain}</p>
                 <p className="attack-tech">{card.description}</p>
-                {card.id === 'replay' && !hasSpentNote && card.result.status !== 'needs_action' && (
+                {card.id === 'replay' && replayLocked && card.result.status === 'idle' && (
                   <div className="attack-result" data-tone="warn">
                     <div className="attack-verdict">
                       <span>Not runnable yet — nothing to replay</span>
@@ -964,7 +969,7 @@ export function AttackLabTab() {
                 )}
               </div>
 
-              {card.id === 'replay' && !hasSpentNote ? (
+              {card.id === 'replay' && replayLocked ? (
                 <a
                   href="/app?tab=vault&demo=1"
                   className="ny-btn ny-btn-primary mt-4 w-full py-2.5 text-sm"

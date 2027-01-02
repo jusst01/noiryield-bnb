@@ -321,8 +321,14 @@ function ChapterVisual({ id }: { id: string }) {
       <>
         <div className="doc-cards">
           <article className="doc-card">
-            <h3 style={{ marginTop: 0 }}>Live V3.3 on BSC Testnet Chain 97</h3>
-            <p>Active vBNB vault (V3.2 FINAL) + stablecoin vault 0xd35A24824Be52DEd73e6dfa19D8Bfe22d06E1384 (currently empty; demo token + mock Venus on Chain 97, real Venus fork-proven at block #141692353) + 50 bps relayer fee.</p>
+            <h3 style={{ marginTop: 0 }}>Two Chain 97 Sandboxes (Separate from 4 Chain 56 Mainnet Vaults)</h3>
+            <p>
+              <strong>vBNB 60s Sandbox</strong> (<code>0xe2b6…8F8D</code>, powers the zero-wallet
+              walkthrough &amp; <code>/api/vault/merkle</code>) and{' '}
+              <strong>dUSDC ERC-20 Sandbox</strong> (<code>0xd35A…1384</code>, demo BEP-20 + mock
+              Venus; real Venus is live on Chain 56 &amp; fork-proven) — both use 50 bps relayer
+              fees on exits.
+            </p>
             <CopyValue value={vaultAddr} label="vault address" />
           </article>
           <article className="doc-card">
@@ -333,7 +339,7 @@ function ChapterVisual({ id }: { id: string }) {
           <article className="doc-card">
             <h3 style={{ marginTop: 0 }}>Verification</h3>
             <p>
-              Sourcify v2: <strong>{exactCount}/6 + 4/4 exact_match</strong> (vBNB + stablecoin vaults). Zero-key live audit:{' '}
+              Sourcify v2: <strong>13/13 Chain 56 Mainnet + {exactCount}/6 + 4/4 Chain 97 exact_match</strong>. Zero-key live audit:{' '}
               <strong>verify:live 33/33 PASS</strong>.
             </p>
             <p style={{ marginBottom: 0 }}>

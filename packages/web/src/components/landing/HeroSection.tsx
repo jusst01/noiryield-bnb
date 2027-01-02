@@ -34,7 +34,7 @@ export function HeroSection() {
               <Link className="launch pressable" href="/app?tab=vault&demo=1">
                 Try the 60s live flow <ArrowRight size={16} aria-hidden="true" />
               </Link>
-              <Link className="btn-outline pressable" href="/app?tab=bridge">
+              <Link className="btn-outline pressable" href="/app">
                 Zap ZEC → Private Yield
               </Link>
             </div>
